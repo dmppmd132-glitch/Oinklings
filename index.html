@@ -1,0 +1,2828 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>奇幻豬豬物語｜Q版奇幻生物探索與回合制戰鬥</title>
+  <meta name="description" content="Q版奇幻可愛豬豬類寶可夢網頁遊戲原型，支援點擊尋路探索、屬性連鎖回合制戰鬥與捕捉圖鑑。" />
+  <meta property="og:title" content="奇幻豬豬物語" />
+  <meta property="og:description" content="Q版奇幻可愛豬豬類寶可夢網頁遊戲原型，支援點擊尋路探索、屬性連鎖回合制戰鬥與捕捉圖鑑。" />
+  <meta property="og:type" content="website" />
+  <meta name="theme-color" content="#F4EFE6" />
+  <style>
+    /* =========================================================================
+       1. 全域設計變數與裝置安全區設定 (iPhone 15 直式螢幕優先)
+       ========================================================================= */
+    :root {
+      --bg-outer: #EAE2D3;
+      --bg-paper: #FFFDF8;
+      --bg-soft: #F6F0E4;
+      --ink-main: #3B2E2A;
+      --ink-muted: #786760;
+      --line-soft: rgba(59, 46, 42, 0.12);
+
+      /* 屬性主題色 */
+      --type-grass: #4CA66B;
+      --type-grass-bg: #E8F6EC;
+      --type-fire: #E56343;
+      --type-fire-bg: #FDECE6;
+      --type-water: #3B98C6;
+      --type-water-bg: #E5F4FB;
+      --type-electric: #D69A15;
+      --type-electric-bg: #FEF6DE;
+
+      /* 安全邊距變數（相容 iPhone 動態島與底部 Home 橫條） */
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+
+      --radius-lg: 20px;
+      --radius-md: 14px;
+      --shadow-card: 0 6px 18px rgba(59, 46, 42, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-outer);
+      color: var(--ink-main);
+      font-family: "PingFang TC", "Hiragino Sans GB", "Microsoft JhengHei", "Noto Sans TC", system-ui, -apple-system, sans-serif;
+    }
+
+    /* 外層容器：手機端滿版 100dvh；桌面端居中呈直式掌機視窗比例 */
+    .viewport-wrapper {
+      width: 100%;
+      height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 35%, #F6F1E7 0%, #DFD5C3 100%);
+    }
+
+    .game-shell {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      background: var(--bg-paper);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    @media (min-width: 560px) {
+      .game-shell {
+        width: min(430px, 95vw);
+        height: min(900px, 94dvh);
+        border-radius: 36px;
+        border: 6px solid #52423C;
+        box-shadow: 0 24px 60px rgba(45, 34, 28, 0.24);
+      }
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      border: none;
+      background: none;
+      color: inherit;
+      padding: 0;
+      transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.14s ease, background-color 0.16s ease;
+    }
+
+    button:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+
+    button:disabled {
+      opacity: 0.48;
+      cursor: not-allowed;
+    }
+
+    button:focus-visible {
+      outline: 3px solid #E56343;
+      outline-offset: 2px;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* =========================================================================
+       2. 頂部 HUD 狀態列（預留動態島安全距離）
+       ========================================================================= */
+    .top-hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 20;
+      padding: calc(var(--safe-top) + 10px) calc(var(--safe-right) + 12px) 10px calc(var(--safe-left) + 12px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .hud-chip-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .hud-card {
+      background: rgba(255, 253, 248, 0.92);
+      backdrop-filter: blur(8px);
+      border: 1.5px solid rgba(59, 46, 42, 0.14);
+      border-radius: 16px;
+      padding: 6px 12px;
+      box-shadow: 0 4px 12px rgba(59, 46, 42, 0.08);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 44px;
+    }
+
+    .hud-lead-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 96px;
+    }
+
+    .hud-lead-name {
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.1;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+
+    .hud-hp-track {
+      width: 96px;
+      height: 7px;
+      background: #E8DFD3;
+      border-radius: 99px;
+      overflow: hidden;
+    }
+
+    .hud-hp-fill {
+      height: 100%;
+      background: #55B874;
+      border-radius: 99px;
+      transition: width 0.25s ease, background-color 0.25s ease;
+    }
+
+    .hud-hp-text {
+      font-size: 11px;
+      color: var(--ink-muted);
+      font-weight: 600;
+    }
+
+    .hud-btn {
+      min-height: 44px;
+      min-width: 44px;
+      padding: 0 12px;
+      background: rgba(255, 253, 248, 0.92);
+      backdrop-filter: blur(8px);
+      border: 1.5px solid rgba(59, 46, 42, 0.14);
+      border-radius: 14px;
+      box-shadow: 0 4px 12px rgba(59, 46, 42, 0.08);
+      font-size: 13px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    /* =========================================================================
+       3. 畫面一：2D 地圖探索舞台 (Overworld)
+       ========================================================================= */
+    .screen {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      transition: opacity 0.28s ease;
+    }
+
+    .screen.hidden {
+      opacity: 0;
+      pointer-events: none;
+      visibility: hidden;
+    }
+
+    #map-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+    }
+
+    /* 底部探索提示條與快捷鈕（預留 Home 橫條安全區） */
+    .explore-footer {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 18;
+      padding: 10px calc(var(--safe-right) + 14px) calc(var(--safe-bottom) + 14px) calc(var(--safe-left) + 14px);
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .explore-hint {
+      pointer-events: auto;
+      background: rgba(255, 253, 248, 0.9);
+      backdrop-filter: blur(8px);
+      border: 1.5px solid rgba(59, 46, 42, 0.12);
+      border-radius: 14px;
+      padding: 8px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      box-shadow: 0 4px 12px rgba(59, 46, 42, 0.08);
+      line-height: 1.35;
+    }
+
+    .bag-summary {
+      pointer-events: auto;
+      background: rgba(255, 253, 248, 0.94);
+      border: 1.5px solid rgba(59, 46, 42, 0.14);
+      border-radius: 14px;
+      padding: 8px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      box-shadow: 0 4px 12px rgba(59, 46, 42, 0.08);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+    }
+
+    /* =========================================================================
+       4. 畫面二：慢節奏策略回合制戰鬥畫面 (Battle Screen)
+       ========================================================================= */
+    #battle-screen {
+      background: var(--bg-soft);
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* 上半部：戰鬥舞台 (約 50% 高度) */
+    .battle-stage-wrap {
+      position: relative;
+      flex: 1 1 50%;
+      min-height: 280px;
+      overflow: hidden;
+      border-bottom: 2px solid rgba(59, 46, 42, 0.12);
+    }
+
+    #battle-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* 戰鬥雙方資訊卡片 */
+    .fighter-card {
+      position: absolute;
+      background: rgba(255, 253, 248, 0.94);
+      backdrop-filter: blur(6px);
+      border: 1.5px solid rgba(59, 46, 42, 0.16);
+      border-radius: 16px;
+      padding: 8px 12px;
+      width: min(210px, 54%);
+      box-shadow: 0 6px 16px rgba(59, 46, 42, 0.1);
+    }
+
+    .fighter-card.enemy {
+      top: calc(var(--safe-top) + 14px);
+      left: 14px;
+    }
+
+    .fighter-card.player {
+      bottom: 12px;
+      right: 14px;
+    }
+
+    .fighter-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 5px;
+    }
+
+    .fighter-name {
+      font-size: 14px;
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .fighter-meta {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-muted);
+      white-space: nowrap;
+    }
+
+    .battle-hp-track {
+      width: 100%;
+      height: 9px;
+      background: #E8DFD3;
+      border-radius: 99px;
+      overflow: hidden;
+      margin-bottom: 4px;
+    }
+
+    .battle-hp-fill {
+      height: 100%;
+      background: #55B874;
+      border-radius: 99px;
+      transition: width 0.35s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.3s ease;
+    }
+
+    .fighter-sub {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--ink-muted);
+    }
+
+    .status-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 6px;
+    }
+
+    .status-wet { background: #DFF3FC; color: #1F6F96; }
+    .status-flammable { background: #E4F5E6; color: #2D7A47; }
+    .status-paralyzed { background: #FEF1C7; color: #9E6800; }
+
+    /* 下半部：單手大拇指操控區 (約 50% 高度) */
+    .battle-controls-wrap {
+      flex: 1 1 50%;
+      background: var(--bg-paper);
+      padding: 12px calc(var(--safe-right) + 14px) calc(var(--safe-bottom) + 14px) calc(var(--safe-left) + 14px);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .battle-log-box {
+      background: var(--bg-soft);
+      border: 1.5px solid var(--line-soft);
+      border-radius: 14px;
+      padding: 10px 14px;
+      min-height: 58px;
+      display: flex;
+      align-items: center;
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.4;
+      color: var(--ink-main);
+    }
+
+    .skill-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      flex: 1;
+    }
+
+    .skill-btn {
+      background: #FFFFFF;
+      border: 2px solid rgba(59, 46, 42, 0.14);
+      border-radius: 16px;
+      padding: 10px 12px;
+      min-height: 68px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: flex-start;
+      text-align: left;
+      box-shadow: 0 3px 0 rgba(59, 46, 42, 0.08);
+      position: relative;
+    }
+
+    .skill-btn.combo-ready {
+      border-color: #E56343;
+      box-shadow: 0 0 0 2px rgba(229, 99, 67, 0.2), 0 4px 12px rgba(229, 99, 67, 0.15);
+    }
+
+    .skill-top {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+
+    .skill-name {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--ink-main);
+    }
+
+    .skill-type-label {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+
+    .skill-desc {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      line-height: 1.25;
+    }
+
+    .skill-combo-hint {
+      font-size: 11px;
+      font-weight: 800;
+      color: #C94524;
+      margin-top: 2px;
+    }
+
+    .battle-utility-row {
+      display: grid;
+      grid-template-columns: 1.3fr 1fr 0.85fr;
+      gap: 8px;
+    }
+
+    .util-btn {
+      min-height: 52px;
+      border-radius: 14px;
+      font-size: 14px;
+      font-weight: 800;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 6px 8px;
+      border: 1.5px solid rgba(59, 46, 42, 0.15);
+      background: var(--bg-soft);
+    }
+
+    .util-btn.primary {
+      background: #FFE5D6;
+      border-color: #E56343;
+      color: #8C2F18;
+    }
+
+    .util-sub {
+      font-size: 11px;
+      font-weight: 700;
+      opacity: 0.85;
+    }
+
+    /* =========================================================================
+       5. 彈窗與抽屜（新手夥伴選擇、隊伍切換/回復、豬豬圖鑑、切換轉場）
+       ========================================================================= */
+    .modal-backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      background: rgba(45, 34, 28, 0.45);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 16px 12px calc(var(--safe-bottom) + 12px);
+      transition: opacity 0.2s ease;
+    }
+
+    .modal-backdrop.center {
+      align-items: center;
+    }
+
+    .modal-backdrop.hidden {
+      opacity: 0;
+      pointer-events: none;
+      visibility: hidden;
+    }
+
+    .sheet-panel {
+      width: 100%;
+      max-height: 82%;
+      background: var(--bg-paper);
+      border-radius: 24px;
+      border: 2px solid rgba(59, 46, 42, 0.14);
+      box-shadow: 0 18px 40px rgba(45, 34, 28, 0.22);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .sheet-header {
+      padding: 16px 18px 12px;
+      border-bottom: 1px solid var(--line-soft);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .sheet-title {
+      font-size: 18px;
+      font-weight: 800;
+      margin: 0;
+    }
+
+    .sheet-close {
+      min-width: 44px;
+      min-height: 44px;
+      border-radius: 12px;
+      background: var(--bg-soft);
+      font-size: 16px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .sheet-body {
+      padding: 14px 16px 18px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .starter-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .starter-card {
+      background: #FFFFFF;
+      border: 2px solid rgba(59, 46, 42, 0.14);
+      border-radius: 18px;
+      padding: 12px 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      text-align: center;
+    }
+
+    .starter-card:hover {
+      border-color: #E56343;
+      background: #FFF9F5;
+    }
+
+    .party-row {
+      background: #FFFFFF;
+      border: 1.5px solid rgba(59, 46, 42, 0.14);
+      border-radius: 16px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .party-row.active {
+      border-color: #4CA66B;
+      background: #F4FBF6;
+    }
+
+    .party-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .party-name-line {
+      font-size: 15px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+
+    .party-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .mini-action-btn {
+      min-height: 40px;
+      padding: 0 11px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 800;
+      background: var(--bg-soft);
+      border: 1px solid rgba(59, 46, 42, 0.14);
+      white-space: nowrap;
+    }
+
+    .mini-action-btn.heal {
+      background: #FFE7DE;
+      border-color: #E56343;
+      color: #8C2F18;
+    }
+
+    .mini-action-btn.lead {
+      background: #E2F4E8;
+      border-color: #4CA66B;
+      color: #215E36;
+    }
+
+    .dex-card {
+      background: #FFFFFF;
+      border: 1.5px solid rgba(59, 46, 42, 0.14);
+      border-radius: 16px;
+      padding: 12px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .dex-card.locked {
+      opacity: 0.6;
+      background: var(--bg-soft);
+    }
+
+    /* 全螢幕遭遇轉場遮罩與提示吐司 */
+    .flash-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 50;
+      background: #FFFDF8;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease;
+    }
+
+    .flash-overlay.active {
+      opacity: 1;
+    }
+
+    .toast-banner {
+      position: absolute;
+      top: calc(var(--safe-top) + 68px);
+      left: 50%;
+      transform: translateX(-50%) translateY(-10px);
+      z-index: 45;
+      background: rgba(59, 46, 42, 0.92);
+      color: #FFFDF8;
+      padding: 9px 16px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.16);
+    }
+
+    .toast-banner.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* 屬性顏色輔助 */
+    .badge-grass { background: var(--type-grass-bg); color: #246A3D; }
+    .badge-fire { background: var(--type-fire-bg); color: #A63318; }
+    .badge-water { background: var(--type-water-bg); color: #196287; }
+    .badge-electric { background: var(--type-electric-bg); color: #8F6100; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="viewport-wrapper">
+    <main class="game-shell" id="game-shell">
+
+      <!-- 畫面一：2D 地圖探索模式 -->
+      <section class="screen" id="explore-screen" aria-label="村莊探索地圖">
+        <header class="top-hud">
+          <div class="hud-chip-group">
+            <div class="hud-card" id="hud-lead-card">
+              <canvas id="hud-lead-icon" width="36" height="36" style="width:36px;height:36px;"></canvas>
+              <div class="hud-lead-info">
+                <div class="hud-lead-name">
+                  <span id="hud-lead-name">蘑菇豬</span>
+                  <span id="hud-lead-lv" class="tabular-nums" style="color:var(--ink-muted);font-size:11px;">Lv.3</span>
+                </div>
+                <div class="hud-hp-track">
+                  <div class="hud-hp-fill" id="hud-lead-hp-bar" style="width:100%;"></div>
+                </div>
+                <div class="hud-hp-text tabular-nums" id="hud-lead-hp-text">HP 48/48</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="hud-chip-group">
+            <button class="hud-btn" id="btn-open-party" type="button">🐷 隊伍 <span id="hud-party-count" class="tabular-nums">1</span></button>
+            <button class="hud-btn" id="btn-open-dex" type="button">📖 圖鑑</button>
+            <button class="hud-btn" id="btn-toggle-sound" type="button" aria-label="切換音效">🔊</button>
+          </div>
+        </header>
+
+        <canvas id="map-canvas"></canvas>
+
+        <footer class="explore-footer">
+          <div class="explore-hint">
+            點擊草地移動或靠近野生豬豬開戰<br>
+            村北「治癒泉水」可回復全隊與補給
+          </div>
+          <div class="bag-summary tabular-nums" id="explore-bag-summary">
+            🍙×6 🍯×3
+          </div>
+        </footer>
+      </section>
+
+      <!-- 畫面二：慢節奏回合制戰鬥模式 -->
+      <section class="screen hidden" id="battle-screen" aria-label="奇幻豬豬戰鬥畫面">
+        <!-- 上半部：戰鬥舞台 -->
+        <div class="battle-stage-wrap">
+          <canvas id="battle-canvas"></canvas>
+
+          <!-- 敵方資訊卡 -->
+          <div class="fighter-card enemy">
+            <div class="fighter-header">
+              <span class="fighter-name" id="enemy-name">野生辣椒豬</span>
+              <span class="fighter-meta tabular-nums" id="enemy-meta">火 · Lv.3</span>
+            </div>
+            <div class="battle-hp-track">
+              <div class="battle-hp-fill" id="enemy-hp-bar" style="width:100%;"></div>
+            </div>
+            <div class="fighter-sub">
+              <span class="tabular-nums" id="enemy-hp-text">HP 44/44</span>
+              <span id="enemy-status-slot"></span>
+            </div>
+          </div>
+
+          <!-- 我方資訊卡 -->
+          <div class="fighter-card player">
+            <div class="fighter-header">
+              <span class="fighter-name" id="player-name">蘑菇豬</span>
+              <span class="fighter-meta tabular-nums" id="player-meta">草 · Lv.3</span>
+            </div>
+            <div class="battle-hp-track">
+              <div class="battle-hp-fill" id="player-hp-bar" style="width:100%;"></div>
+            </div>
+            <div class="fighter-sub">
+              <span class="tabular-nums" id="player-hp-text">HP 48/48</span>
+              <span id="player-status-slot"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 下半部：單手大拇指操控區 -->
+        <div class="battle-controls-wrap">
+          <div class="battle-log-box" id="battle-log">
+            野生的奇幻豬豬跳出來了！選擇一個招式或丟出松露吧！
+          </div>
+
+          <div class="skill-grid" id="skill-grid"></div>
+
+          <div class="battle-utility-row">
+            <button class="util-btn primary" id="btn-catch" type="button">
+              <span>🍙 香甜松露</span>
+              <span class="util-sub tabular-nums" id="catch-rate-hint">剩餘 6 · 成功率 40%</span>
+            </button>
+            <button class="util-btn" id="btn-battle-team" type="button">
+              <span>🐷 切換 / 回復</span>
+              <span class="util-sub tabular-nums" id="battle-apple-hint">蘋果 ×3</span>
+            </button>
+            <button class="util-btn" id="btn-flee" type="button">
+              <span>🏃 溜走</span>
+              <span class="util-sub">返回村莊</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 新手初始夥伴選擇彈窗 -->
+      <div class="modal-backdrop center" id="starter-modal">
+        <div class="sheet-panel" style="max-height:90%;">
+          <div class="sheet-header">
+            <h1 class="sheet-title">🐷 選擇你的第一隻奇幻豬豬</h1>
+          </div>
+          <div class="sheet-body">
+            <p style="margin:0 0 4px;font-size:13px;color:var(--ink-muted);line-height:1.45;">
+              歡迎來到「蘑菇新手村」！挑一隻喜愛的小豬跟班一起散步探索、觸發屬性連鎖反應並收集全部 4 種圖鑑吧。
+            </p>
+            <div class="starter-grid" id="starter-grid"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 隊伍切換與治療抽屜 -->
+      <div class="modal-backdrop hidden" id="party-modal">
+        <div class="sheet-panel">
+          <div class="sheet-header">
+            <h2 class="sheet-title">🐷 我的豬豬隊伍 (<span id="party-modal-count" class="tabular-nums">1</span>/6)</h2>
+            <button class="sheet-close" id="btn-close-party" type="button" aria-label="關閉隊伍視窗">✕</button>
+          </div>
+          <div class="sheet-body" id="party-list"></div>
+        </div>
+      </div>
+
+      <!-- 豬豬圖鑑抽屜 -->
+      <div class="modal-backdrop hidden" id="dex-modal">
+        <div class="sheet-panel">
+          <div class="sheet-header">
+            <h2 class="sheet-title">📖 奇幻豬豬圖鑑 (<span id="dex-count" class="tabular-nums">0</span>/4)</h2>
+            <button class="sheet-close" id="btn-close-dex" type="button" aria-label="關閉圖鑑視窗">✕</button>
+          </div>
+          <div class="sheet-body" id="dex-list"></div>
+        </div>
+      </div>
+
+      <!-- 轉場白閃與頂部提示 -->
+      <div class="flash-overlay" id="flash-overlay"></div>
+      <div class="toast-banner" id="toast-banner"></div>
+    </main>
+  </div>
+
+  <script>
+    /* =========================================================================
+       3. 遊戲資料設定區（方便後續調整數值或新增更多豬豬與技能）
+       ========================================================================= */
+
+    // 屬性名稱與樣式對照
+    const ELEMENT_INFO = {
+      grass:    { label: '草', badgeClass: 'badge-grass',    color: '#4CA66B' },
+      fire:     { label: '火', badgeClass: 'badge-fire',     color: '#E56343' },
+      water:    { label: '水', badgeClass: 'badge-water',    color: '#3B98C6' },
+      electric: { label: '電', badgeClass: 'badge-electric', color: '#D69A15' }
+    };
+
+    // 屬性相剋表：KEY 剋制 VALUE 陣列中的屬性（傷害 ×1.5）
+    const TYPE_ADVANTAGE = {
+      grass:    ['water'],
+      water:    ['fire'],
+      fire:     ['grass'],
+      electric: ['water']
+    };
+
+    // 狀態異常定義
+    const STATUS_INFO = {
+      wet:       { label: '💧 潮濕', className: 'status-wet',       turns: 3 },
+      flammable: { label: '🌿 易燃', className: 'status-flammable', turns: 3 },
+      paralyzed: { label: '⚡ 麻痺', className: 'status-paralyzed', turns: 1 }
+    };
+
+    // 技能資料庫（每隻豬豬可配置 4 個技能）
+    const SKILLS_DB = {
+      // 草系招式
+      spore_powder: {
+        id: 'spore_powder', name: '孢子粉', element: 'grass', power: 10,
+        inflictStatus: 'flammable', statusChance: 1.0,
+        desc: '威力10 · 必附【易燃】'
+      },
+      mushroom_bonk: {
+        id: 'mushroom_bonk', name: '香菇頭槌', element: 'grass', power: 18,
+        desc: '威力18 · 草系撞擊'
+      },
+      vine_tickle: {
+        id: 'vine_tickle', name: '藤蔓撓癢', element: 'grass', power: 14,
+        inflictStatus: 'flammable', statusChance: 0.5,
+        desc: '威力14 · 50%附【易燃】'
+      },
+      // 火系招式
+      chili_spark: {
+        id: 'chili_spark', name: '辣椒火花', element: 'fire', power: 15,
+        desc: '威力15 · 引爆【易燃】'
+      },
+      pepper_dash: {
+        id: 'pepper_dash', name: '噴火衝撞', element: 'fire', power: 20,
+        desc: '威力20 · 強力火系衝刺'
+      },
+      warm_sneeze: {
+        id: 'warm_sneeze', name: '鼻孔噴嚏', element: 'fire', power: 12,
+        desc: '威力12 · 快速火苗連彈'
+      },
+      // 水系招式
+      mud_splash: {
+        id: 'mud_splash', name: '泥巴水花', element: 'water', power: 11,
+        inflictStatus: 'wet', statusChance: 1.0,
+        desc: '威力11 · 必附【潮濕】'
+      },
+      bubble_pop: {
+        id: 'bubble_pop', name: '七彩泡泡', element: 'water', power: 17,
+        desc: '威力17 · 水系彈跳攻擊'
+      },
+      aqua_crown: {
+        id: 'aqua_crown', name: '水冠波紋', element: 'water', power: 14,
+        inflictStatus: 'wet', statusChance: 0.6,
+        desc: '威力14 · 60%附【潮濕】'
+      },
+      // 電系招式
+      cloud_zap: {
+        id: 'cloud_zap', name: '綿雲電擊', element: 'electric', power: 15,
+        desc: '威力15 · 連鎖【潮濕】麻痺'
+      },
+      thunder_wag: {
+        id: 'thunder_wag', name: '閃電搖尾', element: 'electric', power: 19,
+        desc: '威力19 · 強勁電流'
+      },
+      static_nuzzle: {
+        id: 'static_nuzzle', name: '靜電蹭蹭', element: 'electric', power: 11,
+        inflictStatus: 'paralyzed', statusChance: 0.35,
+        desc: '威力11 · 35%直接【麻痺】'
+      },
+      // 通用可愛招式（為了讓不同屬性豬也能玩出豐富戰術，每隻配 1 招跨屬性輔助小招）
+      cozy_tackle: {
+        id: 'cozy_tackle', name: '圓滾滾撞擊', element: 'grass', power: 14,
+        desc: '威力14 · 基礎草系衝撞'
+      }
+    };
+
+    // 豬豬圖鑑與基礎數值設定（可自由擴充更多豬豬！）
+    const SPECIES_DB = {
+      mushroom: {
+        id: 'mushroom',
+        name: '蘑菇豬',
+        element: 'grass',
+        baseHp: 44,
+        atk: 11,
+        def: 10,
+        habitat: '常出沒於森林樹蔭旁',
+        lore: '頭頂的紅白小蘑菇會在夜晚發出暖光，打噴嚏時會飄出讓物品變得容易點燃的奇幻孢子。',
+        skills: ['spore_powder', 'mushroom_bonk', 'vine_tickle', 'mud_splash']
+      },
+      chili: {
+        id: 'chili',
+        name: '辣椒豬',
+        element: 'fire',
+        baseHp: 40,
+        atk: 13,
+        def: 8,
+        habitat: '常出沒於石板路與營火周邊',
+        lore: '興奮時鼻孔會噗噗冒出小火花，彎彎的紅辣椒尾巴是全身最辣、最有精神的地方。',
+        skills: ['chili_spark', 'pepper_dash', 'warm_sneeze', 'spore_powder']
+      },
+      bubble: {
+        id: 'bubble',
+        name: '泡泡豬',
+        element: 'water',
+        baseHp: 46,
+        atk: 10,
+        def: 11,
+        habitat: '常出沒於村莊小水池畔',
+        lore: '身體像果凍與露水般晶瑩剔透，頭頂的小水冠能凝結空氣中的水氣吹出不會破的泡泡。',
+        skills: ['mud_splash', 'bubble_pop', 'aqua_crown', 'cloud_zap']
+      },
+      cloud: {
+        id: 'cloud',
+        name: '綿雲豬',
+        element: 'electric',
+        baseHp: 41,
+        atk: 12,
+        def: 9,
+        habitat: '常出沒於陽光草原坡地',
+        lore: '全身蓬鬆得像剛出爐的舒芙蕾雲朵，開心地搖晃閃電尾巴時會產生溫暖的靜電。',
+        skills: ['cloud_zap', 'thunder_wag', 'static_nuzzle', 'mud_splash']
+      }
+    };
+
+    const SPECIES_ORDER = ['mushroom', 'chili', 'bubble', 'cloud'];
+
+    /* =========================================================================
+       4. 音效合成引擎（純 Web Audio API，零外部音檔）
+       ========================================================================= */
+    const SoundFX = (() => {
+      let ctx = null;
+      let muted = false;
+
+      function ensureCtx() {
+        if (!ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) ctx = new AudioCtx();
+        }
+        if (ctx && ctx.state === 'suspended') {
+          ctx.resume().catch(() => {});
+        }
+      }
+
+      function tone(freq, duration, type = 'sine', vol = 0.08, delay = 0) {
+        if (muted) return;
+        ensureCtx();
+        if (!ctx) return;
+        const now = ctx.currentTime + delay;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      }
+
+      return {
+        isMuted: () => muted,
+        toggleMute: () => { muted = !muted; return muted; },
+        tap:       () => tone(520, 0.06, 'sine', 0.05),
+        encounter: () => { tone(440, 0.1, 'triangle', 0.08, 0); tone(587, 0.1, 'triangle', 0.08, 0.09); tone(784, 0.18, 'triangle', 0.09, 0.18); },
+        hit:       () => { tone(220, 0.11, 'square', 0.05, 0); tone(150, 0.14, 'sawtooth', 0.04, 0.04); },
+        superHit:  () => { tone(520, 0.09, 'triangle', 0.09, 0); tone(760, 0.15, 'triangle', 0.09, 0.07); },
+        combo:     () => { tone(587, 0.08, 'sine', 0.09, 0); tone(880, 0.12, 'triangle', 0.1, 0.07); tone(1174, 0.22, 'sine', 0.1, 0.14); },
+        heal:      () => { tone(523, 0.1, 'sine', 0.07, 0); tone(659, 0.1, 'sine', 0.07, 0.09); tone(784, 0.18, 'sine', 0.08, 0.18); },
+        catchTry:  () => tone(420, 0.12, 'sine', 0.07, 0),
+        catchWin:  () => { tone(523, 0.1, 'triangle', 0.08, 0); tone(659, 0.1, 'triangle', 0.08, 0.11); tone(784, 0.1, 'triangle', 0.08, 0.22); tone(1046, 0.28, 'triangle', 0.09, 0.33); }
+      };
+    })();
+
+    /* =========================================================================
+       5. 遊戲核心狀態資料
+       ========================================================================= */
+    const state = {
+      mode: 'STARTER', // 'STARTER' | 'EXPLORE' | 'BATTLE'
+      party: [],       // 我方隊伍陣列（最多 6 隻）
+      activeIndex: 0,  // 目前出戰＆地圖跟班的豬豬索引
+      dexCaught: new Set(),
+      dexSeen: new Set(),
+      bag: {
+        truffles: 6,   // 香甜松露（捕捉）
+        apples: 3      // 蜂蜜蘋果（回復 28 HP）
+      }
+    };
+
+    // 建立一隻豬豬實體
+    function createPiggyInstance(speciesId, level = 3) {
+      const sp = SPECIES_DB[speciesId];
+      const maxHp = Math.round(sp.baseHp + (level - 1) * 6);
+      return {
+        uid: Math.random().toString(36).slice(2, 9),
+        speciesId,
+        name: sp.name,
+        element: sp.element,
+        level,
+        xp: 0,
+        xpNext: level * 20,
+        maxHp,
+        hp: maxHp,
+        atk: Math.round(sp.atk + (level - 1) * 2),
+        def: Math.round(sp.def + (level - 1) * 1.5),
+        status: null, // { type: 'wet' | 'flammable' | 'paralyzed', turns: number }
+        skills: [...sp.skills]
+      };
+    }
+
+    function getLeadPiggy() {
+      return state.party[state.activeIndex] || state.party[0];
+    }
+
+    /* =========================================================================
+       6. 高精緻度 Canvas Q版奇幻豬豬繪製引擎
+       ========================================================================= */
+    function drawPiggy(ctx, speciesId, cx, cy, scale = 1, opts = {}) {
+      const time = opts.time || 0;
+      const facing = opts.facing || 1; // 1 朝右, -1 朝左
+      const status = opts.status || null;
+      const bob = Math.sin(time * 3.8 + (opts.phase || 0)) * 2.5;
+      const squashX = 1 + Math.sin(time * 3.8 + (opts.phase || 0)) * 0.03;
+      const squashY = 1 - Math.sin(time * 3.8 + (opts.phase || 0)) * 0.03;
+      const blink = Math.sin(time * 1.4 + (opts.phase || 0)) > 0.96;
+
+      ctx.save();
+      ctx.translate(cx, cy + bob * scale);
+      ctx.scale(scale * facing * squashX, scale * squashY);
+
+      const outline = '#4A352F';
+      ctx.lineWidth = 2.6;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+
+      // 落地陰影（不受呼吸晃動過度影響）
+      ctx.save();
+      ctx.scale(1 / squashX, 1 / squashY);
+      ctx.fillStyle = 'rgba(59, 46, 42, 0.16)';
+      ctx.beginPath();
+      ctx.ellipse(0, 25 - bob, 22, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 依品種設定主色與配件
+      const palettes = {
+        mushroom: { body: '#FFB7C5', belly: '#FFDCE4', ear: '#FF92A8', snout: '#FF8EA6', hoof: '#9C6B60' },
+        chili:    { body: '#FF8C5A', belly: '#FFD5BD', ear: '#E6492D', snout: '#FFAE82', hoof: '#693B2C' },
+        bubble:   { body: '#82E2F5', belly: '#D6F8FF', ear: '#4DC4E0', snout: '#AEEFFF', hoof: '#4C8EA8' },
+        cloud:    { body: '#FFF1A6', belly: '#FFFBE0', ear: '#FFD24C', snout: '#FFE082', hoof: '#AD8845' }
+      };
+      const pal = palettes[speciesId] || palettes.mushroom;
+
+      // ---- 尾巴（在身體後方）----
+      if (speciesId === 'mushroom') {
+        // 小捲葉尾巴
+        ctx.strokeStyle = outline;
+        ctx.fillStyle = '#6CC27B';
+        ctx.beginPath();
+        ctx.moveTo(-22, 4);
+        ctx.quadraticCurveTo(-33, -4, -30, -11);
+        ctx.quadraticCurveTo(-24, -10, -22, 0);
+        ctx.fill();
+        ctx.stroke();
+      } else if (speciesId === 'chili') {
+        // 紅辣椒尾巴
+        ctx.fillStyle = '#E63946';
+        ctx.strokeStyle = outline;
+        ctx.beginPath();
+        ctx.moveTo(-21, 5);
+        ctx.quadraticCurveTo(-36, 2, -33, -13);
+        ctx.quadraticCurveTo(-25, -4, -20, 1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // 辣椒蒂頭
+        ctx.fillStyle = '#52B788';
+        ctx.beginPath();
+        ctx.arc(-22, 3, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (speciesId === 'bubble') {
+        // 水波捲尾巴
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(-22, 4);
+        ctx.bezierCurveTo(-32, 0, -34, -10, -27, -10);
+        ctx.bezierCurveTo(-23, -10, -24, -4, -28, -5);
+        ctx.stroke();
+        ctx.lineWidth = 2.6;
+      } else if (speciesId === 'cloud') {
+        // 閃電尾巴
+        const twitch = Math.sin(time * 9) * 1.5;
+        ctx.fillStyle = '#FFD13B';
+        ctx.strokeStyle = outline;
+        ctx.beginPath();
+        ctx.moveTo(-21, 3);
+        ctx.lineTo(-32, -4 + twitch);
+        ctx.lineTo(-27, -6 + twitch);
+        ctx.lineTo(-36, -16 + twitch);
+        ctx.lineTo(-24, -10 + twitch);
+        ctx.lineTo(-28, -8 + twitch);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // ---- 後腳小蹄子 ----
+      ctx.fillStyle = pal.hoof;
+      ctx.strokeStyle = outline;
+      ctx.beginPath();
+      ctx.roundRect(-14, 15, 9, 10, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.roundRect(6, 15, 9, 10, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // ---- 圓滾滾主身體 ----
+      if (speciesId === 'cloud') {
+        // 綿雲豬：蓬鬆雲朵輪廓身體
+        ctx.fillStyle = pal.body;
+        ctx.strokeStyle = outline;
+        ctx.beginPath();
+        ctx.arc(0, 0, 22, 0, Math.PI * 2);
+        ctx.arc(-14, -6, 12, 0, Math.PI * 2);
+        ctx.arc(13, -7, 12, 0, Math.PI * 2);
+        ctx.arc(-15, 7, 11, 0, Math.PI * 2);
+        ctx.arc(14, 7, 11, 0, Math.PI * 2);
+        ctx.arc(0, -14, 13, 0, Math.PI * 2);
+        ctx.fill();
+        // 外框只描主要輪廓保持可愛
+        ctx.beginPath();
+        ctx.moveTo(-20, -12);
+        ctx.bezierCurveTo(-29, -4, -27, 14, -13, 19);
+        ctx.bezierCurveTo(-4, 23, 10, 23, 18, 17);
+        ctx.bezierCurveTo(28, 10, 27, -7, 18, -14);
+        ctx.bezierCurveTo(10, -26, -12, -26, -20, -12);
+        ctx.stroke();
+      } else {
+        // 一般圓胖身體
+        ctx.fillStyle = pal.body;
+        ctx.strokeStyle = outline;
+        ctx.beginPath();
+        ctx.ellipse(0, 1, 24, 20, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // 肚子柔光
+        ctx.fillStyle = pal.belly;
+        ctx.beginPath();
+        ctx.ellipse(3, 7, 14, 10, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 泡泡豬半透明晶瑩高光
+        if (speciesId === 'bubble') {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+          ctx.beginPath();
+          ctx.ellipse(-7, -9, 7, 4, -0.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      // ---- 可愛小耳朵 ----
+      ctx.fillStyle = pal.ear;
+      ctx.strokeStyle = outline;
+      // 左耳（後方）
+      ctx.beginPath();
+      ctx.ellipse(-11, -17, 6.5, 9, -0.45, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // 右耳（前方）
+      ctx.beginPath();
+      ctx.ellipse(8, -18, 6.5, 9, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // ---- 前腳小蹄子 ----
+      ctx.fillStyle = pal.hoof;
+      ctx.beginPath();
+      ctx.roundRect(-7, 17, 8, 9, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.roundRect(12, 16, 8, 9, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // ---- 臉部五官（眼睛、腮紅、豬鼻子）----
+      // 腮紅
+      ctx.fillStyle = 'rgba(255, 110, 130, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(-2, 3, 4.5, 2.8, 0, 0, Math.PI * 2);
+      ctx.ellipse(19, 3, 3.8, 2.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 眼睛
+      if (blink) {
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(0, -4); ctx.lineTo(5, -4);
+        ctx.moveTo(13, -4); ctx.lineTo(18, -4);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = outline;
+        ctx.beginPath();
+        ctx.arc(3, -4, 3.1, 0, Math.PI * 2);
+        ctx.arc(15.5, -4, 2.9, 0, Math.PI * 2);
+        ctx.fill();
+        // 眼神亮點
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(4, -5.2, 1.1, 0, Math.PI * 2);
+        ctx.arc(16.3, -5.2, 1.0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 辣椒豬專屬小眉毛
+      if (speciesId === 'chili') {
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, -9); ctx.lineTo(6, -7.5);
+        ctx.moveTo(18, -9); ctx.lineTo(13, -7.5);
+        ctx.stroke();
+      }
+
+      // Q版粉嫩豬鼻子
+      ctx.lineWidth = 2.3;
+      ctx.fillStyle = pal.snout;
+      ctx.strokeStyle = outline;
+      ctx.beginPath();
+      ctx.ellipse(11, 2.5, 7.8, 5.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // 鼻孔
+      ctx.fillStyle = outline;
+      ctx.beginPath();
+      ctx.ellipse(8.8, 2.5, 1.3, 1.8, 0, 0, Math.PI * 2);
+      ctx.ellipse(13.2, 2.5, 1.3, 1.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // ---- 頭頂專屬奇幻特徵與微粒子 ----
+      if (speciesId === 'mushroom') {
+        // 發光小蘑菇
+        const glow = 0.25 + 0.15 * Math.sin(time * 4);
+        ctx.fillStyle = `rgba(180, 255, 170, ${glow})`;
+        ctx.beginPath();
+        ctx.arc(-1, -27, 17, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 蘑菇柄
+        ctx.fillStyle = '#FFF5E1';
+        ctx.strokeStyle = outline;
+        ctx.beginPath();
+        ctx.roundRect(-4.5, -24, 7, 9, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        // 紅白點點蘑菇傘
+        ctx.fillStyle = '#FF595E';
+        ctx.beginPath();
+        ctx.arc(-1, -24, 12, Math.PI, 0);
+        ctx.quadraticCurveTo(11, -20, -1, -20);
+        ctx.quadraticCurveTo(-13, -20, -13, -24);
+        ctx.fill();
+        ctx.stroke();
+
+        // 白點點
+        ctx.fillStyle = '#FFFDF5';
+        ctx.beginPath();
+        ctx.arc(-6, -27, 2.5, 0, Math.PI * 2);
+        ctx.arc(3, -29, 2.8, 0, Math.PI * 2);
+        ctx.arc(6, -24, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (speciesId === 'chili') {
+        // 鼻孔小火花（周期性噴出）
+        const sparkT = (time * 2.2) % 1;
+        ctx.fillStyle = sparkT < 0.5 ? '#FFD166' : '#FF595E';
+        ctx.beginPath();
+        ctx.arc(17 + sparkT * 9, 1 - sparkT * 5, 3 * (1 - sparkT * 0.5), 0, Math.PI * 2);
+        ctx.arc(15 + sparkT * 6, 4 + sparkT * 3, 2 * (1 - sparkT * 0.5), 0, Math.PI * 2);
+        ctx.fill();
+      } else if (speciesId === 'bubble') {
+        // 頭頂小水冠
+        ctx.fillStyle = 'rgba(130, 230, 255, 0.85)';
+        ctx.strokeStyle = outline;
+        ctx.beginPath();
+        ctx.moveTo(-8, -19);
+        ctx.lineTo(-9, -28);
+        ctx.lineTo(-3, -23);
+        ctx.lineTo(0, -32);
+        ctx.lineTo(4, -23);
+        ctx.lineTo(10, -28);
+        ctx.lineTo(8, -19);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // 飄浮小泡泡
+        const b1 = (time * 0.9) % 1;
+        const b2 = (time * 0.9 + 0.5) % 1;
+        ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+        ctx.fillStyle = 'rgba(170, 240, 255, 0.45)';
+        ctx.lineWidth = 1.6;
+        [
+          { x: -20, y: -10 - b1 * 22, r: 4.5 },
+          { x: 22,  y: -14 - b2 * 20, r: 3.5 }
+        ].forEach(b => {
+          ctx.beginPath();
+          ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        });
+      } else if (speciesId === 'cloud') {
+        // 綿雲頭頂小呆毛＋偶發小電花
+        if (Math.sin(time * 7) > 0.4) {
+          ctx.strokeStyle = '#FFBE0B';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(-22, -16);
+          ctx.lineTo(-27, -21);
+          ctx.lineTo(-23, -22);
+          ctx.lineTo(-28, -28);
+          ctx.stroke();
+        }
+      }
+
+      // ---- 若帶有戰鬥異常狀態，於豬豬身上畫出直觀特效 ----
+      if (status) {
+        if (status.type === 'wet') {
+          ctx.fillStyle = 'rgba(72, 185, 240, 0.75)';
+          ctx.beginPath();
+          ctx.arc(-14, -12 + Math.sin(time * 5) * 2, 3, 0, Math.PI * 2);
+          ctx.arc(16, -15 + Math.cos(time * 5) * 2, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (status.type === 'flammable') {
+          ctx.fillStyle = 'rgba(105, 195, 110, 0.85)';
+          ctx.beginPath();
+          ctx.arc(-16, -8 + Math.sin(time * 4) * 3, 3.2, 0, Math.PI * 2);
+          ctx.arc(18, -12 + Math.cos(time * 4) * 3, 2.8, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (status.type === 'paralyzed') {
+          ctx.strokeStyle = '#FFB703';
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(-18, -22); ctx.lineTo(-12, -17); ctx.lineTo(-16, -14);
+          ctx.moveTo(15, -23); ctx.lineTo(20, -18); ctx.lineTo(16, -15);
+          ctx.stroke();
+        }
+      }
+
+      ctx.restore();
+    }
+
+    // 繪製主角（可愛小訓練師）
+    function drawTrainer(ctx, cx, cy, time, isMoving, facing) {
+      const stepBob = isMoving ? Math.abs(Math.sin(time * 12)) * 3.5 : Math.sin(time * 3) * 1.2;
+      ctx.save();
+      ctx.translate(cx, cy - stepBob);
+
+      // 陰影
+      ctx.fillStyle = 'rgba(59, 46, 42, 0.18)';
+      ctx.beginPath();
+      ctx.ellipse(0, 17 + stepBob, 13, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const outline = '#3F2D27';
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = outline;
+
+      // 雙腳
+      const legSwing = isMoving ? Math.sin(time * 12) * 3 : 0;
+      ctx.fillStyle = '#5B463E';
+      ctx.beginPath();
+      ctx.roundRect(-7, 9 + legSwing, 6, 8, 3);
+      ctx.roundRect(1, 9 - legSwing, 6, 8, 3);
+      ctx.fill();
+      ctx.stroke();
+
+      // 綠色旅行斗篷身體
+      ctx.fillStyle = '#62B67B';
+      ctx.beginPath();
+      ctx.roundRect(-11, -4, 22, 16, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      // 溫暖領巾
+      ctx.fillStyle = '#F78C6B';
+      ctx.beginPath();
+      ctx.roundRect(-9, -4, 18, 5, 3);
+      ctx.fill();
+      ctx.stroke();
+
+      // 圓圓的頭
+      ctx.fillStyle = '#FFE3CE';
+      ctx.beginPath();
+      ctx.arc(0, -13, 11.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // 草帽／探險貝雷帽
+      ctx.fillStyle = '#F7C97E';
+      ctx.beginPath();
+      ctx.ellipse(0, -21, 14, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, -22, 8.5, Math.PI, 0);
+      ctx.fill();
+      ctx.stroke();
+
+      // 眼睛（看向前進方向）
+      const eyeOffset = facing * 2.5;
+      ctx.fillStyle = outline;
+      ctx.beginPath();
+      ctx.arc(-3.5 + eyeOffset, -12, 1.8, 0, Math.PI * 2);
+      ctx.arc(3.5 + eyeOffset, -12, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    // 幫小圖示 Canvas（HUD / 隊伍 / 圖鑑）繪製靜態豬豬縮圖
+    function renderPiggyPortrait(canvas, speciesId, size = 48) {
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = size * dpr;
+      canvas.height = size * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, size, size);
+      drawPiggy(ctx, speciesId, size / 2, size * 0.62, size / 68, { time: 0.4 });
+    }
+
+    /* =========================================================================
+       7. 新手村 2D 地圖與點按尋路系統 (Overworld)
+       ========================================================================= */
+    const TILE_SIZE = 44;
+    const MAP_COLS = 15;
+    const MAP_ROWS = 21;
+
+    // 地圖圖塊代碼：
+    // 0 = 柔軟草地, 1 = 石板路, 2 = 小水池(不可走), 3 = 樹林(不可走), 4 = 治癒泉水(不可走，靠近可治療), 5 = 花叢草地(可走)
+    const VILLAGE_MAP = [
+      [3,3,3,3,3,3,3,3,3,3,3,3,3,3,3],
+      [3,0,5,0,0,0,1,1,1,0,0,5,0,0,3],
+      [3,0,0,0,0,0,1,4,1,0,0,0,0,3,3],
+      [3,5,0,0,0,0,1,1,1,0,0,0,5,0,3],
+      [3,0,0,3,0,0,0,1,0,0,0,3,0,0,3],
+      [3,0,0,0,0,5,0,1,0,0,0,0,0,5,3],
+      [3,0,5,0,0,0,0,1,1,1,0,0,0,0,3],
+      [3,0,0,0,0,0,0,1,0,1,1,0,0,0,3],
+      [3,3,0,0,5,0,0,1,0,0,1,0,5,0,3],
+      [3,0,0,0,0,0,1,1,0,0,1,0,0,0,3],
+      [3,0,0,0,0,0,1,0,0,2,2,2,0,0,3],
+      [3,5,0,0,0,1,1,0,2,2,2,2,0,0,3],
+      [3,0,0,0,0,1,0,0,2,2,2,0,0,5,3],
+      [3,0,0,3,0,1,0,0,0,2,2,0,0,0,3],
+      [3,0,5,0,0,1,1,1,0,0,0,0,0,0,3],
+      [3,0,0,0,0,0,0,1,1,0,0,5,0,0,3],
+      [3,0,0,5,0,0,0,0,1,1,0,0,0,3,3],
+      [3,3,0,0,0,0,5,0,0,1,0,0,0,0,3],
+      [3,0,0,0,0,0,0,0,0,1,1,0,5,0,3],
+      [3,0,5,0,0,3,0,0,0,0,0,0,0,0,3],
+      [3,3,3,3,3,3,3,3,3,3,3,3,3,3,3]
+    ];
+
+    function isWalkable(tx, ty) {
+      if (tx < 0 || ty < 0 || tx >= MAP_COLS || ty >= MAP_ROWS) return false;
+      const t = VILLAGE_MAP[ty][tx];
+      return t === 0 || t === 1 || t === 5;
+    }
+
+    // 玩家座標（以像素為單位，方便平滑移動）與跟班軌跡
+    const player = {
+      x: 7 * TILE_SIZE + TILE_SIZE / 2,
+      y: 14 * TILE_SIZE + TILE_SIZE / 2,
+      tx: 7,
+      ty: 14,
+      facing: 1,
+      isMoving: false,
+      path: [],        // 尋路佇列 [{tx, ty}, ...]
+      targetPin: null, // 點擊目的地的光圈提示
+      trail: [],       // 讓小豬跟班跟隨的歷史座標
+      fountainCooldown: 0
+    };
+
+    // 野生奇幻豬豬（明雷）
+    let wildPiggies = [];
+    const WILD_SPAWN_ZONES = [
+      { speciesId: 'mushroom', homeTx: 2,  homeTy: 5,  level: 2 },
+      { speciesId: 'chili',    homeTx: 12, homeTy: 6,  level: 3 },
+      { speciesId: 'bubble',   homeTx: 12, homeTy: 14, level: 3 },
+      { speciesId: 'cloud',    homeTx: 3,  homeTy: 17, level: 4 }
+    ];
+
+    function spawnWildPiggies() {
+      wildPiggies = WILD_SPAWN_ZONES.map((z, idx) => ({
+        id: 'wild_' + idx,
+        speciesId: z.speciesId,
+        homeTx: z.homeTx,
+        homeTy: z.homeTy,
+        x: z.homeTx * TILE_SIZE + TILE_SIZE / 2,
+        y: z.homeTy * TILE_SIZE + TILE_SIZE / 2,
+        targetX: z.homeTx * TILE_SIZE + TILE_SIZE / 2,
+        targetY: z.homeTy * TILE_SIZE + TILE_SIZE / 2,
+        facing: idx % 2 === 0 ? 1 : -1,
+        level: z.level,
+        waitTimer: 1 + idx * 0.7,
+        respawnTimer: 0,
+        active: true
+      }));
+    }
+
+    // BFS 廣度優先尋路（若點到水池/樹木/野生豬，會貼近最靠近的可走格）
+    function findPath(startTx, startTy, goalTx, goalTy) {
+      let targetX = Math.max(0, Math.min(MAP_COLS - 1, goalTx));
+      let targetY = Math.max(0, Math.min(MAP_ROWS - 1, goalTy));
+
+      // 如果點到不可走地形，搜尋周圍最近的可走格
+      if (!isWalkable(targetX, targetY)) {
+        const candidates = [];
+        for (let dy = -2; dy <= 2; dy++) {
+          for (let dx = -2; dx <= 2; dx++) {
+            const nx = targetX + dx, ny = targetY + dy;
+            if (isWalkable(nx, ny)) {
+              candidates.push({ tx: nx, ty: ny, dist: Math.abs(dx) + Math.abs(dy) });
+            }
+          }
+        }
+        if (candidates.length === 0) return [];
+        candidates.sort((a, b) => a.dist - b.dist);
+        targetX = candidates[0].tx;
+        targetY = candidates[0].ty;
+      }
+
+      if (startTx === targetX && startTy === targetY) return [];
+
+      const queue = [{ tx: startTx, ty: startTy }];
+      const visited = new Set([`${startTx},${startTy}`]);
+      const parent = new Map();
+      const dirs = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+
+      while (queue.length > 0) {
+        const curr = queue.shift();
+        if (curr.tx === targetX && curr.ty === targetY) {
+          const result = [];
+          let key = `${targetX},${targetY}`;
+          while (key !== `${startTx},${startTy}`) {
+            const [cx, cy] = key.split(',').map(Number);
+            result.unshift({ tx: cx, ty: cy });
+            key = parent.get(key);
+          }
+          return result;
+        }
+        for (const [dx, dy] of dirs) {
+          const nx = curr.tx + dx;
+          const ny = curr.ty + dy;
+          const nKey = `${nx},${ny}`;
+          if (isWalkable(nx, ny) && !visited.has(nKey)) {
+            visited.add(nKey);
+            parent.set(nKey, `${curr.tx},${curr.ty}`);
+            queue.push({ tx: nx, ty: ny });
+          }
+        }
+      }
+      return [];
+    }
+
+    // 鍵盤方向鍵支援（電腦測試用）
+    const keysDown = new Set();
+    window.addEventListener('keydown', (e) => {
+      if (state.mode !== 'EXPLORE') return;
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd', 'W', 'A', 'S', 'D'].includes(e.key)) {
+        e.preventDefault();
+        keysDown.add(e.key.toLowerCase());
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      keysDown.delete(e.key.toLowerCase());
+    });
+
+    // 地圖 Canvas 點按尋路事件
+    const mapCanvas = document.getElementById('map-canvas');
+    const mapCtx = mapCanvas.getContext('2d');
+    const camera = { x: 0, y: 0, width: 390, height: 800 };
+
+    mapCanvas.addEventListener('pointerdown', (e) => {
+      if (state.mode !== 'EXPLORE') return;
+      if (!document.getElementById('party-modal').classList.contains('hidden')) return;
+      if (!document.getElementById('dex-modal').classList.contains('hidden')) return;
+
+      const rect = mapCanvas.getBoundingClientRect();
+      const lx = e.clientX - rect.left;
+      const ly = e.clientY - rect.top;
+      const worldX = lx + camera.x;
+      const worldY = ly + camera.y;
+      const goalTx = Math.floor(worldX / TILE_SIZE);
+      const goalTy = Math.floor(worldY / TILE_SIZE);
+
+      const curTx = Math.floor(player.x / TILE_SIZE);
+      const curTy = Math.floor(player.y / TILE_SIZE);
+
+      // 若直接點擊治癒泉水本體且距離很近，直接啟動泉水治療
+      if (goalTx === 7 && goalTy === 2 && Math.hypot(player.x - (7.5 * TILE_SIZE), player.y - (2.5 * TILE_SIZE)) < TILE_SIZE * 2) {
+        triggerHealingFountain();
+        return;
+      }
+
+      const path = findPath(curTx, curTy, goalTx, goalTy);
+      if (path.length > 0) {
+        player.path = path;
+        const last = path[path.length - 1];
+        player.targetPin = { x: last.tx * TILE_SIZE + TILE_SIZE / 2, y: last.ty * TILE_SIZE + TILE_SIZE / 2, life: 1.0 };
+        SoundFX.tap();
+      }
+    });
+
+    function triggerHealingFountain() {
+      state.party.forEach(p => {
+        p.hp = p.maxHp;
+        p.status = null;
+      });
+      if (state.bag.truffles < 6) state.bag.truffles = 6;
+      if (state.bag.apples < 3) state.bag.apples = 3;
+      SoundFX.heal();
+      updateExploreHud();
+      showToast('✨ 治癒泉水讓全隊元氣滿滿，松露與蘋果也補齊了！');
+    }
+
+    // 繪製新手村地圖與角色
+    function updateAndDrawOverworld(dt, time) {
+      // 1. 處理鍵盤移動優先於尋路
+      let kdx = 0, kdy = 0;
+      if (keysDown.has('arrowleft') || keysDown.has('a')) kdx -= 1;
+      if (keysDown.has('arrowright') || keysDown.has('d')) kdx += 1;
+      if (keysDown.has('arrowup') || keysDown.has('w')) kdy -= 1;
+      if (keysDown.has('arrowdown') || keysDown.has('s')) kdy += 1;
+
+      const speed = 155; // 每秒像素
+      player.isMoving = false;
+
+      if (kdx !== 0 || kdy !== 0) {
+        player.path = [];
+        player.targetPin = null;
+        const len = Math.hypot(kdx, kdy);
+        const nx = player.x + (kdx / len) * speed * dt;
+        const ny = player.y + (kdy / len) * speed * dt;
+        if (kdx !== 0) player.facing = kdx > 0 ? 1 : -1;
+
+        if (isWalkable(Math.floor(nx / TILE_SIZE), Math.floor(player.y / TILE_SIZE))) {
+          player.x = nx;
+          player.isMoving = true;
+        }
+        if (isWalkable(Math.floor(player.x / TILE_SIZE), Math.floor(ny / TILE_SIZE))) {
+          player.y = ny;
+          player.isMoving = true;
+        }
+      } else if (player.path.length > 0) {
+        const nextNode = player.path[0];
+        const tx = nextNode.tx * TILE_SIZE + TILE_SIZE / 2;
+        const ty = nextNode.ty * TILE_SIZE + TILE_SIZE / 2;
+        const dx = tx - player.x;
+        const dy = ty - player.y;
+        const dist = Math.hypot(dx, dy);
+
+        if (Math.abs(dx) > 2) player.facing = dx > 0 ? 1 : -1;
+
+        if (dist <= speed * dt + 2) {
+          player.x = tx;
+          player.y = ty;
+          player.path.shift();
+        } else {
+          player.x += (dx / dist) * speed * dt;
+          player.y += (dy / dist) * speed * dt;
+        }
+        player.isMoving = true;
+      }
+
+      // 記錄跟班軌跡
+      if (player.isMoving) {
+        const last = player.trail[0];
+        if (!last || Math.hypot(player.x - last.x, player.y - last.y) >= 3) {
+          player.trail.unshift({ x: player.x, y: player.y, facing: player.facing });
+          if (player.trail.length > 18) player.trail.pop();
+        }
+      }
+
+      // 靠近北邊治癒泉水自動回復
+      if (player.fountainCooldown > 0) player.fountainCooldown -= dt;
+      const distFountain = Math.hypot(player.x - 7.5 * TILE_SIZE, player.y - 2.5 * TILE_SIZE);
+      if (distFountain < TILE_SIZE * 1.45 && player.fountainCooldown <= 0) {
+        const needHeal = state.party.some(p => p.hp < p.maxHp || p.status) || state.bag.truffles < 6 || state.bag.apples < 3;
+        if (needHeal) {
+          triggerHealingFountain();
+          player.fountainCooldown = 4.0;
+        }
+      }
+
+      // 2. 更新野生豬豬散步與遇敵檢查
+      for (const wp of wildPiggies) {
+        if (!wp.active) {
+          wp.respawnTimer -= dt;
+          if (wp.respawnTimer <= 0) {
+            wp.active = true;
+            wp.x = wp.homeTx * TILE_SIZE + TILE_SIZE / 2;
+            wp.y = wp.homeTy * TILE_SIZE + TILE_SIZE / 2;
+            wp.targetX = wp.x;
+            wp.targetY = wp.y;
+            wp.level = Math.max(2, Math.min(6, (getLeadPiggy()?.level || 3) + Math.floor(Math.random() * 2)));
+          }
+          continue;
+        }
+
+        const dxT = wp.targetX - wp.x;
+        const dyT = wp.targetY - wp.y;
+        const dT = Math.hypot(dxT, dyT);
+        if (dT > 2) {
+          const wSpeed = 38;
+          wp.x += (dxT / dT) * wSpeed * dt;
+          wp.y += (dyT / dT) * wSpeed * dt;
+          if (Math.abs(dxT) > 1) wp.facing = dxT > 0 ? 1 : -1;
+        } else {
+          wp.waitTimer -= dt;
+          if (wp.waitTimer <= 0) {
+            const ox = wp.homeTx + Math.floor(Math.random() * 3) - 1;
+            const oy = wp.homeTy + Math.floor(Math.random() * 3) - 1;
+            if (isWalkable(ox, oy)) {
+              wp.targetX = ox * TILE_SIZE + TILE_SIZE / 2;
+              wp.targetY = oy * TILE_SIZE + TILE_SIZE / 2;
+            }
+            wp.waitTimer = 1.6 + Math.random() * 2.0;
+          }
+        }
+
+        // 碰觸野生豬豬即進入戰鬥！
+        if (Math.hypot(player.x - wp.x, player.y - wp.y) < 30) {
+          startBattle(wp);
+          return;
+        }
+      }
+
+      // 3. 攝影機平滑跟隨主角
+      const mapW = MAP_COLS * TILE_SIZE;
+      const mapH = MAP_ROWS * TILE_SIZE;
+      const targetCamX = Math.max(0, Math.min(mapW - camera.width, player.x - camera.width / 2));
+      const targetCamY = Math.max(0, Math.min(mapH - camera.height, player.y - camera.height / 2));
+      camera.x += (targetCamX - camera.x) * Math.min(1, dt * 8);
+      camera.y += (targetCamY - camera.y) * Math.min(1, dt * 8);
+
+      // 4. 繪製地形圖塊
+      const ctx = mapCtx;
+      ctx.clearRect(0, 0, camera.width, camera.height);
+      ctx.save();
+      ctx.translate(-Math.round(camera.x), -Math.round(camera.y));
+
+      // 底層草地色
+      ctx.fillStyle = '#99CE89';
+      ctx.fillRect(0, 0, mapW, mapH);
+
+      for (let ty = 0; ty < MAP_ROWS; ty++) {
+        for (let tx = 0; tx < MAP_COLS; tx++) {
+          const tile = VILLAGE_MAP[ty][tx];
+          const px = tx * TILE_SIZE;
+          const py = ty * TILE_SIZE;
+
+          if (tile === 0 || tile === 5) {
+            // 草地紋理格紋
+            if ((tx + ty) % 2 === 0) {
+              ctx.fillStyle = '#92C981';
+              ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+            }
+            if (tile === 5) {
+              // 可愛小花叢
+              ctx.fillStyle = '#FFF5B8';
+              ctx.beginPath();
+              ctx.arc(px + 14, py + 15, 3.2, 0, Math.PI * 2);
+              ctx.arc(px + 30, py + 28, 3.0, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = '#FF9EBB';
+              ctx.beginPath();
+              ctx.arc(px + 28, py + 13, 2.8, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          } else if (tile === 1) {
+            // 溫暖石板路
+            ctx.fillStyle = '#EFE4CF';
+            ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+            ctx.fillStyle = '#E1D2B7';
+            ctx.beginPath();
+            ctx.roundRect(px + 4, py + 5, 16, 14, 5);
+            ctx.roundRect(px + 23, py + 22, 16, 15, 5);
+            ctx.fill();
+          } else if (tile === 2) {
+            // 小水池（含動態水波）
+            ctx.fillStyle = '#7ED0E6';
+            ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+            ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+            ctx.lineWidth = 2;
+            const waveX = Math.sin(time * 2 + ty) * 3;
+            ctx.beginPath();
+            ctx.moveTo(px + 8 + waveX, py + 16);
+            ctx.quadraticCurveTo(px + 18 + waveX, py + 13, px + 26 + waveX, py + 16);
+            ctx.stroke();
+          } else if (tile === 3) {
+            // 圓潤樹木
+            ctx.fillStyle = '#89BF79';
+            ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+            // 樹影
+            ctx.fillStyle = 'rgba(50, 75, 45, 0.18)';
+            ctx.beginPath();
+            ctx.ellipse(px + 22, py + 37, 14, 5, 0, 0, Math.PI * 2);
+            ctx.fill();
+            // 樹幹
+            ctx.fillStyle = '#8B624C';
+            ctx.fillRect(px + 18, py + 24, 8, 12);
+            // 蓬鬆樹冠
+            ctx.fillStyle = '#4E945B';
+            ctx.beginPath();
+            ctx.arc(px + 22, py + 18, 15, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#63AD6D';
+            ctx.beginPath();
+            ctx.arc(px + 19, py + 15, 10, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (tile === 4) {
+            // 村北治癒泉水
+            ctx.fillStyle = '#EFE4CF';
+            ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+            ctx.fillStyle = '#B8B0A4';
+            ctx.beginPath();
+            ctx.arc(px + 22, py + 22, 19, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#7CE0F4';
+            ctx.beginPath();
+            ctx.arc(px + 22, py + 22, 14, 0, Math.PI * 2);
+            ctx.fill();
+            const pulse = 0.5 + 0.5 * Math.sin(time * 4);
+            ctx.strokeStyle = `rgba(255,255,255,${0.4 + pulse * 0.5})`;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(px + 22, py + 22, 6 + pulse * 5, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+      }
+
+      // 繪製點擊目的地光圈
+      if (player.targetPin && player.path.length > 0) {
+        const pulse = 8 + Math.sin(time * 8) * 3;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(player.targetPin.x, player.targetPin.y, pulse, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // 依 Y 軸深度排序所有角色（主角、跟班小豬、野生豬豬）
+      const drawables = [];
+
+      // 跟班小豬
+      const lead = getLeadPiggy();
+      if (lead) {
+        const followPt = player.trail[Math.min(10, player.trail.length - 1)] || {
+          x: player.x - player.facing * 26,
+          y: player.y + 4,
+          facing: player.facing
+        };
+        drawables.push({
+          y: followPt.y,
+          draw: () => drawPiggy(ctx, lead.speciesId, followPt.x, followPt.y, 0.56, { time, facing: followPt.facing, phase: 1.5 })
+        });
+      }
+
+      // 主角
+      drawables.push({
+        y: player.y,
+        draw: () => drawTrainer(ctx, player.x, player.y, time, player.isMoving, player.facing)
+      });
+
+      // 野生豬豬（明雷 + 小名牌）
+      for (const wp of wildPiggies) {
+        if (!wp.active) continue;
+        drawables.push({
+          y: wp.y,
+          draw: () => {
+            drawPiggy(ctx, wp.speciesId, wp.x, wp.y, 0.64, { time, facing: wp.facing, phase: wp.homeTx });
+            const sp = SPECIES_DB[wp.speciesId];
+            ctx.font = 'bold 11px "PingFang TC", sans-serif';
+            const label = `${sp.name} Lv.${wp.level}`;
+            const w = ctx.measureText(label).width + 12;
+            ctx.fillStyle = 'rgba(255, 253, 248, 0.9)';
+            ctx.beginPath();
+            ctx.roundRect(wp.x - w / 2, wp.y - 38, w, 17, 6);
+            ctx.fill();
+            ctx.fillStyle = '#3B2E2A';
+            ctx.textAlign = 'center';
+            ctx.fillText(label, wp.x, wp.y - 26);
+          }
+        });
+      }
+
+      drawables.sort((a, b) => a.y - b.y).forEach(d => d.draw());
+      ctx.restore();
+    }
+
+    /* =========================================================================
+       8. 慢節奏回合制戰鬥與屬性連鎖引擎
+       ========================================================================= */
+    const battleCanvas = document.getElementById('battle-canvas');
+    const battleCtx = battleCanvas.getContext('2d');
+
+    const battle = {
+      activeWildRef: null,
+      enemy: null,
+      phase: 'PLAYER_INPUT', // 'PLAYER_INPUT' | 'ANIMATING' | 'END'
+      playerOffset: { x: 0, y: 0 },
+      enemyOffset: { x: 0, y: 0 },
+      playerFlash: 0,
+      enemyFlash: 0,
+      fxQueue: [],   // 漂浮傷害字、連鎖爆發光效
+      truffleAnim: null // 捕捉投擲動畫
+    };
+
+    function spawnBattleFx(text, xRatio, yRatio, color = '#3B2E2A', big = false) {
+      battle.fxQueue.push({
+        text, xRatio, yRatio, color, big,
+        life: 1.25, maxLife: 1.25
+      });
+    }
+
+    // 進入戰鬥
+    function startBattle(wildObj) {
+      state.mode = 'BATTLE';
+      battle.activeWildRef = wildObj;
+      battle.enemy = createPiggyInstance(wildObj.speciesId, wildObj.level);
+      battle.phase = 'PLAYER_INPUT';
+      battle.playerOffset = { x: 0, y: 0 };
+      battle.enemyOffset = { x: 0, y: 0 };
+      battle.fxQueue = [];
+      battle.truffleAnim = null;
+
+      state.dexSeen.add(wildObj.speciesId);
+
+      // 若目前帶頭豬豬已沒血，自動切換到第一隻有血的豬豬
+      if (getLeadPiggy().hp <= 0) {
+        const aliveIdx = state.party.findIndex(p => p.hp > 0);
+        if (aliveIdx >= 0) state.activeIndex = aliveIdx;
+      }
+
+      SoundFX.encounter();
+
+      // 閃白轉場
+      const flash = document.getElementById('flash-overlay');
+      flash.classList.add('active');
+      setTimeout(() => {
+        document.getElementById('explore-screen').classList.add('hidden');
+        document.getElementById('battle-screen').classList.remove('hidden');
+        resizeCanvases();
+        renderBattleUI();
+        setBattleLog(`野生的【${battle.enemy.name}】跳出來了！請選擇行動！`);
+        flash.classList.remove('active');
+      }, 220);
+    }
+
+    function setBattleLog(msg) {
+      document.getElementById('battle-log').textContent = msg;
+    }
+
+    // 計算即時捕捉率
+    function getEstimatedCatchRate() {
+      if (!battle.enemy) return 0.4;
+      const missingRatio = 1 - (battle.enemy.hp / battle.enemy.maxHp);
+      const statusBonus = battle.enemy.status ? 0.16 : 0;
+      const rate = 0.35 + missingRatio * 0.48 + statusBonus;
+      return Math.min(0.95, Math.max(0.25, rate));
+    }
+
+    // 更新戰鬥 HUD 與底部技能按鈕
+    function renderBattleUI() {
+      const playerPig = getLeadPiggy();
+      const enemyPig = battle.enemy;
+      if (!playerPig || !enemyPig) return;
+
+      // 敵方卡片
+      document.getElementById('enemy-name').textContent = `野生${enemyPig.name}`;
+      document.getElementById('enemy-meta').textContent = `${ELEMENT_INFO[enemyPig.element].label} · Lv.${enemyPig.level}`;
+      const ePct = Math.max(0, Math.round((enemyPig.hp / enemyPig.maxHp) * 100));
+      const eBar = document.getElementById('enemy-hp-bar');
+      eBar.style.width = ePct + '%';
+      eBar.style.background = ePct > 50 ? '#55B874' : ePct > 25 ? '#F2B84B' : '#E56343';
+      document.getElementById('enemy-hp-text').textContent = `HP ${enemyPig.hp}/${enemyPig.maxHp}`;
+      document.getElementById('enemy-status-slot').innerHTML = enemyPig.status
+        ? `<span class="status-tag ${STATUS_INFO[enemyPig.status.type].className}">${STATUS_INFO[enemyPig.status.type].label}</span>`
+        : '';
+
+      // 我方卡片
+      document.getElementById('player-name').textContent = playerPig.name;
+      document.getElementById('player-meta').textContent = `${ELEMENT_INFO[playerPig.element].label} · Lv.${playerPig.level}`;
+      const pPct = Math.max(0, Math.round((playerPig.hp / playerPig.maxHp) * 100));
+      const pBar = document.getElementById('player-hp-bar');
+      pBar.style.width = pPct + '%';
+      pBar.style.background = pPct > 50 ? '#55B874' : pPct > 25 ? '#F2B84B' : '#E56343';
+      document.getElementById('player-hp-text').textContent = `HP ${playerPig.hp}/${playerPig.maxHp}`;
+      document.getElementById('player-status-slot').innerHTML = playerPig.status
+        ? `<span class="status-tag ${STATUS_INFO[playerPig.status.type].className}">${STATUS_INFO[playerPig.status.type].label}</span>`
+        : '';
+
+      // 4 個技能大按鈕
+      const grid = document.getElementById('skill-grid');
+      grid.innerHTML = '';
+      const locked = battle.phase !== 'PLAYER_INPUT';
+
+      playerPig.skills.forEach(skillId => {
+        const sk = SKILLS_DB[skillId];
+        const el = ELEMENT_INFO[sk.element];
+
+        // 檢查是否能觸發屬性連鎖反應
+        let comboText = '';
+        if (enemyPig.status?.type === 'wet' && sk.element === 'electric') {
+          comboText = '⚡ 連鎖：感電麻痺！';
+        } else if (enemyPig.status?.type === 'flammable' && sk.element === 'fire') {
+          comboText = '🔥 連鎖：爆燃引爆！';
+        } else if (TYPE_ADVANTAGE[sk.element]?.includes(enemyPig.element)) {
+          comboText = '✨ 效果絕佳！';
+        }
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'skill-btn' + (comboText.includes('連鎖') ? ' combo-ready' : '');
+        btn.disabled = locked;
+        btn.innerHTML = `
+          <div class="skill-top">
+            <span class="skill-name">${sk.name}</span>
+            <span class="skill-type-label ${el.badgeClass}">${el.label}</span>
+          </div>
+          <div class="skill-desc">${sk.desc}</div>
+          ${comboText ? `<div class="skill-combo-hint">${comboText}</div>` : ''}
+        `;
+        btn.addEventListener('click', () => executePlayerSkill(sk));
+        grid.appendChild(btn);
+      });
+
+      // 底部工具按鈕狀態
+      const catchBtn = document.getElementById('btn-catch');
+      catchBtn.disabled = locked || state.bag.truffles <= 0;
+      document.getElementById('catch-rate-hint').textContent =
+        `剩餘 ${state.bag.truffles} · 成功率 ${Math.round(getEstimatedCatchRate() * 100)}%`;
+
+      document.getElementById('btn-battle-team').disabled = locked;
+      document.getElementById('battle-apple-hint').textContent = `蘋果 ×${state.bag.apples}`;
+      document.getElementById('btn-flee').disabled = locked;
+    }
+
+    // 計算並套用一次攻擊（支援屬性相剋與連鎖反應）
+    function computeAttack(attacker, defender, skill) {
+      let mult = 1.0;
+      let effectivenessMsg = '';
+
+      if (TYPE_ADVANTAGE[skill.element]?.includes(defender.element)) {
+        mult = 1.5;
+        effectivenessMsg = '效果絕佳！';
+      } else if (TYPE_ADVANTAGE[defender.element]?.includes(skill.element)) {
+        mult = 0.75;
+        effectivenessMsg = '效果不太理想…';
+      }
+
+      const rawBase = skill.power * (attacker.atk / Math.max(6, defender.def));
+      let damage = Math.max(4, Math.round(rawBase * mult * (0.94 + Math.random() * 0.12)));
+
+      let comboTriggered = null; // 'shock' | 'blast'
+
+      // 連鎖反應 1：【潮濕】+ 電系 = 【感電麻痺】（額外 50% 傷害 + 麻痺下回合不能動）
+      if (defender.status?.type === 'wet' && skill.element === 'electric') {
+        damage = Math.round(damage * 1.5) + 6;
+        defender.status = { type: 'paralyzed', turns: 1 };
+        comboTriggered = 'shock';
+      }
+      // 連鎖反應 2：【易燃】+ 火系 = 【爆燃】（引爆額外 80% 傷害）
+      else if (defender.status?.type === 'flammable' && skill.element === 'fire') {
+        damage = Math.round(damage * 1.8) + 8;
+        defender.status = null;
+        comboTriggered = 'blast';
+      }
+
+      defender.hp = Math.max(0, defender.hp - damage);
+
+      // 若沒觸發覆寫狀態的連鎖，依技能機率附加新狀態
+      let statusApplied = null;
+      if (!comboTriggered && skill.inflictStatus && defender.hp > 0) {
+        if (Math.random() <= (skill.statusChance || 1)) {
+          defender.status = {
+            type: skill.inflictStatus,
+            turns: STATUS_INFO[skill.inflictStatus].turns
+          };
+          statusApplied = skill.inflictStatus;
+        }
+      }
+
+      return { damage, effectivenessMsg, comboTriggered, statusApplied };
+    }
+
+    // 玩家出招流程
+    function executePlayerSkill(skill) {
+      if (battle.phase !== 'PLAYER_INPUT') return;
+      battle.phase = 'ANIMATING';
+      renderBattleUI();
+
+      const playerPig = getLeadPiggy();
+      const enemyPig = battle.enemy;
+
+      // 檢查我方是否被麻痺
+      if (playerPig.status?.type === 'paralyzed') {
+        setBattleLog(`⚡ ${playerPig.name} 因感電麻痺而動彈不得！`);
+        playerPig.status = null;
+        SoundFX.hit();
+        setTimeout(() => runEnemyTurn(), 950);
+        return;
+      }
+
+      setBattleLog(`${playerPig.name} 使出了「${skill.name}」！`);
+      battle.playerOffset = { x: 26, y: -12 };
+
+      setTimeout(() => {
+        battle.playerOffset = { x: 0, y: 0 };
+        const res = computeAttack(playerPig, enemyPig, skill);
+        battle.enemyFlash = 1.0;
+
+        if (res.comboTriggered === 'shock') {
+          SoundFX.combo();
+          spawnBattleFx('⚡ 感電麻痺！', 0.72, 0.25, '#D69A15', true);
+          spawnBattleFx(`-${res.damage}`, 0.72, 0.36, '#E56343', true);
+          setBattleLog(`⚡ 連鎖反應【感電麻痺】！對 ${enemyPig.name} 造成 ${res.damage} 傷害並使其麻痺！`);
+        } else if (res.comboTriggered === 'blast') {
+          SoundFX.combo();
+          spawnBattleFx('🔥 爆燃引爆！', 0.72, 0.25, '#E56343', true);
+          spawnBattleFx(`-${res.damage}`, 0.72, 0.36, '#C93818', true);
+          setBattleLog(`🔥 連鎖反應【爆燃】！引爆易燃狀態造成 ${res.damage} 巨額傷害！`);
+        } else {
+          res.effectivenessMsg === '效果絕佳！' ? SoundFX.superHit() : SoundFX.hit();
+          spawnBattleFx(`-${res.damage}`, 0.72, 0.32, '#E56343', res.effectivenessMsg === '效果絕佳！');
+          if (res.effectivenessMsg) {
+            spawnBattleFx(res.effectivenessMsg, 0.72, 0.2, '#D69A15', false);
+          }
+          let msg = `${playerPig.name} 的「${skill.name}」造成 ${res.damage} 傷害！`;
+          if (res.effectivenessMsg) msg += ` ${res.effectivenessMsg}`;
+          if (res.statusApplied) msg += ` 敵人陷入了【${STATUS_INFO[res.statusApplied].label}】！`;
+          setBattleLog(msg);
+        }
+
+        renderBattleUI();
+
+        setTimeout(() => {
+          if (enemyPig.hp <= 0) {
+            handleBattleVictory();
+          } else {
+            runEnemyTurn();
+          }
+        }, 950);
+      }, 240);
+    }
+
+    // 敵方回合邏輯
+    function runEnemyTurn() {
+      const playerPig = getLeadPiggy();
+      const enemyPig = battle.enemy;
+
+      // 敵人處於麻痺狀態 -> 跳過這回合並解除麻痺
+      if (enemyPig.status?.type === 'paralyzed') {
+        setBattleLog(`⚡ 野生${enemyPig.name} 因感電麻痺，這回合無法行動！`);
+        enemyPig.status = null;
+        renderBattleUI();
+        setTimeout(() => finishTurnCycle(), 900);
+        return;
+      }
+
+      // 隨機挑一個敵人技能（略微偏向屬性招式）
+      const skId = enemyPig.skills[Math.floor(Math.random() * enemyPig.skills.length)];
+      const sk = SKILLS_DB[skId];
+
+      setBattleLog(`野生${enemyPig.name} 使出了「${sk.name}」！`);
+      battle.enemyOffset = { x: -26, y: 12 };
+
+      setTimeout(() => {
+        battle.enemyOffset = { x: 0, y: 0 };
+        const res = computeAttack(enemyPig, playerPig, sk);
+        battle.playerFlash = 1.0;
+
+        if (res.comboTriggered) {
+          SoundFX.combo();
+          spawnBattleFx(res.comboTriggered === 'shock' ? '⚡ 感電麻痺！' : '🔥 爆燃！', 0.28, 0.56, '#E56343', true);
+        } else {
+          SoundFX.hit();
+        }
+        spawnBattleFx(`-${res.damage}`, 0.28, 0.66, '#E56343', false);
+
+        let msg = `野生${enemyPig.name} 造成 ${res.damage} 傷害！`;
+        if (res.effectivenessMsg) msg += ` ${res.effectivenessMsg}`;
+        if (res.statusApplied) msg += ` 我方陷入了【${STATUS_INFO[res.statusApplied].label}】！`;
+        setBattleLog(msg);
+        renderBattleUI();
+
+        setTimeout(() => {
+          if (playerPig.hp <= 0) {
+            handlePlayerFainted();
+          } else {
+            finishTurnCycle();
+          }
+        }, 900);
+      }, 240);
+    }
+
+    // 回合結束狀態倒數
+    function finishTurnCycle() {
+      [getLeadPiggy(), battle.enemy].forEach(p => {
+        if (p && p.status && p.status.type !== 'paralyzed') {
+          p.status.turns -= 1;
+          if (p.status.turns <= 0) p.status = null;
+        }
+      });
+      battle.phase = 'PLAYER_INPUT';
+      renderBattleUI();
+    }
+
+    // 勝利與經驗成長
+    function handleBattleVictory() {
+      battle.phase = 'END';
+      const lead = getLeadPiggy();
+      const gainedXp = 12 + battle.enemy.level * 5;
+      lead.xp += gainedXp;
+      let lvMsg = '';
+      if (lead.xp >= lead.xpNext) {
+        lead.xp -= lead.xpNext;
+        lead.level += 1;
+        lead.xpNext = lead.level * 20;
+        lead.maxHp += 6;
+        lead.hp = Math.min(lead.maxHp, lead.hp + 10);
+        lead.atk += 2;
+        lead.def += 1;
+        lvMsg = ` 🎉 ${lead.name} 升到 Lv.${lead.level} 了！`;
+      }
+
+      SoundFX.catchWin();
+      setBattleLog(`野生${battle.enemy.name} 跑掉了！獲得 ${gainedXp} 經驗值！${lvMsg}`);
+
+      setTimeout(() => {
+        endBattleToMap(true);
+      }, 1300);
+    }
+
+    // 我方倒下處理
+    function handlePlayerFainted() {
+      const aliveIdx = state.party.findIndex(p => p.hp > 0);
+      if (aliveIdx >= 0) {
+        setBattleLog(`${getLeadPiggy().name} 累倒了！請從「切換 / 回復」派出下一隻豬豬！`);
+        battle.phase = 'PLAYER_INPUT';
+        renderBattleUI();
+        openPartyModal(true);
+      } else {
+        setBattleLog('所有豬豬都沒體力了，趕快回到治癒泉水休息！');
+        setTimeout(() => {
+          player.x = 7 * TILE_SIZE + TILE_SIZE / 2;
+          player.y = 3 * TILE_SIZE + TILE_SIZE / 2;
+          player.path = [];
+          player.trail = [];
+          triggerHealingFountain();
+          endBattleToMap(false);
+        }, 1200);
+      }
+    }
+
+    // 丟出香甜松露捕捉野生豬豬
+    document.getElementById('btn-catch').addEventListener('click', () => {
+      if (battle.phase !== 'PLAYER_INPUT' || state.bag.truffles <= 0) return;
+      battle.phase = 'ANIMATING';
+      state.bag.truffles -= 1;
+      SoundFX.catchTry();
+      renderBattleUI();
+      setBattleLog('你丟出了香甜松露！野生豬豬正在好奇地嗅嗅看…');
+
+      const rate = getEstimatedCatchRate();
+      const caught = Math.random() <= rate;
+
+      battle.truffleAnim = { t: 0, caught };
+
+      setTimeout(() => {
+        battle.truffleAnim = null;
+        if (caught) {
+          SoundFX.catchWin();
+          const newPig = battle.enemy;
+          newPig.status = null;
+          newPig.hp = Math.max(Math.round(newPig.maxHp * 0.6), newPig.hp);
+          state.dexCaught.add(newPig.speciesId);
+
+          if (state.party.length < 6) {
+            state.party.push(newPig);
+            setBattleLog(`🎉 太棒了！成功收服了【${newPig.name}】並加入隊伍！`);
+          } else {
+            setBattleLog(`🎉 成功收服了【${newPig.name}】！（隊伍已滿，已登錄至圖鑑）`);
+          }
+          battle.phase = 'END';
+          setTimeout(() => endBattleToMap(true), 1350);
+        } else {
+          setBattleLog(`💨 啊！野生${battle.enemy.name} 吃完松露後又精神抖擻地跳出來了！`);
+          setTimeout(() => runEnemyTurn(), 850);
+        }
+      }, 1150);
+    });
+
+    // 溜走返回地圖
+    document.getElementById('btn-flee').addEventListener('click', () => {
+      if (battle.phase !== 'PLAYER_INPUT') return;
+      SoundFX.tap();
+      setBattleLog('順利溜走了！');
+      battle.phase = 'END';
+      setTimeout(() => endBattleToMap(false), 380);
+    });
+
+    function endBattleToMap(defeatedOrCaught) {
+      if (defeatedOrCaught && battle.activeWildRef) {
+        battle.activeWildRef.active = false;
+        battle.activeWildRef.respawnTimer = 6.5;
+      } else if (battle.activeWildRef) {
+        // 逃跑時推開一點避免立刻重覆撞到
+        player.y = Math.min((MAP_ROWS - 2) * TILE_SIZE, player.y + 34);
+        player.path = [];
+      }
+
+      // 清除我方戰鬥中的臨時異常狀態
+      state.party.forEach(p => { p.status = null; });
+
+      state.mode = 'EXPLORE';
+      document.getElementById('battle-screen').classList.add('hidden');
+      document.getElementById('explore-screen').classList.remove('hidden');
+      updateExploreHud();
+    }
+
+    // 繪製戰鬥舞台 Canvas
+    function updateAndDrawBattle(dt, time) {
+      const ctx = battleCtx;
+      const rect = battleCanvas.getBoundingClientRect();
+      const w = rect.width || 390;
+      const h = rect.height || 360;
+
+      ctx.clearRect(0, 0, w, h);
+
+      // 1. 粉彩繪本風戰鬥背景
+      const sky = ctx.createLinearGradient(0, 0, 0, h);
+      sky.addColorStop(0, '#DFF3F8');
+      sky.addColorStop(0.55, '#F5F7EA');
+      sky.addColorStop(0.56, '#A8DA95');
+      sky.addColorStop(1, '#85BE75');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, h);
+
+      // 遠景柔和小山丘與白雲
+      ctx.fillStyle = '#99CE89';
+      ctx.beginPath();
+      ctx.ellipse(w * 0.25, h * 0.56, w * 0.45, 36, 0, Math.PI, 0);
+      ctx.ellipse(w * 0.78, h * 0.56, w * 0.4, 28, 0, Math.PI, 0);
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+      ctx.beginPath();
+      ctx.arc(w * 0.22, h * 0.16, 18, 0, Math.PI * 2);
+      ctx.arc(w * 0.27, h * 0.14, 22, 0, Math.PI * 2);
+      ctx.arc(w * 0.33, h * 0.16, 16, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 戰鬥站立草坪圓盤
+      const enemyX = w * 0.72;
+      const enemyY = h * 0.47;
+      const playerX = w * 0.28;
+      const playerY = h * 0.78;
+
+      ctx.fillStyle = 'rgba(65, 110, 58, 0.24)';
+      ctx.beginPath();
+      ctx.ellipse(enemyX, enemyY + 28, 56, 14, 0, 0, Math.PI * 2);
+      ctx.ellipse(playerX, playerY + 32, 66, 17, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 2. 繪製敵我雙方豬豬
+      if (battle.enemyFlash > 0) battle.enemyFlash = Math.max(0, battle.enemyFlash - dt * 4);
+      if (battle.playerFlash > 0) battle.playerFlash = Math.max(0, battle.playerFlash - dt * 4);
+
+      if (battle.enemy && battle.enemy.hp > 0) {
+        if (battle.enemyFlash === 0 || Math.floor(battle.enemyFlash * 16) % 2 === 0) {
+          drawPiggy(
+            ctx,
+            battle.enemy.speciesId,
+            enemyX + battle.enemyOffset.x,
+            enemyY + battle.enemyOffset.y,
+            1.32,
+            { time, facing: -1, status: battle.enemy.status, phase: 0.3 }
+          );
+        }
+      }
+
+      const lead = getLeadPiggy();
+      if (lead && lead.hp > 0) {
+        if (battle.playerFlash === 0 || Math.floor(battle.playerFlash * 16) % 2 === 0) {
+          drawPiggy(
+            ctx,
+            lead.speciesId,
+            playerX + battle.playerOffset.x,
+            playerY + battle.playerOffset.y,
+            1.48,
+            { time, facing: 1, status: lead.status, phase: 1.8 }
+          );
+        }
+      }
+
+      // 3. 繪製香甜松露投擲與搖晃動畫
+      if (battle.truffleAnim) {
+        battle.truffleAnim.t += dt;
+        const t = battle.truffleAnim.t;
+        let tx = enemyX, ty = enemyY;
+        let rot = 0;
+        if (t < 0.45) {
+          const p = t / 0.45;
+          tx = playerX + (enemyX - playerX) * p;
+          ty = playerY + (enemyY - playerY) * p - Math.sin(p * Math.PI) * 90;
+          rot = p * 8;
+        } else {
+          rot = Math.sin((t - 0.45) * 18) * 0.35;
+        }
+        ctx.save();
+        ctx.translate(tx, ty);
+        ctx.rotate(rot);
+        ctx.fillStyle = '#7F5539';
+        ctx.strokeStyle = '#3B2E2A';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#FFE5B4';
+        ctx.beginPath();
+        ctx.arc(-3, -3, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 4. 繪製漂浮傷害與連鎖字卡
+      for (let i = battle.fxQueue.length - 1; i >= 0; i--) {
+        const fx = battle.fxQueue[i];
+        fx.life -= dt;
+        if (fx.life <= 0) {
+          battle.fxQueue.splice(i, 1);
+          continue;
+        }
+        const progress = 1 - fx.life / fx.maxLife;
+        const alpha = fx.life < 0.3 ? fx.life / 0.3 : 1;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.font = fx.big ? '800 20px "PingFang TC", sans-serif' : '800 15px "PingFang TC", sans-serif';
+        ctx.textAlign = 'center';
+        const px = w * fx.xRatio;
+        const py = h * fx.yRatio - progress * 24;
+        ctx.strokeStyle = '#FFFDF8';
+        ctx.lineWidth = 5;
+        ctx.strokeText(fx.text, px, py);
+        ctx.fillStyle = fx.color;
+        ctx.fillText(fx.text, px, py);
+        ctx.restore();
+      }
+    }
+
+    /* =========================================================================
+       9. UI 互動視窗（新手選擇、隊伍切換/回復、圖鑑、HUD 同步）
+       ========================================================================= */
+    function updateExploreHud() {
+      const lead = getLeadPiggy();
+      if (!lead) return;
+      renderPiggyPortrait(document.getElementById('hud-lead-icon'), lead.speciesId, 36);
+      document.getElementById('hud-lead-name').textContent = lead.name;
+      document.getElementById('hud-lead-lv').textContent = `Lv.${lead.level}`;
+      const pct = Math.max(0, Math.round((lead.hp / lead.maxHp) * 100));
+      const bar = document.getElementById('hud-lead-hp-bar');
+      bar.style.width = pct + '%';
+      bar.style.background = pct > 50 ? '#55B874' : pct > 25 ? '#F2B84B' : '#E56343';
+      document.getElementById('hud-lead-hp-text').textContent = `HP ${lead.hp}/${lead.maxHp}`;
+      document.getElementById('hud-party-count').textContent = state.party.length;
+      document.getElementById('explore-bag-summary').textContent = `🍙×${state.bag.truffles} 🍯×${state.bag.apples}`;
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast-banner');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    // 建立新手四選一卡片
+    function buildStarterPicker() {
+      const grid = document.getElementById('starter-grid');
+      grid.innerHTML = '';
+      SPECIES_ORDER.forEach(spId => {
+        const sp = SPECIES_DB[spId];
+        const el = ELEMENT_INFO[sp.element];
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'starter-card';
+        card.innerHTML = `
+          <canvas width="72" height="72" style="width:72px;height:72px;"></canvas>
+          <div style="font-size:15px;font-weight:800;">${sp.name}</div>
+          <span class="skill-type-label ${el.badgeClass}">${el.label}屬性</span>
+          <div style="font-size:11px;color:var(--ink-muted);line-height:1.3;">${sp.habitat}</div>
+        `;
+        const cvs = card.querySelector('canvas');
+        renderPiggyPortrait(cvs, spId, 72);
+
+        card.addEventListener('click', () => {
+          SoundFX.catchWin();
+          const starter = createPiggyInstance(spId, 3);
+          state.party = [starter];
+          state.activeIndex = 0;
+          state.dexCaught.add(spId);
+          state.dexSeen.add(spId);
+          state.mode = 'EXPLORE';
+
+          document.getElementById('starter-modal').classList.add('hidden');
+          updateExploreHud();
+          showToast(`🐷 與【${sp.name}】一起出發探索新手村吧！`);
+        });
+        grid.appendChild(card);
+      });
+    }
+
+    // 開啟隊伍切換與回復抽屜
+    let forcedSwitchMode = false;
+    function openPartyModal(forceSwitch = false) {
+      forcedSwitchMode = forceSwitch;
+      const modal = document.getElementById('party-modal');
+      const list = document.getElementById('party-list');
+      document.getElementById('party-modal-count').textContent = state.party.length;
+      document.getElementById('btn-close-party').style.visibility = forceSwitch ? 'hidden' : 'visible';
+      list.innerHTML = '';
+
+      state.party.forEach((pig, idx) => {
+        const isLead = idx === state.activeIndex;
+        const el = ELEMENT_INFO[pig.element];
+        const row = document.createElement('div');
+        row.className = 'party-row' + (isLead ? ' active' : '');
+
+        row.innerHTML = `
+          <canvas width="48" height="48" style="width:48px;height:48px;flex-shrink:0;"></canvas>
+          <div class="party-info">
+            <div class="party-name-line">
+              <span>${pig.name}</span>
+              <span class="skill-type-label ${el.badgeClass}">${el.label}</span>
+              <span class="tabular-nums" style="font-size:12px;color:var(--ink-muted);">Lv.${pig.level}</span>
+            </div>
+            <div class="hud-hp-track" style="width:100%;max-width:130px;margin-bottom:3px;">
+              <div class="hud-hp-fill" style="width:${Math.round((pig.hp/pig.maxHp)*100)}%;"></div>
+            </div>
+            <div class="tabular-nums" style="font-size:11px;color:var(--ink-muted);font-weight:700;">
+              HP ${pig.hp}/${pig.maxHp} ${isLead ? '· 出戰中' : ''}
+            </div>
+          </div>
+          <div class="party-actions"></div>
+        `;
+
+        renderPiggyPortrait(row.querySelector('canvas'), pig.speciesId, 48);
+        const actions = row.querySelector('.party-actions');
+
+        // 蜂蜜蘋果回復按鈕
+        const healBtn = document.createElement('button');
+        healBtn.type = 'button';
+        healBtn.className = 'mini-action-btn heal';
+        healBtn.textContent = `🍯 回復`;
+        healBtn.disabled = state.bag.apples <= 0 || pig.hp >= pig.maxHp || pig.hp <= 0;
+        healBtn.addEventListener('click', () => {
+          state.bag.apples -= 1;
+          pig.hp = Math.min(pig.maxHp, pig.hp + 28);
+          pig.status = null;
+          SoundFX.heal();
+          updateExploreHud();
+          if (state.mode === 'BATTLE') {
+            renderBattleUI();
+            setBattleLog(`🍯 使用蜂蜜蘋果！${pig.name} 恢復了體力！`);
+            modal.classList.add('hidden');
+            battle.phase = 'ANIMATING';
+            setTimeout(() => runEnemyTurn(), 850);
+          } else {
+            openPartyModal(false);
+          }
+        });
+        actions.appendChild(healBtn);
+
+        // 切換出戰／跟班按鈕
+        if (!isLead && pig.hp > 0) {
+          const switchBtn = document.createElement('button');
+          switchBtn.type = 'button';
+          switchBtn.className = 'mini-action-btn lead';
+          switchBtn.textContent = '上場';
+          switchBtn.addEventListener('click', () => {
+            state.activeIndex = idx;
+            SoundFX.tap();
+            modal.classList.add('hidden');
+            updateExploreHud();
+            if (state.mode === 'BATTLE') {
+              renderBattleUI();
+              setBattleLog(`上吧，【${pig.name}】！`);
+              if (!forcedSwitchMode) {
+                battle.phase = 'ANIMATING';
+                setTimeout(() => runEnemyTurn(), 850);
+              } else {
+                battle.phase = 'PLAYER_INPUT';
+                renderBattleUI();
+              }
+            } else {
+              showToast(`🐷 已將【${pig.name}】設為領隊跟班！`);
+            }
+          });
+          actions.appendChild(switchBtn);
+        }
+
+        list.appendChild(row);
+      });
+
+      modal.classList.remove('hidden');
+    }
+
+    // 開啟豬豬圖鑑抽屜
+    function openDexModal() {
+      const modal = document.getElementById('dex-modal');
+      const list = document.getElementById('dex-list');
+      document.getElementById('dex-count').textContent = state.dexCaught.size;
+      list.innerHTML = '';
+
+      SPECIES_ORDER.forEach((spId, idx) => {
+        const sp = SPECIES_DB[spId];
+        const caught = state.dexCaught.has(spId);
+        const seen = state.dexSeen.has(spId);
+        const el = ELEMENT_INFO[sp.element];
+
+        const card = document.createElement('div');
+        card.className = 'dex-card' + (!caught && !seen ? ' locked' : '');
+        card.innerHTML = `
+          <canvas width="56" height="56" style="width:56px;height:56px;flex-shrink:0;"></canvas>
+          <div style="flex:1;min-width:0;">
+            <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px;">
+              <span style="font-size:12px;font-weight:800;color:var(--ink-muted);" class="tabular-nums">#0${idx+1}</span>
+              <span style="font-size:15px;font-weight:800;">${caught || seen ? sp.name : '？？？'}</span>
+              <span class="skill-type-label ${el.badgeClass}">${el.label}</span>
+              <span style="margin-left:auto;font-size:11px;font-weight:800;color:${caught ? '#2D7A47' : 'var(--ink-muted)'};">
+                ${caught ? '★ 已收服' : seen ? '已遇見' : '未發現'}
+              </span>
+            </div>
+            <div style="font-size:12px;color:var(--ink-muted);line-height:1.4;">
+              ${caught ? sp.lore : sp.habitat}
+            </div>
+          </div>
+        `;
+        renderPiggyPortrait(card.querySelector('canvas'), spId, 56);
+        list.appendChild(card);
+      });
+
+      modal.classList.remove('hidden');
+    }
+
+    // 綁定頂部與戰鬥輔助按鈕
+    document.getElementById('btn-open-party').addEventListener('click', () => { SoundFX.tap(); openPartyModal(false); });
+    document.getElementById('btn-battle-team').addEventListener('click', () => {
+      if (battle.phase !== 'PLAYER_INPUT') return;
+      SoundFX.tap();
+      openPartyModal(false);
+    });
+    document.getElementById('btn-close-party').addEventListener('click', () => {
+      if (!forcedSwitchMode) document.getElementById('party-modal').classList.add('hidden');
+    });
+
+    document.getElementById('btn-open-dex').addEventListener('click', () => { SoundFX.tap(); openDexModal(); });
+    document.getElementById('btn-close-dex').addEventListener('click', () => {
+      document.getElementById('dex-modal').classList.add('hidden');
+    });
+
+    document.getElementById('btn-toggle-sound').addEventListener('click', (e) => {
+      const muted = SoundFX.toggleMute();
+      e.currentTarget.textContent = muted ? '🔇' : '🔊';
+      if (!muted) SoundFX.tap();
+    });
+
+    /* =========================================================================
+       10. Retina Canvas 尺寸適配與遊戲主迴圈
+       ========================================================================= */
+    function resizeCanvases() {
+      const dpr = window.devicePixelRatio || 1;
+      [mapCanvas, battleCanvas].forEach(cvs => {
+        const rect = cvs.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          cvs.width = Math.round(rect.width * dpr);
+          cvs.height = Math.round(rect.height * dpr);
+          const c = cvs.getContext('2d');
+          c.setTransform(dpr, 0, 0, dpr, 0, 0);
+          if (cvs === mapCanvas) {
+            camera.width = rect.width;
+            camera.height = rect.height;
+          }
+        }
+      });
+    }
+
+    window.addEventListener('resize', resizeCanvases);
+
+    let lastTime = performance.now();
+    function gameLoop(now) {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      const time = now / 1000;
+      lastTime = now;
+
+      if (state.mode === 'EXPLORE' || state.mode === 'STARTER') {
+        updateAndDrawOverworld(dt, time);
+      } else if (state.mode === 'BATTLE') {
+        updateAndDrawBattle(dt, time);
+      }
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    // 遊戲啟動初始化
+    spawnWildPiggies();
+    buildStarterPicker();
+    resizeCanvases();
+    requestAnimationFrame(gameLoop);
+  </script>
+</body>
+</html>

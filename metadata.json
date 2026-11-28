@@ -1,0 +1,6 @@
+{
+  "name": "奇幻豬豬物語",
+  "description": "Q版奇幻可愛豬豬類寶可夢網頁遊戲原型，支援點擊尋路探索、屬性連鎖回合制戰鬥與捕捉圖鑑。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
