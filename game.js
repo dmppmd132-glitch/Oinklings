@@ -1,0 +1,5427 @@
+/* =========================================================================
+   Oinklings 主遊戲邏輯引擎 (game.js)
+   依賴：./data.js（必須先於本檔案載入）
+   包含：PWA/手勢鎖定、Web Audio 音效、存檔系統、Canvas 繪圖引擎、雙地圖探索、
+         回合制戰鬥、豬豬牧場、隨身料理鍋、技能道場與標題畫面迴圈
+   ========================================================================= */
+
+/* =========================================================================
+   0. 生成 iOS Safari 專用 180×180 PNG Apple Touch Icon（免外部圖檔）
+   ========================================================================= */
+(function generateAppleTouchIcon() {
+  try {
+    const iconCanvas = document.createElement('canvas');
+    iconCanvas.width = 180;
+    iconCanvas.height = 180;
+    const c = iconCanvas.getContext('2d');
+    if (!c) return;
+    c.fillStyle = '#FFF5E9';
+    c.fillRect(0, 0, 180, 180);
+
+    c.translate(90, 102);
+    c.lineJoin = 'round';
+    c.lineCap = 'round';
+    c.strokeStyle = '#4A352F';
+    c.lineWidth = 6;
+
+    // 雙耳
+    c.fillStyle = '#FF92A8';
+    c.beginPath(); c.ellipse(-36, -38, 14, 20, -0.4, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.beginPath(); c.ellipse(36, -38, 14, 20, 0.4, 0, Math.PI * 2); c.fill(); c.stroke();
+
+    // 圓臉
+    c.fillStyle = '#FFB7C5';
+    c.beginPath(); c.arc(0, 0, 52, 0, Math.PI * 2); c.fill(); c.stroke();
+
+    // 頭頂小蘑菇
+    c.fillStyle = '#FFF5E1';
+    c.beginPath(); c.roundRect(-10, -64, 20, 18, 6); c.fill(); c.stroke();
+    c.fillStyle = '#FF595E';
+    c.beginPath(); c.arc(0, -60, 28, Math.PI, 0); c.quadraticCurveTo(28, -50, 0, -50); c.quadraticCurveTo(-28, -50, -28, -60); c.fill(); c.stroke();
+    c.fillStyle = '#FFFDF5';
+    c.beginPath(); c.arc(-11, -68, 5.5, 0, Math.PI * 2); c.arc(10, -71, 6, 0, Math.PI * 2); c.fill();
+
+    // 眼睛與腮紅
+    c.fillStyle = '#4A352F';
+    c.beginPath(); c.arc(-20, -8, 6, 0, Math.PI * 2); c.arc(20, -8, 6, 0, Math.PI * 2); c.fill();
+    c.fillStyle = 'rgba(255, 110, 130, 0.5)';
+    c.beginPath(); c.ellipse(-34, 8, 9, 5, 0, 0, Math.PI * 2); c.ellipse(34, 8, 9, 5, 0, 0, Math.PI * 2); c.fill();
+
+    // 豬鼻子
+    c.fillStyle = '#FF8EA6';
+    c.beginPath(); c.ellipse(0, 14, 22, 15, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#4A352F';
+    c.beginPath(); c.ellipse(-7, 14, 3.5, 5, 0, 0, Math.PI * 2); c.ellipse(7, 14, 3.5, 5, 0, 0, Math.PI * 2); c.fill();
+
+    const link = document.getElementById('apple-touch-icon-link');
+    if (link) link.href = iconCanvas.toDataURL('image/png');
+  } catch (_) {}
+})();
+
+/* =========================================================================
+   1. iOS Safari / 手機防誤觸鎖定（禁止雙擊縮放與下拉重新整理）
+   ========================================================================= */
+(function lockMobileGestures() {
+  let lastTouchEnd = 0;
+  document.addEventListener('touchend', (e) => {
+    const now = Date.now();
+    if (now - lastTouchEnd <= 300) {
+      e.preventDefault();
+    }
+    lastTouchEnd = now;
+  }, { passive: false });
+
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach((evt) => {
+    document.addEventListener(evt, (e) => e.preventDefault(), { passive: false });
+  });
+
+  document.addEventListener('touchmove', (e) => {
+    const scrollable = e.target && e.target.closest ? e.target.closest('.sheet-body, .ranch-body, .kitchen-pig-strip') : null;
+    if (scrollable && (scrollable.scrollHeight > scrollable.clientHeight || scrollable.scrollWidth > scrollable.clientWidth)) {
+      return;
+    }
+    e.preventDefault();
+  }, { passive: false });
+})();
+
+/* =========================================================================
+   2. Service Worker 註冊（使用相對路徑 ./sw.js 以相容 GitHub Pages）
+   ========================================================================= */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {
+      // 在不支援 SW 的環境或預覽沙盒內安靜略過
+    });
+  });
+}
+
+/* =========================================================================
+   3 & 4. Web Audio API 合成可愛音效與手機震動回饋（資料由 data.js 載入）
+   ========================================================================= */
+function triggerHaptic(pattern = 25) {
+  try {
+    if (!SoundFX.isMuted() && navigator && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(pattern);
+    }
+  } catch (_) {}
+}
+
+const SoundFX = (() => {
+  let ctx = null;
+  let muted = false;
+
+  function ensureCtx() {
+    if (!ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) ctx = new AudioCtx();
+    }
+    if (ctx && ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+  }
+
+  function tone(freq, duration, type = 'sine', vol = 0.08, delay = 0, endFreq = null) {
+    if (muted) return;
+    ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (endFreq !== null) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + duration);
+    }
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  return {
+    isMuted: () => muted,
+    toggleMute: () => {
+      muted = !muted;
+      document.querySelectorAll('.sound-toggle-btn').forEach(btn => {
+        btn.textContent = muted ? '🔇' : '🔊';
+      });
+      return muted;
+    },
+    tap: () => tone(520, 0.06, 'sine', 0.05),
+    oink: () => {
+      if (muted) return;
+      ensureCtx();
+      if (!ctx) return;
+      [0, 0.14].forEach((offset, idx) => {
+        const now = ctx.currentTime + offset;
+        const osc = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
+        osc.type = 'sawtooth';
+        const base = idx === 0 ? 175 : 205;
+        osc.frequency.setValueAtTime(base, now);
+        osc.frequency.exponentialRampToValueAtTime(base * 1.65, now + 0.05);
+        osc.frequency.exponentialRampToValueAtTime(base * 1.1, now + 0.095);
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(720, now);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.09, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.105);
+      });
+    },
+    encounter: () => { tone(440, 0.09, 'triangle', 0.08, 0); tone(587, 0.09, 'triangle', 0.08, 0.08); tone(784, 0.16, 'triangle', 0.09, 0.16); },
+    hit:       () => { tone(240, 0.09, 'square', 0.05, 0, 110); tone(150, 0.12, 'triangle', 0.045, 0.03, 85); },
+    superHit:  () => { tone(480, 0.08, 'triangle', 0.09, 0, 720); tone(780, 0.15, 'square', 0.06, 0.06, 980); },
+    combo:     () => { tone(587, 0.08, 'square', 0.07, 0, 880); tone(880, 0.1, 'triangle', 0.09, 0.06, 1240); tone(1174, 0.22, 'sawtooth', 0.055, 0.12, 1560); },
+    heal:      () => { tone(523, 0.1, 'sine', 0.07, 0); tone(659, 0.1, 'sine', 0.07, 0.09); tone(784, 0.18, 'sine', 0.08, 0.18); },
+    catchTry:  () => { tone(360, 0.18, 'sine', 0.075, 0, 920); tone(920, 0.16, 'sine', 0.06, 0.16, 480); },
+    catchWin:  () => { tone(523, 0.1, 'triangle', 0.08, 0); tone(659, 0.1, 'triangle', 0.08, 0.11); tone(784, 0.1, 'triangle', 0.08, 0.22); tone(1046, 0.28, 'triangle', 0.09, 0.33); },
+    evolve:    () => {
+      [523, 659, 784, 1046, 1318, 1568].forEach((f, i) => {
+        tone(f, i === 5 ? 0.34 : 0.11, 'triangle', 0.085, i * 0.09);
+      });
+    }
+  };
+})();
+
+/* =========================================================================
+   5. 遊戲核心狀態、技能領悟佇列、日夜模式與 LocalStorage 自動存檔系統
+   ========================================================================= */
+const SAVE_KEY = 'piggy_tamer_save_v1';
+const MAX_PARTY_SIZE = 3;
+
+const state = {
+  mode: 'TITLE', // 'TITLE' | 'STARTER' | 'EXPLORE' | 'BATTLE'
+  currentMap: 'village', // 'village' | 'lava_spa'
+  party: [],
+  ranchPigs: [],
+  activeIndex: 0,
+  dexCaught: new Set(),
+  dexSeen: new Set(),
+  dexShiny: new Set(),
+  bag: {
+    truffles: 6,
+    apples: 3,
+    miracleFruits: 0,
+    wildTruffles: 0,
+    sweetBerries: 0
+  },
+  secretOrchardUnlocked: false,
+  chapter1Badge: false,
+  chapter2Badge: false,
+  timeOverride: null, // null = 自動偵測手機時間 | 'day' | 'night'
+  pendingSkillLearns: []
+};
+
+function isNightMode() {
+  if (state.timeOverride === 'night') return true;
+  if (state.timeOverride === 'day') return false;
+  const hour = new Date().getHours();
+  return hour >= 18 || hour < 6;
+}
+
+function rollRandomTrait() {
+  return TRAIT_KEYS[Math.floor(Math.random() * TRAIT_KEYS.length)];
+}
+
+function findPiggyByUid(uid) {
+  return state.party.find(p => p.uid === uid) || state.ranchPigs.find(p => p.uid === uid) || null;
+}
+
+function recalcPiggyStats(pig, healFull = false) {
+  const sp = SPECIES_DB[pig.speciesId] || SPECIES_DB.mushroom;
+  const trait = TRAITS_DB[pig.trait] || TRAITS_DB.jolly;
+  const lv = Math.max(1, pig.level || 1);
+  const baseHp = sp.baseHp + (lv - 1) * 6;
+  const baseAtk = sp.atk + (lv - 1) * 2;
+  const baseDef = sp.def + (lv - 1) * 1.5;
+  const baseSpd = (sp.spd || 11) + (lv - 1) * 1.5;
+
+  const prevMax = pig.maxHp || baseHp;
+  const newMaxHp = Math.max(12, Math.round(baseHp * trait.mods.hp));
+  pig.maxHp = newMaxHp;
+  if (healFull) {
+    pig.hp = newMaxHp;
+  } else if (typeof pig.hp === 'number') {
+    const diff = newMaxHp - prevMax;
+    pig.hp = Math.max(0, Math.min(newMaxHp, pig.hp + (diff > 0 ? diff : 0)));
+  } else {
+    pig.hp = newMaxHp;
+  }
+
+  pig.atk = Math.max(4, Math.round(baseAtk * trait.mods.atk) + (pig.bonusAtk || 0));
+  pig.def = Math.max(4, Math.round(baseDef * trait.mods.def));
+  pig.spd = Math.max(4, Math.round(baseSpd * trait.mods.spd) + (pig.bonusSpd || 0));
+}
+
+function syncPiggyLearnedPool(pig) {
+  const sp = SPECIES_DB[pig.speciesId] || SPECIES_DB.mushroom;
+  const set = new Set();
+  (pig.skills || []).forEach(id => { if (SKILLS_DB[id]) set.add(id); });
+  (pig.learnedSkills || []).forEach(id => { if (SKILLS_DB[id]) set.add(id); });
+  (sp.skills || []).forEach(id => { if (SKILLS_DB[id]) set.add(id); });
+  const learnMap = LEVEL_LEARN_SKILLS[sp.id] || {};
+  [5, 8, 12].forEach(reqLv => {
+    if ((pig.level || 1) >= reqLv && learnMap[reqLv] && SKILLS_DB[learnMap[reqLv]]) {
+      set.add(learnMap[reqLv]);
+    }
+  });
+  pig.learnedSkills = Array.from(set);
+  if (!Array.isArray(pig.skills) || pig.skills.length === 0) {
+    pig.skills = sp.skills.slice(0, 4);
+  } else {
+    pig.skills = pig.skills.filter(id => SKILLS_DB[id]).slice(0, 4);
+  }
+}
+
+function migratePiggyInstance(raw) {
+  const sp = SPECIES_DB[raw.speciesId] ? SPECIES_DB[raw.speciesId] : SPECIES_DB.mushroom;
+  const pig = {
+    ...raw,
+    uid: raw.uid || Math.random().toString(36).slice(2, 9),
+    speciesId: sp.id,
+    name: raw.name || sp.name,
+    element: raw.element || sp.element,
+    level: Math.max(1, raw.level || 3),
+    xp: typeof raw.xp === 'number' ? raw.xp : 0,
+    xpNext: typeof raw.xpNext === 'number' ? raw.xpNext : Math.max(1, raw.level || 3) * 20,
+    skills: Array.isArray(raw.skills) && raw.skills.length > 0 ? [...raw.skills] : [...sp.skills],
+    learnedSkills: Array.isArray(raw.learnedSkills) ? [...raw.learnedSkills] : [...sp.skills],
+    isShiny: Boolean(raw.isShiny),
+    trait: TRAITS_DB[raw.trait] ? raw.trait : rollRandomTrait(),
+    bonusAtk: typeof raw.bonusAtk === 'number' ? raw.bonusAtk : 0,
+    bonusSpd: typeof raw.bonusSpd === 'number' ? raw.bonusSpd : 0,
+    accessory: ACCESSORIES_DB[raw.accessory] ? raw.accessory : null,
+    status: null,
+    shieldTurns: 0
+  };
+  syncPiggyLearnedPool(pig);
+  const wasFull = typeof raw.hp === 'number' && typeof raw.maxHp === 'number' && raw.hp >= raw.maxHp;
+  recalcPiggyStats(pig, wasFull);
+  return pig;
+}
+
+function createPiggyInstance(speciesId, level = 3, isShiny = false, traitId = null) {
+  const sp = SPECIES_DB[speciesId] || SPECIES_DB.mushroom;
+  const trait = TRAITS_DB[traitId] ? traitId : rollRandomTrait();
+  const pig = {
+    uid: Math.random().toString(36).slice(2, 9),
+    speciesId: sp.id,
+    name: sp.name,
+    element: sp.element,
+    level,
+    xp: 0,
+    xpNext: level * 20,
+    maxHp: sp.baseHp,
+    hp: sp.baseHp,
+    atk: sp.atk,
+    def: sp.def,
+    spd: sp.spd || 11,
+    trait,
+    bonusAtk: 0,
+    bonusSpd: 0,
+    accessory: null,
+    status: null,
+    shieldTurns: 0,
+    skills: [...sp.skills],
+    learnedSkills: [...sp.skills],
+    isShiny: Boolean(isShiny)
+  };
+  syncPiggyLearnedPool(pig);
+  recalcPiggyStats(pig, true);
+  return pig;
+}
+
+function getLeadPiggy() {
+  return state.party[state.activeIndex] || state.party[0];
+}
+
+function awardPiggyXp(pig, amount, queueSkillModal = true) {
+  pig.xp += amount;
+  let leveledUp = false;
+  let evolvedToName = null;
+  const newlyLearned = [];
+
+  if (!Array.isArray(pig.learnedSkills)) syncPiggyLearnedPool(pig);
+
+  const tryLearnMilestone = (lv) => {
+    const learnMap = LEVEL_LEARN_SKILLS[pig.speciesId];
+    const skId = learnMap && learnMap[lv];
+    if (!skId || !SKILLS_DB[skId]) return;
+    if (!pig.learnedSkills.includes(skId)) {
+      pig.learnedSkills.push(skId);
+      if (pig.skills.length < 4 && !pig.skills.includes(skId)) {
+        pig.skills.push(skId);
+        newlyLearned.push({ skillId: skId, autoEquipped: true, level: lv });
+      } else if (queueSkillModal) {
+        state.pendingSkillLearns.push({ pigUid: pig.uid, skillId: skId, level: lv });
+        newlyLearned.push({ skillId: skId, autoEquipped: false, level: lv });
+      }
+    }
+  };
+
+  while (pig.xp >= pig.xpNext) {
+    pig.xp -= pig.xpNext;
+    pig.level += 1;
+    pig.xpNext = pig.level * 20;
+    leveledUp = true;
+
+    const curSp = SPECIES_DB[pig.speciesId];
+    if (curSp && curSp.evolveTo && pig.level >= (curSp.evolveLevel || 7)) {
+      const nextSp = SPECIES_DB[curSp.evolveTo];
+      if (nextSp) {
+        const oldPrimary = curSp.skills[1];
+        const nextPrimary = nextSp.skills[1];
+        pig.speciesId = nextSp.id;
+        pig.name = nextSp.name;
+        pig.element = nextSp.element;
+        nextSp.skills.forEach(s => {
+          if (!pig.learnedSkills.includes(s)) pig.learnedSkills.push(s);
+        });
+        if (oldPrimary && nextPrimary && pig.skills.includes(oldPrimary) && !pig.skills.includes(nextPrimary)) {
+          const idx = pig.skills.indexOf(oldPrimary);
+          pig.skills[idx] = nextPrimary;
+        }
+        state.dexCaught.add(nextSp.id);
+        state.dexSeen.add(nextSp.id);
+        if (pig.isShiny) state.dexShiny.add(nextSp.id);
+        evolvedToName = nextSp.name;
+        recalcPiggyStats(pig, true);
+        tryLearnMilestone(pig.level);
+        continue;
+      }
+    }
+    recalcPiggyStats(pig, false);
+    pig.hp = Math.min(pig.maxHp, pig.hp + 8);
+    tryLearnMilestone(pig.level);
+  }
+
+  return { leveledUp, evolvedToName, newlyLearned };
+}
+
+let saveTimer = null;
+function saveGameState(immediate = false) {
+  if (state.party.length === 0) return;
+  const write = () => {
+    try {
+      const payload = {
+        version: 5,
+        currentMap: state.currentMap,
+        party: state.party.map(p => ({ ...p, status: null, shieldTurns: 0 })),
+        ranchPigs: state.ranchPigs.map(p => ({ ...p, status: null, shieldTurns: 0 })),
+        activeIndex: state.activeIndex,
+        dexCaught: Array.from(state.dexCaught),
+        dexSeen: Array.from(state.dexSeen),
+        dexShiny: Array.from(state.dexShiny),
+        bag: { ...state.bag },
+        playerPos: {
+          x: Math.round(player.x),
+          y: Math.round(player.y),
+          facing: player.facing
+        },
+        buddySteps: player.buddySteps || 0,
+        buddyGiftReady: Boolean(player.buddyGiftReady),
+        secretOrchardUnlocked: state.secretOrchardUnlocked,
+        chapter1Badge: state.chapter1Badge,
+        chapter2Badge: state.chapter2Badge,
+        timeOverride: state.timeOverride
+      };
+      localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+    } catch (_) {}
+  };
+  if (immediate) {
+    clearTimeout(saveTimer);
+    write();
+  } else {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(write, 250);
+  }
+}
+
+function loadGameState() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return false;
+    const data = JSON.parse(raw);
+    if (!data || !Array.isArray(data.party) || data.party.length === 0) return false;
+
+    const loadedParty = data.party.map(migratePiggyInstance);
+    const loadedRanch = Array.isArray(data.ranchPigs)
+      ? data.ranchPigs.map(migratePiggyInstance)
+      : [];
+
+    let savedActive = Math.min(data.activeIndex || 0, loadedParty.length - 1);
+    if (loadedParty.length > MAX_PARTY_SIZE) {
+      if (savedActive >= MAX_PARTY_SIZE) {
+        const leadPig = loadedParty.splice(savedActive, 1)[0];
+        loadedParty.unshift(leadPig);
+        savedActive = 0;
+      }
+      const overflow = loadedParty.splice(MAX_PARTY_SIZE);
+      loadedRanch.unshift(...overflow);
+    }
+
+    state.party = loadedParty;
+    state.ranchPigs = loadedRanch;
+    state.activeIndex = Math.min(savedActive, state.party.length - 1);
+    state.currentMap = data.currentMap === 'lava_spa' ? 'lava_spa' : 'village';
+    state.dexCaught = new Set(data.dexCaught || []);
+    state.dexSeen = new Set(data.dexSeen || []);
+    state.dexShiny = new Set(data.dexShiny || []);
+    state.bag = {
+      truffles: typeof data.bag?.truffles === 'number' ? data.bag.truffles : 6,
+      apples: typeof data.bag?.apples === 'number' ? data.bag.apples : 3,
+      miracleFruits: typeof data.bag?.miracleFruits === 'number' ? data.bag.miracleFruits : 0,
+      wildTruffles: typeof data.bag?.wildTruffles === 'number' ? data.bag.wildTruffles : 0,
+      sweetBerries: typeof data.bag?.sweetBerries === 'number' ? data.bag.sweetBerries : 0
+    };
+    if (data.playerPos && typeof data.playerPos.x === 'number' && typeof data.playerPos.y === 'number') {
+      player.x = data.playerPos.x;
+      player.y = data.playerPos.y;
+      player.facing = data.playerPos.facing || 1;
+    }
+    player.buddySteps = typeof data.buddySteps === 'number' ? data.buddySteps : 0;
+    player.buddyGiftReady = Boolean(data.buddyGiftReady);
+    state.secretOrchardUnlocked = Boolean(data.secretOrchardUnlocked) || (state.currentMap === 'village' && player.x > 14 * TILE_SIZE && player.y < 16 * TILE_SIZE);
+    state.chapter1Badge = Boolean(data.chapter1Badge);
+    state.chapter2Badge = Boolean(data.chapter2Badge);
+    state.timeOverride = data.timeOverride === 'day' || data.timeOverride === 'night' ? data.timeOverride : null;
+    applySecretOrchardPassage(state.secretOrchardUnlocked);
+    state.mode = 'TITLE';
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function resetGameState() {
+  try { localStorage.removeItem(SAVE_KEY); } catch (_) {}
+  state.party = [];
+  state.ranchPigs = [];
+  state.activeIndex = 0;
+  state.currentMap = 'village';
+  state.dexCaught = new Set();
+  state.dexSeen = new Set();
+  state.dexShiny = new Set();
+  state.bag = { truffles: 6, apples: 3, miracleFruits: 0, wildTruffles: 0, sweetBerries: 0 };
+  state.secretOrchardUnlocked = false;
+  state.chapter1Badge = false;
+  state.chapter2Badge = false;
+  state.pendingSkillLearns = [];
+  state.mode = 'STARTER';
+  applySecretOrchardPassage(false);
+  secretPassageFx = null;
+  miracleTreeCooldowns['15,5'] = 0;
+  miracleTreeCooldowns['18,12'] = 0;
+
+  player.x = 7 * TILE_SIZE + TILE_SIZE / 2;
+  player.y = 14 * TILE_SIZE + TILE_SIZE / 2;
+  player.facing = 1;
+  player.path = [];
+  player.targetPin = null;
+  player.trail = [];
+  player.orchardCooldown = 0;
+  player.orchardStepCount = 0;
+  player.orchardStepLock = 0;
+  player.villageNightStepCount = 0;
+  player.spaStepCount = 0;
+  player.bossPromptCooldown = 0;
+  player.ranchPromptCooldown = 0;
+  player.dojoPromptCooldown = 0;
+  player.warpCooldown = 0;
+  player.buddySteps = 0;
+  player.buddyGiftReady = false;
+  player.buddyJumpTimer = 0;
+  player.buddyHearts = [];
+
+  spawnWildPiggies();
+  refreshTitleScreen();
+  updateDayNightUI();
+  document.getElementById('title-screen').classList.add('hidden');
+  document.getElementById('party-modal').classList.add('hidden');
+  document.getElementById('ranch-modal').classList.add('hidden');
+  document.getElementById('dex-modal').classList.add('hidden');
+  document.getElementById('kitchen-modal').classList.add('hidden');
+  document.getElementById('dojo-modal').classList.add('hidden');
+  document.getElementById('skill-forget-modal').classList.add('hidden');
+  document.getElementById('reset-modal').classList.add('hidden');
+  document.getElementById('boss-dialog-modal').classList.add('hidden');
+  document.getElementById('chapter-clear-modal').classList.add('hidden');
+  document.getElementById('battle-screen').classList.add('hidden');
+  document.getElementById('explore-screen').classList.remove('hidden');
+  document.getElementById('starter-modal').classList.remove('hidden');
+  resizeCanvases();
+  showToast('🔄 已重置存檔，請重新選擇夥伴！');
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') saveGameState(true);
+});
+window.addEventListener('pagehide', () => saveGameState(true));
+
+/* =========================================================================
+   6. 高精緻度 Canvas Q版奇幻豬豬繪製引擎（含 #001~#014 與雙大師徽章）
+   ========================================================================= */
+function drawPiggy(ctx, speciesId, cx, cy, scale = 1, opts = {}) {
+  const time = opts.time || 0;
+  const facing = opts.facing || 1;
+  const status = opts.status || null;
+  const bob = Math.sin(time * 3.8 + (opts.phase || 0)) * 2.5;
+  const squashX = 1 + Math.sin(time * 3.8 + (opts.phase || 0)) * 0.03;
+  const squashY = 1 - Math.sin(time * 3.8 + (opts.phase || 0)) * 0.03;
+  const blink = Math.sin(time * 1.4 + (opts.phase || 0)) > 0.96;
+
+  ctx.save();
+  ctx.translate(cx, cy + bob * scale);
+  ctx.scale(scale * facing * squashX, scale * squashY);
+
+  const outline = '#4A352F';
+  ctx.lineWidth = 2.6;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  ctx.save();
+  ctx.scale(1 / squashX, 1 / squashY);
+  ctx.fillStyle = 'rgba(59, 46, 42, 0.16)';
+  ctx.beginPath();
+  ctx.ellipse(0, 25 - bob, 22, 7, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  const palettes = {
+    mushroom:      { body: '#FFB7C5', belly: '#FFDCE4', ear: '#FF92A8', snout: '#FF8EA6', hoof: '#9C6B60' },
+    mushroom_king: { body: '#F79CB3', belly: '#FFE3EC', ear: '#E56B8D', snout: '#FF86A3', hoof: '#784F45' },
+    chili:         { body: '#FF8C5A', belly: '#FFD5BD', ear: '#E6492D', snout: '#FFAE82', hoof: '#693B2C' },
+    lava_boar:     { body: '#C9422D', belly: '#FF9D5C', ear: '#6D241C', snout: '#FF7D4D', hoof: '#3F1D18' },
+    bubble:        { body: '#82E2F5', belly: '#D6F8FF', ear: '#4DC4E0', snout: '#AEEFFF', hoof: '#4C8EA8' },
+    wave_pig:      { body: '#4FAFE3', belly: '#CFF2FF', ear: '#257EB5', snout: '#86D6FA', hoof: '#2D6282' },
+    cloud:         { body: '#FFF1A6', belly: '#FFFBE0', ear: '#FFD24C', snout: '#FFE082', hoof: '#AD8845' },
+    thunder_cloud: { body: '#FDE068', belly: '#FFF8D6', ear: '#D99B16', snout: '#FFD043', hoof: '#7A5922' },
+    truffle:       { body: '#B98B68', belly: '#E6CCB2', ear: '#8C5E3C', snout: '#D4A373', hoof: '#5C3D28' },
+    crystal:       { body: '#E5D4FA', belly: '#FAF5FF', ear: '#C9A4F5', snout: '#F5B8DA', hoof: '#8C62B8' },
+    onsenpig:      { body: '#FFF7E8', belly: '#FFFFFF', ear: '#FFCEB5', snout: '#FFB5A7', hoof: '#D4A373' },
+    sulfboar:      { body: '#C99B3B', belly: '#F4DF9B', ear: '#8C6422', snout: '#F2C14E', hoof: '#593F14' },
+    magmapig:      { body: '#FF6B35', belly: '#FFB87A', ear: '#E63946', snout: '#FF9F68', hoof: '#9C2B1E' },
+    steamhog:      { body: '#75C9E3', belly: '#E4F8FF', ear: '#4B97B8', snout: '#9DE0F5', hoof: '#3A6F87' }
+  };
+
+  const shinyPalettes = {
+    mushroom:      { body: '#FFE599', belly: '#FFF9DB', ear: '#FFB5C5', snout: '#FFA3B5', hoof: '#9C7B56' },
+    mushroom_king: { body: '#FFE07D', belly: '#FFF8D6', ear: '#FF99B8', snout: '#FF8FB1', hoof: '#82633D' },
+    chili:         { body: '#98D9FF', belly: '#E6F7FF', ear: '#4CA6FF', snout: '#FFB7C5', hoof: '#476A8A' },
+    lava_boar:     { body: '#5A7DFF', belly: '#C7D8FF', ear: '#2B4299', snout: '#91B4FF', hoof: '#222F5E' },
+    bubble:        { body: '#FFB8DF', belly: '#FFEBF6', ear: '#F279B8', snout: '#FFD6EE', hoof: '#9E4D7B' },
+    wave_pig:      { body: '#FF91C8', belly: '#FFE3F2', ear: '#D94D94', snout: '#FFC2E2', hoof: '#822F5B' },
+    cloud:         { body: '#C8F7DC', belly: '#F2FFF7', ear: '#7AD9A3', snout: '#FFE599', hoof: '#569E74' },
+    thunder_cloud: { body: '#A4F0C8', belly: '#EAFFF4', ear: '#4FC989', snout: '#FFD966', hoof: '#3A7D5A' },
+    truffle:       { body: '#FFF0B8', belly: '#FFFBE6', ear: '#E0B84C', snout: '#F7D070', hoof: '#8F7128' },
+    crystal:       { body: '#FFF3BF', belly: '#FFFFFF', ear: '#FF99C8', snout: '#FFB5DA', hoof: '#B87A9E' },
+    onsenpig:      { body: '#FFD9EC', belly: '#FFF5FA', ear: '#FF9EBB', snout: '#FFB5CC', hoof: '#C27494' },
+    sulfboar:      { body: '#7CE3C4', belly: '#E0FFF4', ear: '#3AA68A', snout: '#A7F5DC', hoof: '#2B6E5B' },
+    magmapig:      { body: '#66A3FF', belly: '#C7E0FF', ear: '#3366CC', snout: '#99C2FF', hoof: '#254380' },
+    steamhog:      { body: '#F7B2D9', belly: '#FFF0F8', ear: '#D170A8', snout: '#FFCBE8', hoof: '#8A446D' }
+  };
+  const pal = (opts.isShiny ? shinyPalettes[speciesId] : palettes[speciesId]) || palettes.mushroom;
+
+  // 尾巴繪製
+  if (speciesId === 'mushroom' || speciesId === 'mushroom_king') {
+    ctx.strokeStyle = outline;
+    ctx.fillStyle = speciesId === 'mushroom_king' ? '#4CA66B' : '#6CC27B';
+    ctx.beginPath();
+    ctx.moveTo(-22, 4);
+    ctx.quadraticCurveTo(-35, -5, -31, -12);
+    ctx.quadraticCurveTo(-24, -10, -22, 0);
+    ctx.fill();
+    ctx.stroke();
+    if (speciesId === 'mushroom_king') {
+      ctx.fillStyle = '#52A96B';
+      ctx.beginPath();
+      ctx.moveTo(-19, -8);
+      ctx.quadraticCurveTo(-29, 2, -23, 14);
+      ctx.quadraticCurveTo(-13, 12, -11, 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (speciesId === 'chili' || speciesId === 'lava_boar') {
+    ctx.fillStyle = speciesId === 'lava_boar' ? '#FF5400' : '#E63946';
+    ctx.strokeStyle = outline;
+    ctx.beginPath();
+    ctx.moveTo(-21, 5);
+    ctx.quadraticCurveTo(-37, 2, -34, -14);
+    ctx.quadraticCurveTo(-25, -4, -20, 1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = speciesId === 'lava_boar' ? '#FFD166' : '#52B788';
+    ctx.beginPath();
+    ctx.arc(-22, 3, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (speciesId === 'bubble' || speciesId === 'wave_pig' || speciesId === 'onsenpig' || speciesId === 'steamhog') {
+    ctx.strokeStyle = outline;
+    ctx.fillStyle = (speciesId === 'wave_pig' || speciesId === 'steamhog') ? '#9EE6FF' : 'transparent';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(-22, 4);
+    ctx.bezierCurveTo(-33, 0, -35, -11, -27, -11);
+    ctx.bezierCurveTo(-23, -11, -24, -4, -28, -5);
+    if (speciesId === 'wave_pig' || speciesId === 'steamhog') ctx.fill();
+    ctx.stroke();
+    ctx.lineWidth = 2.6;
+  } else if (speciesId === 'cloud' || speciesId === 'thunder_cloud') {
+    const twitch = Math.sin(time * 9) * 1.5;
+    ctx.fillStyle = speciesId === 'thunder_cloud' ? '#FFB703' : '#FFD13B';
+    ctx.strokeStyle = outline;
+    ctx.beginPath();
+    ctx.moveTo(-21, 3);
+    ctx.lineTo(-33, -4 + twitch);
+    ctx.lineTo(-27, -6 + twitch);
+    ctx.lineTo(-37, -17 + twitch);
+    ctx.lineTo(-24, -10 + twitch);
+    ctx.lineTo(-28, -8 + twitch);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (speciesId === 'truffle' || speciesId === 'sulfboar') {
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(-22, 4);
+    ctx.bezierCurveTo(-30, 1, -31, -8, -25, -8);
+    ctx.stroke();
+    ctx.lineWidth = 2.6;
+  } else if (speciesId === 'crystal') {
+    ctx.fillStyle = '#B892FF';
+    ctx.strokeStyle = outline;
+    ctx.beginPath();
+    ctx.moveTo(-21, 3);
+    ctx.lineTo(-33, -3);
+    ctx.lineTo(-28, -9);
+    ctx.lineTo(-21, -2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (speciesId === 'magmapig') {
+    ctx.fillStyle = opts.isShiny ? '#66A3FF' : '#FF5400';
+    ctx.strokeStyle = outline;
+    ctx.beginPath();
+    ctx.moveTo(-21, 5);
+    ctx.quadraticCurveTo(-35, 3, -30, -10);
+    ctx.quadraticCurveTo(-24, -6, -21, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // 後腳蹄
+  ctx.fillStyle = pal.hoof;
+  ctx.strokeStyle = outline;
+  ctx.beginPath();
+  ctx.roundRect(-14, 15, 9, 10, 4);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.roundRect(6, 15, 9, 10, 4);
+  ctx.fill();
+  ctx.stroke();
+
+  // 身體繪製
+  if (speciesId === 'cloud' || speciesId === 'thunder_cloud') {
+    ctx.fillStyle = pal.body;
+    ctx.strokeStyle = outline;
+    ctx.beginPath();
+    ctx.arc(0, 0, 22, 0, Math.PI * 2);
+    ctx.arc(-14, -6, 12, 0, Math.PI * 2);
+    ctx.arc(13, -7, 12, 0, Math.PI * 2);
+    ctx.arc(-15, 7, 11, 0, Math.PI * 2);
+    ctx.arc(14, 7, 11, 0, Math.PI * 2);
+    ctx.arc(0, -14, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-20, -12);
+    ctx.bezierCurveTo(-29, -4, -27, 14, -13, 19);
+    ctx.bezierCurveTo(-4, 23, 10, 23, 18, 17);
+    ctx.bezierCurveTo(28, 10, 27, -7, 18, -14);
+    ctx.bezierCurveTo(10, -26, -12, -26, -20, -12);
+    ctx.stroke();
+  } else if (speciesId === 'magmapig') {
+    // 岩漿史萊姆豬：半透明果凍與內部滾燙氣泡
+    ctx.save();
+    ctx.fillStyle = pal.body;
+    ctx.globalAlpha = 0.88;
+    ctx.strokeStyle = outline;
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 25, 20, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.stroke();
+
+    ctx.fillStyle = pal.belly;
+    ctx.globalAlpha = 0.65;
+    ctx.beginPath();
+    ctx.ellipse(2, 6, 15, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // 體內浮動熔岩氣泡
+    const mb1 = (time * 0.95) % 1;
+    const mb2 = (time * 0.75 + 0.45) % 1;
+    ctx.fillStyle = opts.isShiny ? '#D9EBFF' : '#FFE066';
+    ctx.beginPath();
+    ctx.arc(-8, 12 - mb1 * 22, 3.2, 0, Math.PI * 2);
+    ctx.arc(5, 10 - mb2 * 18, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    // 果凍亮面
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.beginPath();
+    ctx.ellipse(-9, -8, 6.5, 3.2, -0.45, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  } else {
+    const rx = speciesId === 'steamhog' ? 27 : 24;
+    const ry = speciesId === 'steamhog' ? 22 : speciesId === 'onsenpig' ? 21 : 20;
+    ctx.fillStyle = pal.body;
+    ctx.strokeStyle = outline;
+    ctx.beginPath();
+    ctx.ellipse(0, 1, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = pal.belly;
+    ctx.beginPath();
+    ctx.ellipse(3, 7, 14, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (speciesId === 'bubble' || speciesId === 'wave_pig') {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.beginPath();
+      ctx.ellipse(-7, -9, 7, 4, -0.4, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (speciesId === 'sulfboar') {
+      // 硫磺野豬肩頸蓬鬆毛領
+      ctx.fillStyle = opts.isShiny ? '#5CD4B3' : '#B38024';
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(-10, -10, 7, 0, Math.PI * 2);
+      ctx.arc(-3, -12, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // 雙耳
+  ctx.fillStyle = pal.ear;
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.ellipse(-11, -17, 6.5, 9, -0.45, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(8, -18, 6.5, 9, 0.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // 前腳蹄
+  ctx.fillStyle = pal.hoof;
+  ctx.beginPath();
+  ctx.roundRect(-7, 17, 8, 9, 4);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.roundRect(12, 16, 8, 9, 4);
+  ctx.fill();
+  ctx.stroke();
+
+  // 腮紅
+  ctx.fillStyle = 'rgba(255, 110, 130, 0.45)';
+  ctx.beginPath();
+  ctx.ellipse(-2, 3, 4.5, 2.8, 0, 0, Math.PI * 2);
+  ctx.ellipse(19, 3, 3.8, 2.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 眼睛
+  if (blink) {
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(0, -4); ctx.lineTo(5, -4);
+    ctx.moveTo(13, -4); ctx.lineTo(18, -4);
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = outline;
+    ctx.beginPath();
+    ctx.arc(3, -4, 3.1, 0, Math.PI * 2);
+    ctx.arc(15.5, -4, 2.9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(4, -5.2, 1.1, 0, Math.PI * 2);
+    ctx.arc(16.3, -5.2, 1.0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  if (speciesId === 'chili' || speciesId === 'lava_boar' || speciesId === 'sulfboar') {
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -9); ctx.lineTo(6, -7.5);
+    ctx.moveTo(18, -9); ctx.lineTo(13, -7.5);
+    ctx.stroke();
+  }
+
+  // 豬鼻子
+  ctx.lineWidth = 2.3;
+  ctx.fillStyle = pal.snout;
+  ctx.strokeStyle = outline;
+  ctx.beginPath();
+  ctx.ellipse(11, 2.5, 7.8, 5.6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = outline;
+  ctx.beginPath();
+  ctx.ellipse(8.8, 2.5, 1.3, 1.8, 0, 0, Math.PI * 2);
+  ctx.ellipse(13.2, 2.5, 1.3, 1.8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (speciesId === 'lava_boar' || speciesId === 'sulfboar' || speciesId === 'steamhog') {
+    // 捲曲白獠牙
+    ctx.fillStyle = '#FFFDF0';
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(4, 6);
+    ctx.quadraticCurveTo(2, -1, 6, -1);
+    ctx.quadraticCurveTo(6, 4, 7, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(16, 6);
+    ctx.quadraticCurveTo(20, -1, 18, -2);
+    ctx.quadraticCurveTo(15, 2, 14, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // 頭頂／背部專屬奇幻裝飾
+  if (speciesId === 'mushroom' || speciesId === 'mushroom_king') {
+    const isKing = speciesId === 'mushroom_king';
+    const glow = 0.25 + 0.15 * Math.sin(time * 4);
+    ctx.fillStyle = isKing ? `rgba(255, 230, 120, ${glow + 0.1})` : `rgba(180, 255, 170, ${glow})`;
+    ctx.beginPath();
+    ctx.arc(-1, -27, isKing ? 21 : 17, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#FFF5E1';
+    ctx.strokeStyle = outline;
+    ctx.beginPath();
+    ctx.roundRect(isKing ? -6 : -4.5, -24, isKing ? 10 : 7, 9, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = isKing ? '#E63946' : '#FF595E';
+    ctx.beginPath();
+    const capR = isKing ? 15.5 : 12;
+    ctx.arc(-1, -24, capR, Math.PI, 0);
+    ctx.quadraticCurveTo(capR - 1, -20, -1, -20);
+    ctx.quadraticCurveTo(-capR - 1, -20, -capR - 1, -24);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = isKing ? '#FFE27A' : '#FFFDF5';
+    ctx.beginPath();
+    ctx.arc(-6, -28, 2.7, 0, Math.PI * 2);
+    ctx.arc(4, -31, 3.0, 0, Math.PI * 2);
+    ctx.arc(8, -25, 2.0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (isKing) {
+      ctx.fillStyle = '#FFD166';
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-6, -38);
+      ctx.lineTo(-7, -45);
+      ctx.lineTo(-2, -41);
+      ctx.lineTo(0, -47);
+      ctx.lineTo(3, -41);
+      ctx.lineTo(7, -45);
+      ctx.lineTo(6, -38);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (speciesId === 'chili' || speciesId === 'lava_boar') {
+    const sparkT = (time * 2.2) % 1;
+    ctx.fillStyle = sparkT < 0.5 ? '#FFD166' : '#FF595E';
+    ctx.beginPath();
+    ctx.arc(17 + sparkT * 9, 1 - sparkT * 5, 3 * (1 - sparkT * 0.5), 0, Math.PI * 2);
+    ctx.arc(15 + sparkT * 6, 4 + sparkT * 3, 2 * (1 - sparkT * 0.5), 0, Math.PI * 2);
+    ctx.fill();
+    if (speciesId === 'lava_boar') {
+      ctx.fillStyle = '#FF9E00';
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-12, -16);
+      ctx.lineTo(-9, -27);
+      ctx.lineTo(-4, -20);
+      ctx.lineTo(0, -31);
+      ctx.lineTo(5, -20);
+      ctx.lineTo(10, -25);
+      ctx.lineTo(8, -16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (speciesId === 'bubble' || speciesId === 'wave_pig') {
+    const isWave = speciesId === 'wave_pig';
+    ctx.fillStyle = isWave ? 'rgba(95, 205, 255, 0.92)' : 'rgba(130, 230, 255, 0.85)';
+    ctx.strokeStyle = outline;
+    ctx.beginPath();
+    ctx.moveTo(-9, -19);
+    ctx.lineTo(isWave ? -12 : -9, isWave ? -31 : -28);
+    ctx.lineTo(-4, -23);
+    ctx.lineTo(0, isWave ? -36 : -32);
+    ctx.lineTo(4, -23);
+    ctx.lineTo(isWave ? 12 : 10, isWave ? -31 : -28);
+    ctx.lineTo(9, -19);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    const b1 = (time * 0.9) % 1;
+    const b2 = (time * 0.9 + 0.5) % 1;
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.fillStyle = 'rgba(170, 240, 255, 0.45)';
+    ctx.lineWidth = 1.6;
+    [
+      { x: -20, y: -10 - b1 * 22, r: 4.5 },
+      { x: 22,  y: -14 - b2 * 20, r: 3.5 }
+    ].forEach(b => {
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    });
+  } else if (speciesId === 'cloud' || speciesId === 'thunder_cloud') {
+    if (speciesId === 'thunder_cloud') {
+      ctx.fillStyle = '#FFB703';
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 2.1;
+      ctx.beginPath();
+      ctx.moveTo(-8, -21); ctx.lineTo(-13, -33); ctx.lineTo(-3, -24); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(5, -22); ctx.lineTo(9, -34); ctx.lineTo(11, -22); ctx.closePath(); ctx.fill(); ctx.stroke();
+    }
+    if (Math.sin(time * 7) > 0.25 || speciesId === 'thunder_cloud') {
+      ctx.strokeStyle = '#FFBE0B';
+      ctx.lineWidth = 2.1;
+      ctx.beginPath();
+      ctx.moveTo(-22, -16);
+      ctx.lineTo(-27, -21);
+      ctx.lineTo(-23, -22);
+      ctx.lineTo(-28, -28);
+      ctx.stroke();
+    }
+  } else if (speciesId === 'truffle') {
+    ctx.fillStyle = '#4A342B';
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(-6, -18, 9.5, 7, -0.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#755344';
+    ctx.beginPath();
+    ctx.arc(-8, -20, 2.2, 0, Math.PI * 2);
+    ctx.arc(-3, -17, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#6CC27B';
+    ctx.beginPath();
+    ctx.ellipse(5, -23, 4.5, 2.4, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (speciesId === 'crystal') {
+    const nightBoost = opts.nightMode ? 0.32 : 0.14;
+    const glowPulse = 0.25 + 0.18 * Math.sin(time * 4.5);
+    ctx.fillStyle = `rgba(255, 130, 195, ${glowPulse + nightBoost})`;
+    ctx.beginPath();
+    ctx.arc(-1, -24, opts.nightMode ? 24 : 18, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2.1;
+    const crystals = opts.isShiny
+      ? [
+          { x: -10, y: -19, w: 6, h: 14, rot: -0.35, c: '#72EFDD' },
+          { x: -1,  y: -21, w: 7.5, h: 18, rot: 0.05, c: '#FF85B3' },
+          { x: 8,   y: -18, w: 5.5, h: 13, rot: 0.4,  c: '#FFD166' }
+        ]
+      : [
+          { x: -10, y: -19, w: 6, h: 14, rot: -0.35, c: '#FF70A6' },
+          { x: -1,  y: -21, w: 7.5, h: 18, rot: 0.05, c: '#FF99C8' },
+          { x: 8,   y: -18, w: 5.5, h: 13, rot: 0.4,  c: '#F45B9A' }
+        ];
+    crystals.forEach(cr => {
+      ctx.save();
+      ctx.translate(cr.x, cr.y);
+      ctx.rotate(cr.rot);
+      ctx.fillStyle = cr.c;
+      ctx.beginPath();
+      ctx.moveTo(-cr.w / 2, 0);
+      ctx.lineTo(0, -cr.h);
+      ctx.lineTo(cr.w / 2, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.beginPath();
+      ctx.moveTo(-cr.w / 5, -1);
+      ctx.lineTo(0, -cr.h + 2);
+      ctx.lineTo(0, -1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    });
+    const spk = 0.45 + 0.55 * Math.abs(Math.sin(time * 4));
+    ctx.fillStyle = `rgba(255, 225, 245, ${spk})`;
+    ctx.beginPath();
+    ctx.arc(-18, -25, 2.8, 0, Math.PI * 2);
+    ctx.arc(17, -21, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (speciesId === 'onsenpig') {
+    // 頭頂摺好的溫暖小毛巾與上升熱氣
+    ctx.fillStyle = '#FFFFFF';
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-10, -25, 18, 7.5, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FF758F';
+    ctx.fillRect(-5, -24, 8, 2);
+    // 溫泉熱氣絲
+    const st = (time * 0.9) % 1;
+    ctx.strokeStyle = `rgba(255, 255, 255, ${0.8 - st * 0.7})`;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(-14, -18 - st * 10);
+    ctx.quadraticCurveTo(-18, -23 - st * 10, -13, -27 - st * 10);
+    ctx.stroke();
+  } else if (speciesId === 'sulfboar') {
+    // 鼻孔噗噗飄出的淡黃色硫磺小煙霧
+    const sf1 = (time * 1.4) % 1;
+    const sf2 = (time * 1.4 + 0.5) % 1;
+    ctx.fillStyle = `rgba(235, 224, 90, ${0.8 - sf1 * 0.7})`;
+    ctx.beginPath();
+    ctx.arc(19 + sf1 * 9, -2 - sf1 * 10, 3.2 + sf1 * 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = `rgba(215, 198, 60, ${0.7 - sf2 * 0.6})`;
+    ctx.beginPath();
+    ctx.arc(17 + sf2 * 7, 1 - sf2 * 8, 2.5 + sf2 * 2, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (speciesId === 'steamhog') {
+    // 背上雙茶壺蓋式蒸氣閥＋大浴巾＋節奏蒸氣噴發
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2.1;
+    [-12, -2].forEach((vx, idx) => {
+      const lift = Math.abs(Math.sin(time * 5 + idx)) * 2.5;
+      ctx.fillStyle = '#C9D6DF';
+      ctx.beginPath();
+      ctx.roundRect(vx - 4, -25, 8, 7, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FFFDF8';
+      ctx.beginPath();
+      ctx.ellipse(vx, -26 - lift, 6.5, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      const puff = (time * 1.2 + idx * 0.5) % 1;
+      ctx.fillStyle = `rgba(255, 255, 255, ${0.85 - puff * 0.8})`;
+      ctx.beginPath();
+      ctx.arc(vx - puff * 4, -32 - puff * 14, 3.5 + puff * 3, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    // 額前溫泉毛巾
+    ctx.fillStyle = '#FFFDF8';
+    ctx.beginPath();
+    ctx.roundRect(1, -24, 15, 6.5, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#3B98C6';
+    ctx.fillRect(4, -22, 9, 2);
+  }
+
+  // 閃光異色版環繞星芒
+  if (opts.isShiny) {
+    for (let i = 0; i < 4; i++) {
+      const a = time * 2.6 + (i * Math.PI) / 2;
+      const sx = Math.cos(a) * 28;
+      const sy = -6 + Math.sin(a * 1.4) * 18;
+      const r = 2.8 + 1.4 * Math.sin(time * 6 + i);
+      ctx.fillStyle = i % 2 === 0 ? '#FFF3A1' : '#FFCCE5';
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - r * 1.6);
+      ctx.lineTo(sx + r * 0.5, sy - r * 0.5);
+      ctx.lineTo(sx + r * 1.6, sy);
+      ctx.lineTo(sx + r * 0.5, sy + r * 0.5);
+      ctx.lineTo(sx, sy + r * 1.6);
+      ctx.lineTo(sx - r * 0.5, sy + r * 0.5);
+      ctx.lineTo(sx - r * 1.6, sy);
+      ctx.lineTo(sx - r * 0.5, sy - r * 0.5);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  // 高溫護體護盾光環 (v1.5)
+  if ((opts.shieldTurns || 0) > 0) {
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 138, 60, ${0.55 + 0.25 * Math.sin(time * 6)})`;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([7, 5]);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 31, 25, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 異常狀態粒子
+  if (status) {
+    if (status.type === 'wet') {
+      ctx.fillStyle = 'rgba(72, 185, 240, 0.75)';
+      ctx.beginPath();
+      ctx.arc(-14, -12 + Math.sin(time * 5) * 2, 3, 0, Math.PI * 2);
+      ctx.arc(16, -15 + Math.cos(time * 5) * 2, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (status.type === 'flammable') {
+      ctx.fillStyle = 'rgba(105, 195, 110, 0.85)';
+      ctx.beginPath();
+      ctx.arc(-16, -8 + Math.sin(time * 4) * 3, 3.2, 0, Math.PI * 2);
+      ctx.arc(18, -12 + Math.cos(time * 4) * 3, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (status.type === 'paralyzed') {
+      ctx.strokeStyle = '#FFB703';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-18, -22); ctx.lineTo(-12, -17); ctx.lineTo(-16, -14);
+      ctx.moveTo(15, -23); ctx.lineTo(20, -18); ctx.lineTo(16, -15);
+      ctx.stroke();
+    } else if (status.type === 'poison') {
+      ctx.fillStyle = 'rgba(155, 81, 224, 0.85)';
+      ctx.beginPath();
+      ctx.arc(-15, -10 - ((time * 12) % 10), 3.1, 0, Math.PI * 2);
+      ctx.arc(17, -14 - ((time * 12 + 5) % 10), 2.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // v1.3 可愛飾品（小廚師帽／粉色蝴蝶結／小皇冠）
+  if (opts.accessory) {
+    ctx.save();
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2.1;
+    if (opts.accessory === 'pink_bow') {
+      ctx.translate(12, -19);
+      ctx.rotate(0.32);
+      ctx.fillStyle = '#FF75A0';
+      ctx.beginPath();
+      ctx.ellipse(-5.5, 0, 5.5, 3.8, -0.25, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(5.5, 0, 5.5, 3.8, 0.25, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-2, 2); ctx.lineTo(-5, 9); ctx.lineTo(-1, 7); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(2, 2); ctx.lineTo(5, 9); ctx.lineTo(1, 7); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FFB8D0';
+      ctx.beginPath();
+      ctx.arc(0, 0, 2.8, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+    } else if (opts.accessory === 'chef_hat') {
+      ctx.translate(7, -21);
+      ctx.rotate(0.24);
+      ctx.fillStyle = '#FFFDF8';
+      ctx.beginPath();
+      ctx.arc(-5, -10, 6.2, 0, Math.PI * 2);
+      ctx.arc(5, -10, 6.2, 0, Math.PI * 2);
+      ctx.arc(0, -13.5, 7.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-8, -3);
+      ctx.bezierCurveTo(-12, -10, -8, -19, 0, -20);
+      ctx.bezierCurveTo(8, -19, 12, -10, 8, -3);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#EFE4CF';
+      ctx.beginPath();
+      ctx.roundRect(-8.5, -5, 17, 6.5, 2.5);
+      ctx.fill(); ctx.stroke();
+    } else if (opts.accessory === 'crown') {
+      ctx.translate(6, -21);
+      ctx.rotate(0.22);
+      ctx.fillStyle = '#FFD166';
+      ctx.beginPath();
+      ctx.moveTo(-8.5, 1);
+      ctx.lineTo(-10, -10);
+      ctx.lineTo(-4.5, -5);
+      ctx.lineTo(0, -13);
+      ctx.lineTo(4.5, -5);
+      ctx.lineTo(10, -10);
+      ctx.lineTo(8.5, 1);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FF595E';
+      ctx.beginPath();
+      ctx.arc(0, -3.5, 2.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#72EFDD';
+      ctx.beginPath();
+      ctx.arc(-5.2, -3, 1.4, 0, Math.PI * 2);
+      ctx.arc(5.2, -3, 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+function drawFarmerBobbi(ctx, cx, cy, time, scale = 1) {
+  const bob = Math.sin(time * 2.5) * 1.4;
+  ctx.save();
+  ctx.translate(cx, cy - bob);
+  ctx.scale(scale, scale);
+
+  ctx.fillStyle = 'rgba(59, 46, 42, 0.2)';
+  ctx.beginPath();
+  ctx.ellipse(0, 18 + bob, 15, 5.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const outline = '#3F2D27';
+  ctx.lineWidth = 2.4;
+  ctx.strokeStyle = outline;
+
+  ctx.fillStyle = '#5B463E';
+  ctx.beginPath();
+  ctx.roundRect(-8, 10, 6.5, 8, 3);
+  ctx.roundRect(1.5, 10, 6.5, 8, 3);
+  ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = '#4B79A1';
+  ctx.beginPath();
+  ctx.roundRect(-12, -3, 24, 16, 8);
+  ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = '#E57A44';
+  ctx.beginPath();
+  ctx.roundRect(-10, -4, 20, 6, 3);
+  ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = '#FFE0C4';
+  ctx.beginPath();
+  ctx.arc(0, -13, 11.5, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = '#FFFDF5';
+  ctx.beginPath();
+  ctx.ellipse(0, -6.5, 9, 5.5, 0, 0, Math.PI);
+  ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = outline;
+  ctx.beginPath();
+  ctx.arc(-4, -14, 1.8, 0, Math.PI * 2);
+  ctx.arc(4, -14, 1.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#F6C453';
+  ctx.beginPath();
+  ctx.ellipse(0, -21.5, 18, 5.8, 0, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, -22, 10, Math.PI, 0);
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#D94F3D';
+  ctx.fillRect(-9.5, -24.5, 19, 3);
+
+  ctx.restore();
+}
+
+// 第二章 NPC「溫泉老闆娘・阿梅」
+function drawOnsenAmei(ctx, cx, cy, time, scale = 1) {
+  const bob = Math.sin(time * 2.7 + 0.8) * 1.4;
+  ctx.save();
+  ctx.translate(cx, cy - bob);
+  ctx.scale(scale, scale);
+
+  ctx.fillStyle = 'rgba(59, 46, 42, 0.22)';
+  ctx.beginPath();
+  ctx.ellipse(0, 18 + bob, 15, 5.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const outline = '#3F2D27';
+  ctx.lineWidth = 2.4;
+  ctx.strokeStyle = outline;
+
+  // 木屐
+  ctx.fillStyle = '#A47148';
+  ctx.beginPath();
+  ctx.roundRect(-8, 11, 6, 7, 2);
+  ctx.roundRect(2, 11, 6, 7, 2);
+  ctx.fill(); ctx.stroke();
+
+  // 可愛粉紅與靛青溫泉浴衣
+  ctx.fillStyle = '#FF8FA3';
+  ctx.beginPath();
+  ctx.roundRect(-12, -4, 24, 17, 7);
+  ctx.fill(); ctx.stroke();
+  // 腰帶與白圍裙
+  ctx.fillStyle = '#3B98C6';
+  ctx.fillRect(-10, 2, 20, 4.5);
+  ctx.fillStyle = '#FFFDF8';
+  ctx.beginPath();
+  ctx.roundRect(-8, 5, 16, 8, 3);
+  ctx.fill(); ctx.stroke();
+
+  // 頭髮後髮髻與髮簪
+  ctx.fillStyle = '#4A352F';
+  ctx.beginPath();
+  ctx.arc(0, -24, 6.5, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = '#FF595E';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.moveTo(-9, -27);
+  ctx.lineTo(9, -22);
+  ctx.stroke();
+
+  // 臉蛋與瀏海
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 2.4;
+  ctx.fillStyle = '#FFE3CE';
+  ctx.beginPath();
+  ctx.arc(0, -13, 11.2, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = '#4A352F';
+  ctx.beginPath();
+  ctx.arc(0, -16, 11.2, Math.PI, 0);
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(255, 110, 130, 0.45)';
+  ctx.beginPath();
+  ctx.ellipse(-6, -10.5, 2.8, 1.8, 0, 0, Math.PI * 2);
+  ctx.ellipse(6, -10.5, 2.8, 1.8, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = outline;
+  ctx.beginPath();
+  ctx.arc(-3.8, -12.5, 1.7, 0, Math.PI * 2);
+  ctx.arc(3.8, -12.5, 1.7, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawMasterBadge(canvas, variant = 'truffle') {
+  if (!canvas) return;
+  const size = 110;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = size * dpr;
+  canvas.height = size * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, size, size);
+
+  ctx.translate(size / 2, size / 2);
+  const isSpa = variant === 'spa';
+
+  ctx.fillStyle = isSpa ? '#3B98C6' : '#E56343';
+  ctx.strokeStyle = '#4A352F';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(-18, 18); ctx.lineTo(-26, 46); ctx.lineTo(-10, 38); ctx.lineTo(-4, 46); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(18, 18); ctx.lineTo(26, 46); ctx.lineTo(10, 38); ctx.lineTo(4, 46); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = isSpa ? '#FF9F68' : '#FFD166';
+  ctx.beginPath();
+  for (let i = 0; i < 16; i++) {
+    const a = (i * Math.PI * 2) / 16;
+    const r = i % 2 === 0 ? 38 : 32;
+    if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+    else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+  }
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = isSpa ? '#E6F7FF' : '#FFF6CF';
+  ctx.beginPath();
+  ctx.arc(0, 0, 24, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+
+  if (isSpa) {
+    // 溫泉熱氣波紋與湯池紋章
+    ctx.fillStyle = '#6BD4F0';
+    ctx.beginPath();
+    ctx.ellipse(0, 9, 13, 6.5, 0, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#E56343';
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    [-6, 0, 6].forEach(wx => {
+      ctx.beginPath();
+      ctx.moveTo(wx, 1);
+      ctx.quadraticCurveTo(wx - 3, -5, wx, -10);
+      ctx.quadraticCurveTo(wx + 3, -14, wx, -18);
+      ctx.stroke();
+    });
+  } else {
+    ctx.fillStyle = '#FFB7C5';
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 13, 9.5, 0, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#4A352F';
+    ctx.beginPath();
+    ctx.ellipse(-4.5, 2, 2, 3, 0, 0, Math.PI * 2);
+    ctx.ellipse(4.5, 2, 2, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawTrainer(ctx, cx, cy, time, isMoving, facing) {
+  const stepBob = isMoving ? Math.abs(Math.sin(time * 12)) * 3.5 : Math.sin(time * 3) * 1.2;
+  ctx.save();
+  ctx.translate(cx, cy - stepBob);
+
+  ctx.fillStyle = 'rgba(59, 46, 42, 0.18)';
+  ctx.beginPath();
+  ctx.ellipse(0, 17 + stepBob, 13, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const outline = '#3F2D27';
+  ctx.lineWidth = 2.4;
+  ctx.strokeStyle = outline;
+
+  const legSwing = isMoving ? Math.sin(time * 12) * 3 : 0;
+  ctx.fillStyle = '#5B463E';
+  ctx.beginPath();
+  ctx.roundRect(-7, 9 + legSwing, 6, 8, 3);
+  ctx.roundRect(1, 9 - legSwing, 6, 8, 3);
+  ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = '#62B67B';
+  ctx.beginPath();
+  ctx.roundRect(-11, -4, 22, 16, 8);
+  ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = '#F78C6B';
+  ctx.beginPath();
+  ctx.roundRect(-9, -4, 18, 5, 3);
+  ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = '#FFE3CE';
+  ctx.beginPath();
+  ctx.arc(0, -13, 11.5, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = '#F7C97E';
+  ctx.beginPath();
+  ctx.ellipse(0, -21, 14, 5, 0, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, -22, 8.5, Math.PI, 0);
+  ctx.fill(); ctx.stroke();
+
+  const eyeOffset = facing * 2.5;
+  ctx.fillStyle = outline;
+  ctx.beginPath();
+  ctx.arc(-3.5 + eyeOffset, -12, 1.8, 0, Math.PI * 2);
+  ctx.arc(3.5 + eyeOffset, -12, 1.8, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function renderPiggyPortrait(canvas, speciesId, size = 48, isShiny = false, accessory = null) {
+  if (!canvas) return;
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = size * dpr;
+  canvas.height = size * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, size, size);
+  drawPiggy(ctx, speciesId, size / 2, size * 0.65, size / 70, { time: 0.4, isShiny, accessory });
+}
+
+/* =========================================================================
+   7. 雙地圖 2D 探索系統（新手村、秘密果園、木柵欄牧場、技能道場、第二章熔岩溫泉鄉、夥伴跟隨）
+   ========================================================================= */
+const miracleTreeCooldowns = { '15,5': 0, '18,12': 0 };
+let miracleMsgCooldown = 0;
+let secretPassageFx = null;
+
+function getActiveMap() {
+  return state.currentMap === 'lava_spa' ? LAVA_SPA_MAP : VILLAGE_MAP;
+}
+
+function applySecretOrchardPassage(open) {
+  const tile = open ? 1 : 3;
+  VILLAGE_MAP[8][14] = tile;
+  VILLAGE_MAP[9][14] = tile;
+}
+
+function isWalkable(tx, ty, mapId = state.currentMap) {
+  if (tx < 0 || ty < 0 || tx >= MAP_COLS || ty >= MAP_ROWS) return false;
+  const grid = mapId === 'lava_spa' ? LAVA_SPA_MAP : VILLAGE_MAP;
+  const t = grid[ty][tx];
+  if (mapId === 'lava_spa') {
+    if ((tx === AMEI_POS.tx || tx === AMEI_POS.tx + 1) && ty === AMEI_POS.ty) return false;
+    return t === 1 || t === 18 || t === 19;
+  }
+  if ((tx === BOBBI_POS.tx || tx === BOBBI_POS.tx + 1) && ty === BOBBI_POS.ty) return false;
+  return t === 0 || t === 1 || t === 5 || t === 8 || t === 9 || t === 12 || t === 14 || t === 15;
+}
+
+const player = {
+  x: 7 * TILE_SIZE + TILE_SIZE / 2,
+  y: 14 * TILE_SIZE + TILE_SIZE / 2,
+  facing: 1,
+  isMoving: false,
+  path: [],
+  targetPin: null,
+  trail: [],
+  fountainCooldown: 0,
+  orchardCooldown: 0,
+  orchardStepCount: 0,
+  orchardStepLock: 0,
+  villageNightStepCount: 0,
+  spaStepCount: 0,
+  bossPromptCooldown: 0,
+  ranchPromptCooldown: 0,
+  dojoPromptCooldown: 0,
+  warpCooldown: 0,
+  buddySteps: 0,
+  buddyGiftReady: false,
+  buddyJumpTimer: 0,
+  buddyHearts: []
+};
+
+function rollShinyInWild() {
+  return isNightMode() && Math.random() < 0.08;
+}
+
+function rollOrchardSpeciesAndLevel() {
+  const night = isNightMode();
+  const r = Math.random();
+  let speciesId;
+  if (night) {
+    speciesId = r < 0.65 ? 'crystal' : r < 0.90 ? 'truffle' : (Math.random() < 0.5 ? 'mushroom' : 'cloud');
+  } else {
+    speciesId = r < 0.78 ? 'truffle' : r < 0.90 ? 'crystal' : (Math.random() < 0.5 ? 'mushroom' : 'cloud');
+  }
+  const level = 6 + Math.floor(Math.random() * 3);
+  return { speciesId, level, isShiny: rollShinyInWild() };
+}
+
+function rollVillageNightEncounter() {
+  const r = Math.random();
+  const speciesId = r < 0.48 ? 'crystal' : r < 0.74 ? 'mushroom' : r < 0.88 ? 'cloud' : (Math.random() < 0.5 ? 'bubble' : 'chili');
+  const level = Math.max(3, Math.min(6, (getLeadPiggy()?.level || 3) + Math.floor(Math.random() * 2)));
+  return { speciesId, level, isShiny: rollShinyInWild() };
+}
+
+function rollLavaSpaEncounter() {
+  const night = isNightMode();
+  const r = Math.random();
+  let speciesId;
+  if (night && r < 0.20) {
+    speciesId = 'crystal';
+  } else if (r < 0.36) {
+    speciesId = 'onsenpig';
+  } else if (r < 0.64) {
+    speciesId = 'sulfboar';
+  } else if (r < 0.90) {
+    speciesId = 'magmapig';
+  } else {
+    speciesId = 'lava_boar';
+  }
+  const level = 9 + Math.floor(Math.random() * 3);
+  return { speciesId, level, isShiny: rollShinyInWild() };
+}
+
+const wildPiggiesByMap = { village: [], lava_spa: [] };
+
+function getActiveWildPiggies() {
+  return state.currentMap === 'lava_spa' ? wildPiggiesByMap.lava_spa : wildPiggiesByMap.village;
+}
+
+function spawnWildPiggies() {
+  const night = isNightMode();
+  wildPiggiesByMap.village = WILD_SPAWN_ZONES.map((z, idx) => {
+    const rolled = z.orchardZone
+      ? rollOrchardSpeciesAndLevel()
+      : z.nightOnly
+      ? rollVillageNightEncounter()
+      : { speciesId: z.speciesId, level: z.level, isShiny: rollShinyInWild() };
+    return {
+      id: 'village_wild_' + idx,
+      mapId: 'village',
+      speciesId: rolled.speciesId,
+      isShiny: rolled.isShiny,
+      orchardZone: Boolean(z.orchardZone),
+      nightOnly: Boolean(z.nightOnly),
+      homeTx: z.homeTx,
+      homeTy: z.homeTy,
+      x: z.homeTx * TILE_SIZE + TILE_SIZE / 2,
+      y: z.homeTy * TILE_SIZE + TILE_SIZE / 2,
+      targetX: z.homeTx * TILE_SIZE + TILE_SIZE / 2,
+      targetY: z.homeTy * TILE_SIZE + TILE_SIZE / 2,
+      facing: idx % 2 === 0 ? 1 : -1,
+      level: rolled.level,
+      waitTimer: 1 + idx * 0.7,
+      respawnTimer: 0,
+      active: z.nightOnly ? night : true
+    };
+  });
+
+  wildPiggiesByMap.lava_spa = SPA_WILD_SPAWN_ZONES.map((z, idx) => {
+    const isNightRoll = z.nightOnly ? rollLavaSpaEncounter() : null;
+    return {
+      id: 'spa_wild_' + idx,
+      mapId: 'lava_spa',
+      speciesId: isNightRoll ? isNightRoll.speciesId : z.speciesId,
+      isShiny: rollShinyInWild(),
+      spaZone: true,
+      nightOnly: Boolean(z.nightOnly),
+      homeTx: z.homeTx,
+      homeTy: z.homeTy,
+      x: z.homeTx * TILE_SIZE + TILE_SIZE / 2,
+      y: z.homeTy * TILE_SIZE + TILE_SIZE / 2,
+      targetX: z.homeTx * TILE_SIZE + TILE_SIZE / 2,
+      targetY: z.homeTy * TILE_SIZE + TILE_SIZE / 2,
+      facing: idx % 2 === 0 ? 1 : -1,
+      level: isNightRoll ? isNightRoll.level : z.level,
+      waitTimer: 1 + idx * 0.65,
+      respawnTimer: 0,
+      active: z.nightOnly ? night : true
+    };
+  });
+}
+
+function refreshWildEcologyForTime() {
+  const night = isNightMode();
+  wildPiggiesByMap.village.forEach(wp => {
+    if (wp.nightOnly) {
+      wp.active = night;
+      if (night) {
+        const rolled = rollVillageNightEncounter();
+        wp.speciesId = rolled.speciesId;
+        wp.level = rolled.level;
+        wp.isShiny = rolled.isShiny;
+        wp.x = wp.homeTx * TILE_SIZE + TILE_SIZE / 2;
+        wp.y = wp.homeTy * TILE_SIZE + TILE_SIZE / 2;
+        wp.targetX = wp.x;
+        wp.targetY = wp.y;
+      }
+    } else if (wp.orchardZone && wp.active) {
+      const rolled = rollOrchardSpeciesAndLevel();
+      wp.speciesId = rolled.speciesId;
+      wp.level = rolled.level;
+      wp.isShiny = rolled.isShiny;
+    } else if (wp.active) {
+      wp.isShiny = rollShinyInWild();
+    }
+  });
+
+  wildPiggiesByMap.lava_spa.forEach(wp => {
+    if (wp.nightOnly) {
+      wp.active = night;
+      if (night) {
+        wp.isShiny = rollShinyInWild();
+      }
+    } else if (wp.active) {
+      wp.isShiny = rollShinyInWild();
+    }
+  });
+}
+
+function findPath(startTx, startTy, goalTx, goalTy) {
+  let targetX = Math.max(0, Math.min(MAP_COLS - 1, goalTx));
+  let targetY = Math.max(0, Math.min(MAP_ROWS - 1, goalTy));
+
+  if (!isWalkable(targetX, targetY)) {
+    const candidates = [];
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        const nx = targetX + dx, ny = targetY + dy;
+        if (isWalkable(nx, ny)) {
+          candidates.push({ tx: nx, ty: ny, dist: Math.abs(dx) + Math.abs(dy) });
+        }
+      }
+    }
+    if (candidates.length === 0) return [];
+    candidates.sort((a, b) => a.dist - b.dist);
+    targetX = candidates[0].tx;
+    targetY = candidates[0].ty;
+  }
+
+  if (startTx === targetX && startTy === targetY) return [];
+
+  const queue = [{ tx: startTx, ty: startTy }];
+  const visited = new Set([`${startTx},${startTy}`]);
+  const parent = new Map();
+  const dirs = [[0, -1], [0, 1], [-1, 0], [1, 0]];
+
+  while (queue.length > 0) {
+    const curr = queue.shift();
+    if (curr.tx === targetX && curr.ty === targetY) {
+      const result = [];
+      let key = `${targetX},${targetY}`;
+      while (key !== `${startTx},${startTy}`) {
+        const [cx, cy] = key.split(',').map(Number);
+        result.unshift({ tx: cx, ty: cy });
+        key = parent.get(key);
+      }
+      return result;
+    }
+    for (const [dx, dy] of dirs) {
+      const nx = curr.tx + dx;
+      const ny = curr.ty + dy;
+      const nKey = `${nx},${ny}`;
+      if (isWalkable(nx, ny) && !visited.has(nKey)) {
+        visited.add(nKey);
+        parent.set(nKey, `${curr.tx},${curr.ty}`);
+        queue.push({ tx: nx, ty: ny });
+      }
+    }
+  }
+  return [];
+}
+
+function getBuddyRenderPos() {
+  return player.trail[Math.min(10, player.trail.length - 1)] || {
+    x: player.x - player.facing * 28,
+    y: player.y + 4,
+    facing: player.facing
+  };
+}
+
+function handleBuddyTap() {
+  const lead = getLeadPiggy();
+  if (!lead) return;
+  player.buddyJumpTimer = 0.55;
+  SoundFX.oink();
+  triggerHaptic(22);
+
+  for (let i = 0; i < 3; i++) {
+    player.buddyHearts.push({
+      xOff: (Math.random() - 0.5) * 26,
+      yOff: -14 - Math.random() * 10,
+      vy: -24 - Math.random() * 12,
+      life: 0.95
+    });
+  }
+
+  if (player.buddyGiftReady) {
+    player.buddyGiftReady = false;
+    player.buddySteps = 0;
+    const roll = Math.random();
+    if (roll < 0.36) {
+      state.bag.wildTruffles += 1;
+      showToast(`🎁 ${lead.name} 嗅到了地面寶物！獲得【🌰 野生松露 ×1】！`);
+    } else if (roll < 0.72) {
+      state.bag.sweetBerries += 1;
+      showToast(`🎁 ${lead.name} 搖搖尾巴送出【🫐 香甜漿果 ×1】！`);
+    } else {
+      const xpGain = 26;
+      const res = awardPiggyXp(lead, xpGain, true);
+      if (res.evolvedToName) {
+        SoundFX.evolve();
+        showToast(`✨ ${lead.name} 散步領悟經驗值並進化成【${res.evolvedToName}】！`);
+      } else if (res.leveledUp) {
+        SoundFX.evolve();
+        showToast(`🎁 與夥伴散步獲得 ${xpGain} EXP，${lead.name} 升到 Lv.${lead.level}！`);
+      } else {
+        showToast(`🎁 與 ${lead.name} 開心散步，獲得 +${xpGain} 經驗值！`);
+      }
+      processPendingSkillLearns();
+    }
+    updateExploreHud();
+    saveGameState(true);
+  }
+}
+
+function switchMap(targetMap) {
+  if (state.currentMap === targetMap) return;
+  player.path = [];
+  player.targetPin = null;
+  player.trail = [];
+  player.warpCooldown = 1.6;
+
+  const flash = document.getElementById('flash-overlay');
+  flash.classList.add('active');
+  SoundFX.tap();
+
+  setTimeout(() => {
+    state.currentMap = targetMap;
+    if (targetMap === 'lava_spa') {
+      player.x = (SPA_VILLAGE_EXIT.tx + 1) * TILE_SIZE + TILE_SIZE / 2;
+      player.y = SPA_VILLAGE_EXIT.ty * TILE_SIZE + TILE_SIZE / 2;
+      player.facing = 1;
+      showToast('♨️ 抵達第二章新區域【熔岩溫泉鄉】！');
+    } else {
+      player.x = (VILLAGE_SPA_EXIT.tx - 1) * TILE_SIZE + TILE_SIZE / 2;
+      player.y = VILLAGE_SPA_EXIT.ty * TILE_SIZE + TILE_SIZE / 2;
+      player.facing = -1;
+      showToast('🏡 返回【蘑菇新手村】！');
+    }
+    const mapW = MAP_COLS * TILE_SIZE;
+    const mapH = MAP_ROWS * TILE_SIZE;
+    camera.x = Math.max(0, Math.min(mapW - camera.width, player.x - camera.width / 2));
+    camera.y = Math.max(0, Math.min(mapH - camera.height, player.y - camera.height / 2));
+    updateExploreHud();
+    saveGameState(true);
+    flash.classList.remove('active');
+  }, 200);
+}
+
+const keysDown = new Set();
+window.addEventListener('keydown', (e) => {
+  if (state.mode !== 'EXPLORE') return;
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd', 'W', 'A', 'S', 'D'].includes(e.key)) {
+    e.preventDefault();
+    keysDown.add(e.key.toLowerCase());
+  }
+});
+window.addEventListener('keyup', (e) => {
+  keysDown.delete(e.key.toLowerCase());
+});
+
+const mapCanvas = document.getElementById('map-canvas');
+const mapCtx = mapCanvas.getContext('2d');
+const camera = { x: 0, y: 0, width: 390, height: 800 };
+
+function anyExploreModalOpen() {
+  return (
+    !document.getElementById('boss-dialog-modal').classList.contains('hidden') ||
+    !document.getElementById('chapter-clear-modal').classList.contains('hidden') ||
+    !document.getElementById('party-modal').classList.contains('hidden') ||
+    !document.getElementById('ranch-modal').classList.contains('hidden') ||
+    !document.getElementById('kitchen-modal').classList.contains('hidden') ||
+    !document.getElementById('dojo-modal').classList.contains('hidden') ||
+    !document.getElementById('skill-forget-modal').classList.contains('hidden') ||
+    !document.getElementById('reset-modal').classList.contains('hidden') ||
+    !document.getElementById('dex-modal').classList.contains('hidden')
+  );
+}
+
+mapCanvas.addEventListener('pointerdown', (e) => {
+  if (state.mode !== 'EXPLORE' || anyExploreModalOpen()) return;
+
+  const rect = mapCanvas.getBoundingClientRect();
+  const lx = e.clientX - rect.left;
+  const ly = e.clientY - rect.top;
+  const worldX = lx + camera.x;
+  const worldY = ly + camera.y;
+  const goalTx = Math.floor(worldX / TILE_SIZE);
+  const goalTy = Math.floor(worldY / TILE_SIZE);
+
+  // v1.6 點擊身旁的跟隨小豬夥伴：跳躍冒愛心＋領取散步驚喜
+  const buddyPos = getBuddyRenderPos();
+  if (Math.hypot(worldX - buddyPos.x, worldY - (buddyPos.y - 6)) < 28) {
+    handleBuddyTap();
+    return;
+  }
+
+  const curTx = Math.floor(player.x / TILE_SIZE);
+  const curTy = Math.floor(player.y / TILE_SIZE);
+
+  if (state.currentMap === 'village') {
+    if (goalTx === 7 && goalTy === 2 && Math.hypot(player.x - 7.5 * TILE_SIZE, player.y - 2.5 * TILE_SIZE) < TILE_SIZE * 2) {
+      triggerHealingFountain();
+      return;
+    }
+
+    if (goalTx === 19 && goalTy === 9 && state.secretOrchardUnlocked && Math.hypot(player.x - 19.5 * TILE_SIZE, player.y - 9.5 * TILE_SIZE) < TILE_SIZE * 1.8 && player.orchardCooldown <= 0) {
+      triggerOrchardHarvest();
+      return;
+    }
+
+    const clickedMiracle = MIRACLE_TREES.find(t => t.tx === goalTx && t.ty === goalTy);
+    if (clickedMiracle && state.secretOrchardUnlocked && Math.hypot(player.x - (clickedMiracle.tx + 0.5) * TILE_SIZE, player.y - (clickedMiracle.ty + 0.5) * TILE_SIZE) < TILE_SIZE * 1.65) {
+      triggerMiracleTreeHarvest(clickedMiracle.key);
+      return;
+    }
+
+    if ((goalTx === BOBBI_POS.tx || goalTx === BOBBI_POS.tx + 1) && goalTy === BOBBI_POS.ty && state.secretOrchardUnlocked) {
+      const distBobbi = Math.hypot(player.x - (BOBBI_POS.tx + 0.5) * TILE_SIZE, player.y - (BOBBI_POS.ty + 0.5) * TILE_SIZE);
+      if (distBobbi < TILE_SIZE * 2.1) {
+        openBossDialog('bobbi');
+        return;
+      }
+    }
+
+    const inRanchArea = goalTx >= RANCH_BOUNDS.minTx && goalTx <= RANCH_BOUNDS.maxTx && goalTy >= RANCH_BOUNDS.minTy && goalTy <= RANCH_BOUNDS.maxTy;
+    if (inRanchArea) {
+      const distGate = Math.hypot(player.x - (RANCH_GATE_POS.tx + 0.5) * TILE_SIZE, player.y - (RANCH_GATE_POS.ty + 0.5) * TILE_SIZE);
+      if (distGate < TILE_SIZE * 1.9) {
+        openRanchModal();
+        return;
+      }
+    }
+
+    const inDojoArea = goalTx >= DOJO_BOUNDS.minTx && goalTx <= DOJO_BOUNDS.maxTx && goalTy >= DOJO_BOUNDS.minTy && goalTy <= DOJO_BOUNDS.maxTy + 1;
+    if (inDojoArea) {
+      const distDoor = Math.hypot(player.x - (DOJO_DOOR_POS.tx + 0.5) * TILE_SIZE, player.y - (DOJO_DOOR_POS.ty + 0.5) * TILE_SIZE);
+      if (distDoor < TILE_SIZE * 2.0) {
+        openDojoModal();
+        return;
+      }
+    }
+  } else {
+    // 熔岩溫泉鄉互動點：奇蹟治癒湯池 & NPC 溫泉老闆娘阿梅
+    if (goalTx === SPA_HEAL_POS.tx && goalTy === SPA_HEAL_POS.ty && Math.hypot(player.x - (SPA_HEAL_POS.tx + 0.5) * TILE_SIZE, player.y - (SPA_HEAL_POS.ty + 0.5) * TILE_SIZE) < TILE_SIZE * 2.2) {
+      triggerSpaHealingPool();
+      return;
+    }
+    if ((goalTx === AMEI_POS.tx || goalTx === AMEI_POS.tx + 1) && goalTy === AMEI_POS.ty) {
+      const distAmei = Math.hypot(player.x - (AMEI_POS.tx + 0.5) * TILE_SIZE, player.y - (AMEI_POS.ty + 0.5) * TILE_SIZE);
+      if (distAmei < TILE_SIZE * 2.1) {
+        openBossDialog('amei');
+        return;
+      }
+    }
+  }
+
+  const path = findPath(curTx, curTy, goalTx, goalTy);
+  if (path.length > 0) {
+    player.path = path;
+    const last = path[path.length - 1];
+    player.targetPin = { x: last.tx * TILE_SIZE + TILE_SIZE / 2, y: last.ty * TILE_SIZE + TILE_SIZE / 2, life: 1.0 };
+    SoundFX.tap();
+  }
+});
+
+function triggerHealingFountain() {
+  state.party.forEach(p => { p.hp = p.maxHp; p.status = null; });
+  if (state.bag.truffles < 6) state.bag.truffles = 6;
+  if (state.bag.apples < 3) state.bag.apples = 3;
+  SoundFX.heal();
+  updateExploreHud();
+  saveGameState(true);
+  showToast('✨ 治癒泉水讓全隊元氣滿滿，松露與蘋果也補齊了！');
+}
+
+function triggerSpaHealingPool() {
+  state.party.forEach(p => { p.hp = p.maxHp; p.status = null; });
+  if (state.bag.truffles < 6) state.bag.truffles = 6;
+  if (state.bag.apples < 3) state.bag.apples = 3;
+  SoundFX.heal();
+  updateExploreHud();
+  saveGameState(true);
+  showToast('♨️ 浸泡奇蹟溫泉，全隊豬豬體力與異常狀態完全回復！');
+}
+
+function triggerOrchardHarvest() {
+  state.bag.apples += 2;
+  state.bag.truffles += 1;
+  const gotBerry = 1 + (Math.random() < 0.6 ? 1 : 0);
+  const gotWildTruffle = Math.random() < 0.7 ? 1 : 0;
+  state.bag.sweetBerries += gotBerry;
+  state.bag.wildTruffles += gotWildTruffle;
+  player.orchardCooldown = 45;
+  SoundFX.heal();
+  updateExploreHud();
+  saveGameState(true);
+  const extra = (gotWildTruffle ? ` 🌰×${gotWildTruffle}` : '') + ` 🫐×${gotBerry}`;
+  showToast(`🍎 在秘密果園採收了 蘋果×2 松露×1${extra}！`);
+}
+
+function triggerMiracleTreeHarvest(treeKey) {
+  const rem = miracleTreeCooldowns[treeKey] || 0;
+  if (rem > 0) {
+    if (miracleMsgCooldown <= 0) {
+      miracleMsgCooldown = 2.5;
+      showToast(`🌟 這棵奇蹟果樹正在蓄能中（還需 ${Math.ceil(rem)} 秒）`);
+    }
+    return;
+  }
+  state.bag.miracleFruits += 1;
+  const dropTruffle = 1 + (Math.random() < 0.45 ? 1 : 0);
+  const dropBerry = 1 + (Math.random() < 0.55 ? 1 : 0);
+  state.bag.wildTruffles += dropTruffle;
+  state.bag.sweetBerries += dropBerry;
+  miracleTreeCooldowns[treeKey] = 90;
+  miracleMsgCooldown = 2.5;
+  SoundFX.evolve();
+  triggerHaptic([25, 30, 45]);
+  updateExploreHud();
+  saveGameState(true);
+  showToast(`🌟 採集到【奇蹟果實】＋ 🌰野生松露×${dropTruffle} 🫐香甜漿果×${dropBerry}！`);
+}
+
+let activeBossNpc = 'bobbi';
+function openBossDialog(bossNpc = 'bobbi') {
+  activeBossNpc = bossNpc;
+  player.path = [];
+  player.targetPin = null;
+  SoundFX.oink();
+  const modal = document.getElementById('boss-dialog-modal');
+  const titleEl = document.getElementById('boss-dialog-title');
+  const desc = document.getElementById('boss-dialog-text');
+  const roster = document.getElementById('boss-dialog-roster');
+  const cvs = document.getElementById('boss-portrait-canvas');
+  if (cvs) {
+    const dpr = window.devicePixelRatio || 1;
+    cvs.width = 96 * dpr;
+    cvs.height = 96 * dpr;
+    const c = cvs.getContext('2d');
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, 96, 96);
+    if (bossNpc === 'amei') {
+      drawOnsenAmei(c, 32, 58, 0.3, 1.45);
+      drawPiggy(c, 'steamhog', 68, 56, 0.80, { time: 0.4, facing: -1 });
+    } else {
+      drawFarmerBobbi(c, 32, 58, 0.3, 1.45);
+      drawPiggy(c, 'mushroom_king', 68, 56, 0.85, { time: 0.4, facing: -1 });
+    }
+  }
+
+  if (bossNpc === 'amei') {
+    titleEl.textContent = '♨️ 溫泉老闆娘・阿梅';
+    desc.textContent = state.chapter2Badge
+      ? '哎呀，拿到【溫泉大師徽章】的貴客又回來泡湯啦！想再和我的三隻 Lv.12 溫泉王牌豬豬熱情切磋嗎？'
+      : '歡迎光臨熔岩溫泉鄉的奇蹟大湯屋！想贏得湯屋最高的榮譽徽章，先來接下我三隻 Lv.12 王牌豬豬的暖呼呼試煉吧！';
+    roster.innerHTML = '頭目陣容：#004 熔岩野豬 → #012 硫磺野豬 → #014 蒸氣巨豬 (Lv.12)<br>※ 頭目戰不可逃跑、不可使用香甜松露';
+  } else {
+    titleEl.textContent = '👒 果園守護者・老農波比';
+    desc.textContent = state.chapter1Badge
+      ? '哈哈，拿著【松露大師徽章】的冠軍訓練家！想再次與我三隻 Lv.10 進化型王牌豬豬切磋嗎？'
+      : '呵呵！能穿越奇異果樹來到秘密果園深處，很有兩下子嘛！準備好迎接「果園守護者」的三隻 Lv.10 進化型王牌豬豬試煉了嗎？';
+    roster.innerHTML = '頭目陣容：#002 菇王豬 → #006 海浪豬 → #004 熔岩野豬 (Lv.10)<br>※ 頭目戰不可逃跑、不可使用香甜松露';
+  }
+  modal.classList.remove('hidden');
+}
+
+function updateAndDrawOverworld(dt, time) {
+  let kdx = 0, kdy = 0;
+  if (keysDown.has('arrowleft') || keysDown.has('a')) kdx -= 1;
+  if (keysDown.has('arrowright') || keysDown.has('d')) kdx += 1;
+  if (keysDown.has('arrowup') || keysDown.has('w')) kdy -= 1;
+  if (keysDown.has('arrowdown') || keysDown.has('s')) kdy += 1;
+
+  const prevTx = Math.floor(player.x / TILE_SIZE);
+  const prevTy = Math.floor(player.y / TILE_SIZE);
+  const speed = 155;
+  const wasMoving = player.isMoving;
+  player.isMoving = false;
+
+  const dialogOpen = anyExploreModalOpen();
+
+  if (!dialogOpen && (kdx !== 0 || kdy !== 0)) {
+    player.path = [];
+    player.targetPin = null;
+    const len = Math.hypot(kdx, kdy);
+    const nx = player.x + (kdx / len) * speed * dt;
+    const ny = player.y + (kdy / len) * speed * dt;
+    if (kdx !== 0) player.facing = kdx > 0 ? 1 : -1;
+
+    if (isWalkable(Math.floor(nx / TILE_SIZE), Math.floor(player.y / TILE_SIZE))) {
+      player.x = nx;
+      player.isMoving = true;
+    }
+    if (isWalkable(Math.floor(player.x / TILE_SIZE), Math.floor(ny / TILE_SIZE))) {
+      player.y = ny;
+      player.isMoving = true;
+    }
+  } else if (!dialogOpen && player.path.length > 0) {
+    const nextNode = player.path[0];
+    const tx = nextNode.tx * TILE_SIZE + TILE_SIZE / 2;
+    const ty = nextNode.ty * TILE_SIZE + TILE_SIZE / 2;
+    const dx = tx - player.x;
+    const dy = ty - player.y;
+    const dist = Math.hypot(dx, dy);
+
+    if (Math.abs(dx) > 2) player.facing = dx > 0 ? 1 : -1;
+
+    if (dist <= speed * dt + 2) {
+      player.x = tx;
+      player.y = ty;
+      player.path.shift();
+    } else {
+      player.x += (dx / dist) * speed * dt;
+      player.y += (dy / dist) * speed * dt;
+    }
+    player.isMoving = true;
+  }
+
+  if (player.isMoving) {
+    const last = player.trail[0];
+    if (!last || Math.hypot(player.x - last.x, player.y - last.y) >= 3) {
+      player.trail.unshift({ x: player.x, y: player.y, facing: player.facing });
+      if (player.trail.length > 18) player.trail.pop();
+    }
+  } else if (wasMoving && state.mode === 'EXPLORE') {
+    saveGameState(false);
+  }
+
+  if (player.buddyJumpTimer > 0) player.buddyJumpTimer = Math.max(0, player.buddyJumpTimer - dt);
+  for (let i = player.buddyHearts.length - 1; i >= 0; i--) {
+    const h = player.buddyHearts[i];
+    h.life -= dt;
+    h.yOff += h.vy * dt;
+    if (h.life <= 0) player.buddyHearts.splice(i, 1);
+  }
+
+  const curTxNow = Math.floor(player.x / TILE_SIZE);
+  const curTyNow = Math.floor(player.y / TILE_SIZE);
+  if (player.warpCooldown > 0) player.warpCooldown -= dt;
+  if (player.orchardStepLock > 0) player.orchardStepLock -= dt;
+  if (player.fountainCooldown > 0) player.fountainCooldown -= dt;
+  if (player.orchardCooldown > 0) player.orchardCooldown -= dt;
+  if (miracleMsgCooldown > 0) miracleMsgCooldown -= dt;
+  if (player.bossPromptCooldown > 0) player.bossPromptCooldown -= dt;
+  if (player.ranchPromptCooldown > 0) player.ranchPromptCooldown -= dt;
+  if (player.dojoPromptCooldown > 0) player.dojoPromptCooldown -= dt;
+
+  // 步數累計與夥伴 40 步驚喜彩蛋 (v1.6)
+  if (state.mode === 'EXPLORE' && !dialogOpen && (curTxNow !== prevTx || curTyNow !== prevTy)) {
+    if (!player.buddyGiftReady) {
+      player.buddySteps += 1;
+      if (player.buddySteps >= 40) {
+        player.buddyGiftReady = true;
+        const lead = getLeadPiggy();
+        if (lead) {
+          SoundFX.oink();
+          showToast(`❗ ${lead.name} 似乎發現了散步禮物！點擊小豬看看吧！`);
+        }
+      }
+    }
+  }
+
+  if (state.currentMap === 'village') {
+    if (!state.secretOrchardUnlocked) {
+      if (Math.hypot(player.x - 13.5 * TILE_SIZE, player.y - 7.5 * TILE_SIZE) < TILE_SIZE * 1.45) {
+        state.secretOrchardUnlocked = true;
+        applySecretOrchardPassage(true);
+        secretPassageFx = { timer: 1.8, maxTimer: 1.8 };
+        SoundFX.combo();
+        triggerHaptic([30, 25, 50]);
+        saveGameState(true);
+        showToast('🌳 走過奇異果樹時樹叢分開了！通往「秘密果園」的新通路開啟！');
+      }
+    }
+
+    if (Math.hypot(player.x - 7.5 * TILE_SIZE, player.y - 2.5 * TILE_SIZE) < TILE_SIZE * 1.45 && player.fountainCooldown <= 0) {
+      const needHeal = state.party.some(p => p.hp < p.maxHp || p.status) || state.bag.truffles < 6 || state.bag.apples < 3;
+      if (needHeal) {
+        triggerHealingFountain();
+        player.fountainCooldown = 4.0;
+      }
+    }
+
+    if (state.secretOrchardUnlocked && Math.hypot(player.x - 19.5 * TILE_SIZE, player.y - 9.5 * TILE_SIZE) < TILE_SIZE * 1.1 && player.orchardCooldown <= 0) {
+      triggerOrchardHarvest();
+    }
+
+    for (const mt of MIRACLE_TREES) {
+      if (miracleTreeCooldowns[mt.key] > 0) {
+        miracleTreeCooldowns[mt.key] = Math.max(0, miracleTreeCooldowns[mt.key] - dt);
+      }
+      if (state.secretOrchardUnlocked && Math.hypot(player.x - (mt.tx + 0.5) * TILE_SIZE, player.y - (mt.ty + 0.5) * TILE_SIZE) < TILE_SIZE * 1.32) {
+        if (miracleTreeCooldowns[mt.key] <= 0) triggerMiracleTreeHarvest(mt.key);
+      }
+    }
+
+    if (state.mode === 'EXPLORE' && !dialogOpen && (curTxNow !== prevTx || curTyNow !== prevTy)) {
+      const curTile = VILLAGE_MAP[curTyNow]?.[curTxNow];
+      const nearBobbi = Math.hypot(player.x - (BOBBI_POS.tx + 0.5) * TILE_SIZE, player.y - (BOBBI_POS.ty + 0.5) * TILE_SIZE) < TILE_SIZE * 2.1;
+      if (state.secretOrchardUnlocked && curTxNow >= 15 && (curTile === 9 || curTile === 5) && !nearBobbi && player.orchardStepLock <= 0) {
+        player.orchardStepCount += 1;
+        if (player.orchardStepCount >= 10 && Math.random() < 0.30) {
+          player.orchardStepCount = 0;
+          player.orchardStepLock = 4.5;
+          const rolled = rollOrchardSpeciesAndLevel();
+          startBattle({ speciesId: rolled.speciesId, level: rolled.level, isShiny: rolled.isShiny, active: true });
+          return;
+        }
+      } else if (isNightMode() && curTxNow < 14 && (curTile === 0 || curTile === 5) && player.orchardStepLock <= 0) {
+        player.villageNightStepCount += 1;
+        if (player.villageNightStepCount >= 12 && Math.random() < 0.25) {
+          player.villageNightStepCount = 0;
+          player.orchardStepLock = 5.0;
+          const rolled = rollVillageNightEncounter();
+          startBattle({ speciesId: rolled.speciesId, level: rolled.level, isShiny: rolled.isShiny, active: true });
+          return;
+        }
+      }
+    }
+
+    if (state.mode === 'EXPLORE' && !dialogOpen && player.ranchPromptCooldown <= 0 && curTxNow === RANCH_GATE_POS.tx && curTyNow === RANCH_GATE_POS.ty) {
+      openRanchModal();
+      return;
+    }
+
+    if (state.mode === 'EXPLORE' && !dialogOpen && player.dojoPromptCooldown <= 0 && curTxNow === DOJO_DOOR_POS.tx && curTyNow === DOJO_DOOR_POS.ty) {
+      openDojoModal();
+      return;
+    }
+
+    if (state.mode === 'EXPLORE' && !dialogOpen && state.secretOrchardUnlocked && player.bossPromptCooldown <= 0) {
+      if (Math.hypot(player.x - (BOBBI_POS.tx + 0.5) * TILE_SIZE, player.y - (BOBBI_POS.ty + 0.5) * TILE_SIZE) < TILE_SIZE * 1.55) {
+        openBossDialog('bobbi');
+        return;
+      }
+    }
+
+    if (state.mode === 'EXPLORE' && !dialogOpen && player.warpCooldown <= 0 && curTxNow === VILLAGE_SPA_EXIT.tx && curTyNow === VILLAGE_SPA_EXIT.ty) {
+      switchMap('lava_spa');
+      return;
+    }
+  } else {
+    // 熔岩溫泉鄉觸發邏輯
+    const distPool = Math.hypot(player.x - (SPA_HEAL_POS.tx + 0.5) * TILE_SIZE, player.y - (SPA_HEAL_POS.ty + 0.5) * TILE_SIZE);
+    if (distPool < TILE_SIZE * 1.7 && player.fountainCooldown <= 0) {
+      const needHeal = state.party.some(p => p.hp < p.maxHp || p.status) || state.bag.truffles < 6 || state.bag.apples < 3;
+      if (needHeal) {
+        triggerSpaHealingPool();
+        player.fountainCooldown = 4.0;
+      }
+    }
+
+    if (state.mode === 'EXPLORE' && !dialogOpen && (curTxNow !== prevTx || curTyNow !== prevTy)) {
+      const curTile = LAVA_SPA_MAP[curTyNow]?.[curTxNow];
+      const nearAmei = Math.hypot(player.x - (AMEI_POS.tx + 0.5) * TILE_SIZE, player.y - (AMEI_POS.ty + 0.5) * TILE_SIZE) < TILE_SIZE * 2.1;
+      if (curTile === 18 && !nearAmei && player.orchardStepLock <= 0) {
+        player.spaStepCount += 1;
+        if (player.spaStepCount >= 9 && Math.random() < 0.24) {
+          player.spaStepCount = 0;
+          player.orchardStepLock = 4.5;
+          const rolled = rollLavaSpaEncounter();
+          startBattle({ speciesId: rolled.speciesId, level: rolled.level, isShiny: rolled.isShiny, active: true });
+          return;
+        }
+      }
+    }
+
+    if (state.mode === 'EXPLORE' && !dialogOpen && player.bossPromptCooldown <= 0) {
+      if (Math.hypot(player.x - (AMEI_POS.tx + 0.5) * TILE_SIZE, player.y - (AMEI_POS.ty + 0.5) * TILE_SIZE) < TILE_SIZE * 1.55) {
+        openBossDialog('amei');
+        return;
+      }
+    }
+
+    if (state.mode === 'EXPLORE' && !dialogOpen && player.warpCooldown <= 0 && curTxNow === SPA_VILLAGE_EXIT.tx && curTyNow === SPA_VILLAGE_EXIT.ty) {
+      switchMap('village');
+      return;
+    }
+  }
+
+  // 更新當前地圖野生明雷豬豬巡邏
+  const activeWilds = getActiveWildPiggies();
+  for (const wp of activeWilds) {
+    if (!wp.active) {
+      if (wp.nightOnly && !isNightMode()) continue;
+      wp.respawnTimer -= dt;
+      if (wp.respawnTimer <= 0) {
+        wp.active = true;
+        wp.x = wp.homeTx * TILE_SIZE + TILE_SIZE / 2;
+        wp.y = wp.homeTy * TILE_SIZE + TILE_SIZE / 2;
+        wp.targetX = wp.x;
+        wp.targetY = wp.y;
+        if (wp.spaZone) {
+          const rolled = rollLavaSpaEncounter();
+          wp.speciesId = wp.nightOnly ? 'crystal' : rolled.speciesId;
+          wp.level = rolled.level;
+          wp.isShiny = rolled.isShiny;
+        } else if (wp.orchardZone) {
+          const rolled = rollOrchardSpeciesAndLevel();
+          wp.speciesId = rolled.speciesId;
+          wp.level = rolled.level;
+          wp.isShiny = rolled.isShiny;
+        } else if (wp.nightOnly) {
+          const rolled = rollVillageNightEncounter();
+          wp.speciesId = rolled.speciesId;
+          wp.level = rolled.level;
+          wp.isShiny = rolled.isShiny;
+        } else {
+          wp.level = Math.max(2, Math.min(6, (getLeadPiggy()?.level || 3) + Math.floor(Math.random() * 2)));
+          wp.isShiny = rollShinyInWild();
+        }
+      }
+      continue;
+    }
+
+    const dxT = wp.targetX - wp.x;
+    const dyT = wp.targetY - wp.y;
+    const dT = Math.hypot(dxT, dyT);
+    if (dT > 2) {
+      const wSpeed = 38;
+      wp.x += (dxT / dT) * wSpeed * dt;
+      wp.y += (dyT / dT) * wSpeed * dt;
+      if (Math.abs(dxT) > 1) wp.facing = dxT > 0 ? 1 : -1;
+    } else {
+      wp.waitTimer -= dt;
+      if (wp.waitTimer <= 0) {
+        const ox = wp.homeTx + Math.floor(Math.random() * 3) - 1;
+        const oy = wp.homeTy + Math.floor(Math.random() * 3) - 1;
+        if (isWalkable(ox, oy)) {
+          wp.targetX = ox * TILE_SIZE + TILE_SIZE / 2;
+          wp.targetY = oy * TILE_SIZE + TILE_SIZE / 2;
+        }
+        wp.waitTimer = 1.6 + Math.random() * 2.0;
+      }
+    }
+
+    if (state.mode === 'EXPLORE' && !dialogOpen && Math.hypot(player.x - wp.x, player.y - wp.y) < 30) {
+      startBattle(wp);
+      return;
+    }
+  }
+
+  // 相機平滑跟隨
+  const mapW = MAP_COLS * TILE_SIZE;
+  const mapH = MAP_ROWS * TILE_SIZE;
+  const targetCamX = Math.max(0, Math.min(mapW - camera.width, player.x - camera.width / 2));
+  const targetCamY = Math.max(0, Math.min(mapH - camera.height, player.y - camera.height / 2));
+  camera.x += (targetCamX - camera.x) * Math.min(1, dt * 8);
+  camera.y += (targetCamY - camera.y) * Math.min(1, dt * 8);
+
+  const ctx = mapCtx;
+  const grid = getActiveMap();
+  const nightNow = isNightMode();
+  ctx.clearRect(0, 0, camera.width, camera.height);
+  ctx.save();
+  ctx.translate(-Math.round(camera.x), -Math.round(camera.y));
+
+  ctx.fillStyle = state.currentMap === 'lava_spa' ? '#F3B47C' : '#99CE89';
+  ctx.fillRect(0, 0, mapW, mapH);
+
+  // 繪製地圖瓦片
+  for (let ty = 0; ty < MAP_ROWS; ty++) {
+    for (let tx = 0; tx < MAP_COLS; tx++) {
+      const tile = grid[ty][tx];
+      const px = tx * TILE_SIZE;
+      const py = ty * TILE_SIZE;
+
+      if (tile === 0 || tile === 5) {
+        if ((tx + ty) % 2 === 0) {
+          ctx.fillStyle = '#92C981';
+          ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        }
+        if (tile === 5) {
+          ctx.fillStyle = '#FFF5B8';
+          ctx.beginPath();
+          ctx.arc(px + 14, py + 15, 3.2, 0, Math.PI * 2);
+          ctx.arc(px + 30, py + 28, 3.0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#FF9EBB';
+          ctx.beginPath();
+          ctx.arc(px + 28, py + 13, 2.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (tile === 1) {
+        ctx.fillStyle = state.currentMap === 'lava_spa' ? '#EAD3B8' : '#EFE4CF';
+        ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        ctx.fillStyle = state.currentMap === 'lava_spa' ? '#D6B899' : '#E1D2B7';
+        ctx.beginPath();
+        ctx.roundRect(px + 4, py + 5, 16, 14, 5);
+        ctx.roundRect(px + 23, py + 22, 16, 15, 5);
+        ctx.fill();
+      } else if (tile === 2) {
+        ctx.fillStyle = '#7ED0E6';
+        ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+        ctx.lineWidth = 2;
+        const waveX = Math.sin(time * 2 + ty) * 3;
+        ctx.beginPath();
+        ctx.moveTo(px + 8 + waveX, py + 16);
+        ctx.quadraticCurveTo(px + 18 + waveX, py + 13, px + 26 + waveX, py + 16);
+        ctx.stroke();
+      } else if (tile === 3) {
+        ctx.fillStyle = '#89BF79';
+        ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        ctx.fillStyle = 'rgba(50, 75, 45, 0.18)';
+        ctx.beginPath();
+        ctx.ellipse(px + 22, py + 37, 14, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#8B624C';
+        ctx.fillRect(px + 18, py + 24, 8, 12);
+        ctx.fillStyle = '#4E945B';
+        ctx.beginPath();
+        ctx.arc(px + 22, py + 18, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#63AD6D';
+        ctx.beginPath();
+        ctx.arc(px + 19, py + 15, 10, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (tile === 4) {
+        ctx.fillStyle = '#EFE4CF';
+        ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        ctx.fillStyle = '#B8B0A4';
+        ctx.beginPath();
+        ctx.arc(px + 22, py + 22, 19, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#7CE0F4';
+        ctx.beginPath();
+        ctx.arc(px + 22, py + 22, 14, 0, Math.PI * 2);
+        ctx.fill();
+        const pulse = 0.5 + 0.5 * Math.sin(time * 4);
+        ctx.strokeStyle = `rgba(255,255,255,${0.4 + pulse * 0.5})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(px + 22, py + 22, 6 + pulse * 5, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (tile === 6) {
+        ctx.fillStyle = '#9ED682';
+        ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        ctx.fillStyle = 'rgba(50, 75, 45, 0.18)';
+        ctx.beginPath();
+        ctx.ellipse(px + 22, py + 37, 14, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#8B624C';
+        ctx.fillRect(px + 18, py + 24, 8, 12);
+        ctx.fillStyle = '#489957';
+        ctx.beginPath();
+        ctx.arc(px + 22, py + 18, 15.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#65B96F';
+        ctx.beginPath();
+        ctx.arc(px + 19, py + 15, 10.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = (tx + ty) % 2 === 0 ? '#FF6B6B' : '#FFD166';
+        ctx.beginPath();
+        ctx.arc(px + 15, py + 17, 3.2, 0, Math.PI * 2);
+        ctx.arc(px + 28, py + 14, 3.0, 0, Math.PI * 2);
+        ctx.arc(px + 23, py + 24, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (tile === 7) {
+        ctx.fillStyle = '#89BF79';
+        ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        ctx.fillStyle = 'rgba(50, 75, 45, 0.2)';
+        ctx.beginPath();
+        ctx.ellipse(px + 22, py + 37, 15, 5.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#7E543E';
+        ctx.fillRect(px + 17.5, py + 24, 9, 13);
+        ctx.fillStyle = '#53A860';
+        ctx.beginPath();
+        ctx.arc(px + 22, py + 17.5, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#79CA72';
+        ctx.beginPath();
+        ctx.arc(px + 19, py + 14.5, 10.5, 0, Math.PI * 2);
+        ctx.fill();
+        const glowPulse = 0.65 + 0.35 * Math.sin(time * 4.5);
+        ctx.fillStyle = '#FFD166';
+        ctx.beginPath();
+        ctx.arc(px + 14.5, py + 16, 3.4, 0, Math.PI * 2);
+        ctx.arc(px + 28.5, py + 19, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#FF8FA3';
+        ctx.beginPath();
+        ctx.arc(px + 22, py + 10.5, 3.0, 0, Math.PI * 2);
+        ctx.fill();
+        if (!state.secretOrchardUnlocked) {
+          ctx.strokeStyle = `rgba(255, 232, 128, ${glowPulse * 0.85})`;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(px + 22, py + 18, 17 + glowPulse * 2.5, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      } else if (tile === 8) {
+        ctx.fillStyle = '#A6DA89';
+        ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        ctx.fillStyle = '#FFF3E0';
+        ctx.beginPath();
+        ctx.roundRect(px + 7, py + 10, 30, 26, 6);
+        ctx.fill();
+        ctx.fillStyle = '#F7B299';
+        ctx.fillRect(px + 11, py + 14, 22, 18);
+        ctx.fillStyle = '#C68B59';
+        ctx.strokeStyle = '#4A352F';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(px + 12, py + 17, 20, 14, 5);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#E55343';
+        ctx.beginPath();
+        ctx.arc(px + 18, py + 16, 4.2, 0, Math.PI * 2);
+        ctx.arc(px + 25, py + 17, 3.8, 0, Math.PI * 2);
+        ctx.fill();
+        if (player.orchardCooldown <= 0) {
+          const spk = 0.5 + 0.5 * Math.sin(time * 5);
+          ctx.fillStyle = `rgba(255, 238, 130, ${0.5 + spk * 0.5})`;
+          ctx.beginPath();
+          ctx.arc(px + 11, py + 11, 2.6, 0, Math.PI * 2);
+          ctx.arc(px + 33, py + 13, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (tile === 9) {
+        ctx.fillStyle = (tx + ty) % 2 === 0 ? '#A6DA89' : '#9ED382';
+        ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        if ((tx * 3 + ty) % 4 === 0) {
+          ctx.fillStyle = 'rgba(255, 198, 214, 0.85)';
+          ctx.beginPath();
+          ctx.arc(px + 15, py + 18, 2.4, 0, Math.PI * 2);
+          ctx.arc(px + 31, py + 29, 2.0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (tile === 10) {
+        const treeKey = `${tx},${ty}`;
+        const ready = (miracleTreeCooldowns[treeKey] || 0) <= 0;
+        ctx.fillStyle = '#A6DA89';
+        ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        if (ready) {
+          const aura = 0.35 + 0.25 * Math.sin(time * 4 + tx);
+          ctx.fillStyle = `rgba(255, 224, 102, ${aura})`;
+          ctx.beginPath();
+          ctx.arc(px + 22, py + 19, 21, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = 'rgba(50, 75, 45, 0.2)';
+        ctx.beginPath();
+        ctx.ellipse(px + 22, py + 37, 15, 5.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#8B5A2B';
+        ctx.fillRect(px + 17.5, py + 24, 9, 13);
+        ctx.fillStyle = ready ? '#58B368' : '#4E945B';
+        ctx.beginPath();
+        ctx.arc(px + 22, py + 17.5, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = ready ? '#84D975' : '#65B26E';
+        ctx.beginPath();
+        ctx.arc(px + 19, py + 14.5, 10.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = ready ? '#FFE066' : '#C9B37E';
+        ctx.strokeStyle = '#6B4E1B';
+        ctx.lineWidth = 1.4;
+        [
+          { fx: px + 14.5, fy: py + 16 },
+          { fx: px + 28,   fy: py + 14.5 },
+          { fx: px + 22,   fy: py + 23.5 }
+        ].forEach(f => {
+          ctx.beginPath();
+          ctx.arc(f.fx, f.fy, 3.6, 0, Math.PI * 2);
+          ctx.fill();
+          if (ready) ctx.stroke();
+        });
+      } else if (tile === 11 || tile === 12) {
+        ctx.fillStyle = (tx + ty) % 2 === 0 ? '#A4DB87' : '#9BD27F';
+        ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        if (tile === 12) {
+          ctx.fillStyle = '#EFE4CF';
+          ctx.beginPath();
+          ctx.roundRect(px + 6, py + 8, TILE_SIZE - 8, TILE_SIZE - 14, 8);
+          ctx.fill();
+        }
+      } else if (tile === 13 || tile === 14) {
+        ctx.fillStyle = (tx + ty) % 2 === 0 ? '#92C981' : '#99CE89';
+        ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        if (tile === 14) {
+          ctx.fillStyle = '#EFE4CF';
+          ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+          ctx.fillStyle = '#D95F43';
+          ctx.beginPath();
+          ctx.roundRect(px + 6, py + 6, TILE_SIZE - 12, 18, 5);
+          ctx.fill();
+        }
+      } else if (tile === 15 || tile === 19) {
+        // 溫泉山道出入口傳送點（15: 新手村東出口 -> 溫泉鄉；19: 溫泉鄉西出口 -> 新手村）
+        ctx.fillStyle = tile === 15 ? '#EFE4CF' : '#EAD3B8';
+        ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        const pulse = 0.55 + 0.45 * Math.sin(time * 4.2);
+        ctx.fillStyle = tile === 15 ? `rgba(255, 122, 69, ${0.28 + pulse * 0.2})` : `rgba(110, 210, 145, ${0.28 + pulse * 0.2})`;
+        ctx.beginPath();
+        ctx.arc(px + 22, py + 22, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = 'bold 18px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(tile === 15 ? '♨️' : '🏡', px + 22, py + 28);
+      } else if (tile === 16) {
+        // 火山岩壁
+        ctx.fillStyle = '#E89B63';
+        ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        ctx.fillStyle = 'rgba(74, 42, 28, 0.24)';
+        ctx.beginPath();
+        ctx.ellipse(px + 22, py + 36, 17, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#8C523E';
+        ctx.strokeStyle = '#4A2C22';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(px + 5, py + 7, 34, 30, 11);
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#A86750';
+        ctx.beginPath();
+        ctx.ellipse(px + 18, py + 16, 10, 6, -0.2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (tile === 17 || tile === 20) {
+        // 冒氣藍色溫泉池（20 為中心治癒泉）
+        ctx.fillStyle = '#B89B82';
+        ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        ctx.fillStyle = tile === 20 ? '#5BD4EB' : '#7CDCF2';
+        ctx.fillRect(px + 2, py + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+        const st = (time * 0.7 + (tx + ty) * 0.25) % 1;
+        ctx.strokeStyle = `rgba(255, 255, 255, ${0.75 - st * 0.65})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(px + 14, py + 26 - st * 14);
+        ctx.quadraticCurveTo(px + 18, py + 20 - st * 14, px + 14, py + 15 - st * 14);
+        ctx.moveTo(px + 28, py + 29 - st * 12);
+        ctx.quadraticCurveTo(px + 32, py + 23 - st * 12, px + 28, py + 18 - st * 12);
+        ctx.stroke();
+        if (tile === 20) {
+          const p = 0.5 + 0.5 * Math.sin(time * 4.5);
+          ctx.strokeStyle = `rgba(255, 250, 210, ${0.5 + p * 0.45})`;
+          ctx.beginPath();
+          ctx.arc(px + 22, py + 22, 8 + p * 6, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      } else if (tile === 18) {
+        // 暖橘火山沙岩草地（溫泉鄉可遇敵區）
+        ctx.fillStyle = (tx + ty) % 2 === 0 ? '#F3B47C' : '#ECA86E';
+        ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        if ((tx * 5 + ty * 3) % 4 === 0) {
+          ctx.fillStyle = '#D9854C';
+          ctx.beginPath();
+          ctx.arc(px + 14, py + 16, 2.5, 0, Math.PI * 2);
+          ctx.arc(px + 30, py + 29, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (tile === 21) {
+        ctx.fillStyle = '#F3B47C';
+        ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+      }
+    }
+  }
+
+  if (state.currentMap === 'village') {
+    // 1. 繪製新手村「木柵欄豬豬牧場」
+    {
+      const rx = RANCH_BOUNDS.minTx * TILE_SIZE;
+      const ry = RANCH_BOUNDS.minTy * TILE_SIZE;
+      const rw = (RANCH_BOUNDS.maxTx - RANCH_BOUNDS.minTx + 1) * TILE_SIZE;
+      const rh = (RANCH_BOUNDS.maxTy - RANCH_BOUNDS.minTy + 1) * TILE_SIZE;
+
+      const previewRanch = state.ranchPigs.slice(0, 4);
+      const ranchSpots = [
+        { x: rx + 96,  y: ry + 48 },
+        { x: rx + 138, y: ry + 78 },
+        { x: rx + 58,  y: ry + 96 },
+        { x: rx + 118, y: ry + 105 }
+      ];
+      previewRanch.forEach((rp, i) => {
+        const sp = ranchSpots[i];
+        const wanderX = sp.x + Math.sin(time * 0.9 + i * 2) * 8;
+        drawPiggy(ctx, rp.speciesId, wanderX, sp.y, 0.44, {
+          time, facing: Math.cos(time * 0.9 + i * 2) >= 0 ? 1 : -1,
+          phase: i * 1.3, isShiny: rp.isShiny, accessory: rp.accessory, nightMode: nightNow
+        });
+      });
+
+      ctx.save();
+      ctx.strokeStyle = '#4A352F';
+      ctx.lineWidth = 2.2;
+      ctx.fillStyle = '#FFF3DF';
+      ctx.beginPath(); ctx.roundRect(rx + 10, ry + 26, 46, 30, 5); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#E56343';
+      ctx.beginPath(); ctx.moveTo(rx + 5, ry + 28); ctx.lineTo(rx + 33, ry + 8); ctx.lineTo(rx + 61, ry + 28); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#8B5A2B';
+      ctx.beginPath(); ctx.roundRect(rx + 27, ry + 38, 12, 18, 4); ctx.fill(); ctx.stroke();
+      ctx.restore();
+
+      ctx.save();
+      ctx.strokeStyle = '#5C3D28';
+      ctx.lineWidth = 1.8;
+      ctx.fillStyle = '#C68B59';
+      ctx.fillRect(rx + 4, ry + 5, rw - 8, 5);
+      ctx.strokeRect(rx + 4, ry + 5, rw - 8, 5);
+      ctx.fillRect(rx + 4, ry + rh - 9, rw - TILE_SIZE - 4, 5);
+      ctx.strokeRect(rx + 4, ry + rh - 9, rw - TILE_SIZE - 4, 5);
+      ctx.fillRect(rx + 4, ry + 5, 5, rh - 10);
+      ctx.strokeRect(rx + 4, ry + 5, 5, rh - 10);
+      ctx.fillRect(rx + rw - 9, ry + 5, 5, rh - TILE_SIZE - 8);
+      ctx.strokeRect(rx + rw - 9, ry + 5, 5, rh - TILE_SIZE - 8);
+
+      for (let pxPost = rx + 4; pxPost <= rx + rw - 10; pxPost += 24) {
+        ctx.fillStyle = '#A47148';
+        ctx.fillRect(pxPost, ry + 1, 7, 13);
+        ctx.strokeRect(pxPost, ry + 1, 7, 13);
+        if (pxPost < rx + rw - TILE_SIZE) {
+          ctx.fillRect(pxPost, ry + rh - 13, 7, 12);
+          ctx.strokeRect(pxPost, ry + rh - 13, 7, 12);
+        }
+      }
+
+      const gx = (RANCH_GATE_POS.tx + 0.5) * TILE_SIZE;
+      const gy = RANCH_GATE_POS.ty * TILE_SIZE;
+      ctx.font = 'bold 11px "PingFang TC", sans-serif';
+      const rTag = `🏡 牧場(${state.ranchPigs.length})`;
+      const rtw = ctx.measureText(rTag).width + 12;
+      ctx.fillStyle = 'rgba(255, 248, 232, 0.94)';
+      ctx.strokeStyle = '#6B4E3D';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.roundRect(gx - rtw / 2, gy - 14, rtw, 19, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#4A352F';
+      ctx.textAlign = 'center';
+      ctx.fillText(rTag, gx, gy - 1);
+      ctx.restore();
+    }
+
+    // 2. 繪製新手村「技能道場小屋」(DOJO_BOUNDS)
+    {
+      const dx = DOJO_BOUNDS.minTx * TILE_SIZE;
+      const dy = DOJO_BOUNDS.minTy * TILE_SIZE;
+      const dw = (DOJO_BOUNDS.maxTx - DOJO_BOUNDS.minTx + 1) * TILE_SIZE;
+      const dh = (DOJO_BOUNDS.maxTy - DOJO_BOUNDS.minTy + 1) * TILE_SIZE;
+
+      ctx.save();
+      ctx.strokeStyle = '#4A352F';
+      ctx.lineWidth = 2.4;
+      ctx.fillStyle = '#FFF6E5';
+      ctx.beginPath(); ctx.roundRect(dx + 8, dy + 28, dw - 16, dh - 28, 8); ctx.fill(); ctx.stroke();
+
+      // 藍瓦和風屋頂
+      ctx.fillStyle = '#4D82D6';
+      ctx.beginPath();
+      ctx.moveTo(dx, dy + 34);
+      ctx.lineTo(dx + dw * 0.5, dy + 4);
+      ctx.lineTo(dx + dw, dy + 34);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+
+      // 大門與道場招牌
+      ctx.fillStyle = '#8B5A2B';
+      ctx.beginPath(); ctx.roundRect(dx + dw * 0.5 - 12, dy + dh - 28, 24, 28, 4); ctx.fill(); ctx.stroke();
+      ctx.font = 'bold 11px "PingFang TC", sans-serif';
+      const dTag = '🥋 技能道場';
+      const dtw = ctx.measureText(dTag).width + 12;
+      ctx.fillStyle = 'rgba(235, 243, 255, 0.96)';
+      ctx.strokeStyle = '#1F4788';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.roundRect(dx + dw * 0.5 - dtw / 2, dy + dh + 1, dtw, 19, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#1F4788';
+      ctx.textAlign = 'center';
+      ctx.fillText(dTag, dx + dw * 0.5, dy + dh + 14);
+      ctx.restore();
+    }
+
+    // 3. 新手村路燈柱
+    VILLAGE_LAMPS.forEach(lamp => {
+      ctx.save();
+      ctx.fillStyle = '#4A352F';
+      ctx.fillRect(lamp.x - 2, lamp.y - 16, 4, 18);
+      ctx.fillStyle = nightNow ? '#FFE47A' : '#FFF4C2';
+      ctx.strokeStyle = '#4A352F';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.arc(lamp.x, lamp.y - 19, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    });
+
+    // 東側溫泉山道指示牌
+    {
+      ctx.save();
+      ctx.font = 'bold 11px "PingFang TC", sans-serif';
+      const exTag = '♨️ 熔岩溫泉鄉 →';
+      const exW = ctx.measureText(exTag).width + 12;
+      const exX = VILLAGE_SPA_EXIT.tx * TILE_SIZE - exW * 0.35;
+      const exY = VILLAGE_SPA_EXIT.ty * TILE_SIZE - 16;
+      ctx.fillStyle = 'rgba(255, 240, 224, 0.94)';
+      ctx.strokeStyle = '#B83D18';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.roundRect(exX - exW / 2, exY, exW, 19, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#8C2F18';
+      ctx.textAlign = 'center';
+      ctx.fillText(exTag, exX, exY + 13);
+      ctx.restore();
+    }
+
+    if (state.secretOrchardUnlocked) {
+      ctx.save();
+      ctx.font = 'bold 12px "PingFang TC", sans-serif';
+      const signText = '🍎 秘密果園';
+      const sw = ctx.measureText(signText).width + 16;
+      const sx = 16.5 * TILE_SIZE;
+      const sy = 3.25 * TILE_SIZE;
+      ctx.fillStyle = 'rgba(255, 248, 232, 0.92)';
+      ctx.strokeStyle = '#6B4E3D';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(sx - sw / 2, sy - 11, sw, 22, 8); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#4A352F';
+      ctx.textAlign = 'center';
+      ctx.fillText(signText, sx, sy + 4);
+      ctx.restore();
+    }
+
+    if (secretPassageFx) {
+      secretPassageFx.timer -= dt;
+      if (secretPassageFx.timer <= 0) {
+        secretPassageFx = null;
+      } else {
+        const p = 1 - secretPassageFx.timer / secretPassageFx.maxTimer;
+        const alpha = 1 - p;
+        [8, 9].forEach(rowIdx => {
+          const gx = 14.5 * TILE_SIZE;
+          const gy = (rowIdx + 0.5) * TILE_SIZE;
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.strokeStyle = '#FFE27A';
+          ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.arc(gx, gy, 10 + p * 26, 0, Math.PI * 2); ctx.stroke();
+          for (let k = 0; k < 5; k++) {
+            const a = p * 4 + (k * Math.PI * 2) / 5;
+            ctx.fillStyle = k % 2 === 0 ? '#79CA72' : '#FFE27A';
+            ctx.beginPath(); ctx.arc(gx + Math.cos(a) * (10 + p * 22), gy + Math.sin(a) * (10 + p * 22), 3.5, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.restore();
+        });
+      }
+    }
+  } else {
+    // 繪製熔岩溫泉鄉「奇蹟大湯屋」建築與指示牌
+    const bx = BATHHOUSE_BOUNDS.minTx * TILE_SIZE;
+    const by = BATHHOUSE_BOUNDS.minTy * TILE_SIZE;
+    const bw = (BATHHOUSE_BOUNDS.maxTx - BATHHOUSE_BOUNDS.minTx + 1) * TILE_SIZE;
+    const bh = (BATHHOUSE_BOUNDS.maxTy - BATHHOUSE_BOUNDS.minTy + 1) * TILE_SIZE;
+    ctx.save();
+    ctx.strokeStyle = '#4A352F';
+    ctx.lineWidth = 2.6;
+    ctx.fillStyle = '#FFF3DF';
+    ctx.beginPath(); ctx.roundRect(bx + 10, by + 38, bw - 20, bh - 38, 10); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#C9422D';
+    ctx.beginPath();
+    ctx.moveTo(bx - 4, by + 44);
+    ctx.lineTo(bx + bw * 0.5, by + 6);
+    ctx.lineTo(bx + bw + 4, by + 44);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    // 暖簾與燈籠
+    ctx.fillStyle = '#3B98C6';
+    ctx.beginPath(); ctx.roundRect(bx + bw * 0.5 - 24, by + bh - 32, 48, 32, 4); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#FFFDF8';
+    ctx.font = 'bold 14px "PingFang TC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('♨️ 奇蹟大湯屋', bx + bw * 0.5, by + 32);
+    ctx.restore();
+
+    SPA_LAMPS.forEach(lamp => {
+      ctx.save();
+      ctx.fillStyle = '#4A352F';
+      ctx.fillRect(lamp.x - 2, lamp.y - 16, 4, 18);
+      ctx.fillStyle = '#FFB570';
+      ctx.strokeStyle = '#4A352F';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.arc(lamp.x, lamp.y - 19, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    });
+
+    // 返回新手村指示牌
+    ctx.save();
+    ctx.font = 'bold 11px "PingFang TC", sans-serif';
+    const backTag = '← 🏡 回新手村';
+    const bW = ctx.measureText(backTag).width + 12;
+    const bX = (SPA_VILLAGE_EXIT.tx + 1.4) * TILE_SIZE;
+    const bY = SPA_VILLAGE_EXIT.ty * TILE_SIZE - 16;
+    ctx.fillStyle = 'rgba(255, 248, 232, 0.94)';
+    ctx.strokeStyle = '#4CA66B';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.roundRect(bX - bW / 2, bY, bW, 19, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#215E36';
+    ctx.textAlign = 'center';
+    ctx.fillText(backTag, bX, bY + 13);
+    ctx.restore();
+  }
+
+  if (player.targetPin && player.path.length > 0) {
+    const pulse = 8 + Math.sin(time * 8) * 3;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(player.targetPin.x, player.targetPin.y, pulse, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  const drawables = [];
+
+  if (state.currentMap === 'village') {
+    const bobbiX = (BOBBI_POS.tx + 0.5) * TILE_SIZE;
+    const bobbiY = (BOBBI_POS.ty + 0.5) * TILE_SIZE;
+    drawables.push({
+      y: bobbiY,
+      draw: () => {
+        drawFarmerBobbi(ctx, bobbiX, bobbiY, time, 1.05);
+        ctx.font = 'bold 11px "PingFang TC", sans-serif';
+        const tag = state.chapter1Badge ? '🏅 老農波比' : '⚔️ 老農波比';
+        const tw = ctx.measureText(tag).width + 12;
+        ctx.fillStyle = state.chapter1Badge ? 'rgba(255, 245, 200, 0.95)' : 'rgba(255, 232, 224, 0.95)';
+        ctx.beginPath(); ctx.roundRect(bobbiX - tw / 2, bobbiY - 42, tw, 18, 6); ctx.fill();
+        ctx.fillStyle = '#4A352F';
+        ctx.textAlign = 'center';
+        ctx.fillText(tag, bobbiX, bobbiY - 29);
+      }
+    });
+    drawables.push({
+      y: bobbiY + 2,
+      draw: () => drawPiggy(ctx, 'mushroom_king', bobbiX + 36, bobbiY - 2, 0.86, { time, facing: -1, phase: 2.1, nightMode: nightNow })
+    });
+  } else {
+    const ameiX = (AMEI_POS.tx + 0.5) * TILE_SIZE;
+    const ameiY = (AMEI_POS.ty + 0.5) * TILE_SIZE;
+    drawables.push({
+      y: ameiY,
+      draw: () => {
+        drawOnsenAmei(ctx, ameiX, ameiY, time, 1.05);
+        ctx.font = 'bold 11px "PingFang TC", sans-serif';
+        const tag = state.chapter2Badge ? '♨️ 老闆娘阿梅' : '⚔️ 老闆娘阿梅';
+        const tw = ctx.measureText(tag).width + 12;
+        ctx.fillStyle = state.chapter2Badge ? 'rgba(229, 244, 251, 0.95)' : 'rgba(255, 232, 224, 0.95)';
+        ctx.beginPath(); ctx.roundRect(ameiX - tw / 2, ameiY - 42, tw, 18, 6); ctx.fill();
+        ctx.fillStyle = '#4A352F';
+        ctx.textAlign = 'center';
+        ctx.fillText(tag, ameiX, ameiY - 29);
+      }
+    });
+    drawables.push({
+      y: ameiY + 2,
+      draw: () => drawPiggy(ctx, 'steamhog', ameiX + 38, ameiY - 2, 0.86, { time, facing: -1, phase: 1.4, nightMode: nightNow })
+    });
+  }
+
+  // v1.6 跟隨小豬夥伴繪製（含跳躍、愛心粒子與 40 步驚喜「！」氣泡）
+  const lead = getLeadPiggy();
+  if (lead) {
+    const followPt = getBuddyRenderPos();
+    const jumpY = player.buddyJumpTimer > 0 ? Math.sin((player.buddyJumpTimer / 0.55) * Math.PI) * 16 : 0;
+    drawables.push({
+      y: followPt.y,
+      draw: () => {
+        drawPiggy(ctx, lead.speciesId, followPt.x, followPt.y - jumpY, 0.56, {
+          time, facing: followPt.facing, phase: 1.5,
+          isShiny: lead.isShiny, accessory: lead.accessory, nightMode: nightNow
+        });
+
+        player.buddyHearts.forEach(h => {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, Math.min(1, h.life));
+          ctx.font = '13px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('🩷', followPt.x + h.xOff, followPt.y + h.yOff);
+          ctx.restore();
+        });
+
+        if (player.buddyGiftReady) {
+          const bBounce = Math.abs(Math.sin(time * 6)) * 4;
+          const bx = followPt.x;
+          const by = followPt.y - 34 - bBounce;
+          ctx.save();
+          ctx.fillStyle = '#FFD166';
+          ctx.strokeStyle = '#3B2E2A';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(bx, by, 10.5, 0, Math.PI * 2);
+          ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#B82D18';
+          ctx.font = '900 13px "PingFang TC", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('！', bx, by + 4.5);
+          ctx.restore();
+        }
+      }
+    });
+  }
+
+  drawables.push({
+    y: player.y,
+    draw: () => drawTrainer(ctx, player.x, player.y, time, player.isMoving, player.facing)
+  });
+
+  for (const wp of activeWilds) {
+    if (!wp.active) continue;
+    drawables.push({
+      y: wp.y,
+      draw: () => {
+        drawPiggy(ctx, wp.speciesId, wp.x, wp.y, 0.64, { time, facing: wp.facing, phase: wp.homeTx, isShiny: wp.isShiny, nightMode: nightNow });
+        const sp = SPECIES_DB[wp.speciesId];
+        ctx.font = 'bold 11px "PingFang TC", sans-serif';
+        const label = `${wp.isShiny ? '✨' : ''}${sp.name} Lv.${wp.level}`;
+        const w = ctx.measureText(label).width + 12;
+        ctx.fillStyle = wp.isShiny ? 'rgba(255, 245, 200, 0.94)' : 'rgba(255, 253, 248, 0.9)';
+        ctx.beginPath(); ctx.roundRect(wp.x - w / 2, wp.y - 38, w, 17, 6); ctx.fill();
+        ctx.fillStyle = '#3B2E2A';
+        ctx.textAlign = 'center';
+        ctx.fillText(label, wp.x, wp.y - 26);
+      }
+    });
+  }
+
+  drawables.sort((a, b) => a.y - b.y).forEach(d => d.draw());
+
+  if (nightNow) {
+    ctx.fillStyle = state.currentMap === 'lava_spa' ? 'rgba(32, 18, 52, 0.44)' : 'rgba(20, 22, 62, 0.46)';
+    ctx.fillRect(0, 0, mapW, mapH);
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const drawWarmGlow = (gx, gy, radius, rgb, alpha) => {
+      const g = ctx.createRadialGradient(gx, gy, 2, gx, gy, radius);
+      g.addColorStop(0, `rgba(${rgb}, ${alpha})`);
+      g.addColorStop(0.55, `rgba(${rgb}, ${alpha * 0.42})`);
+      g.addColorStop(1, `rgba(${rgb}, 0)`);
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(gx, gy, radius, 0, Math.PI * 2); ctx.fill();
+    };
+
+    if (state.currentMap === 'village') {
+      VILLAGE_LAMPS.forEach(lamp => drawWarmGlow(lamp.x, lamp.y - 18, 56, '255, 218, 115', 0.42));
+      drawWarmGlow((RANCH_GATE_POS.tx + 0.5) * TILE_SIZE, RANCH_GATE_POS.ty * TILE_SIZE + 8, 48, '255, 212, 110', 0.34);
+      drawWarmGlow(7.5 * TILE_SIZE, 2.5 * TILE_SIZE, 54, '125, 235, 255', 0.32);
+      MIRACLE_TREES.forEach(mt => {
+        if ((miracleTreeCooldowns[mt.key] || 0) <= 0) {
+          drawWarmGlow((mt.tx + 0.5) * TILE_SIZE, (mt.ty + 0.5) * TILE_SIZE, 62, '255, 224, 102', 0.45);
+        }
+      });
+      FIREFLIES.forEach(ff => {
+        const fx = ff.baseX + Math.sin(time * ff.speed + ff.phase) * ff.ampX;
+        const fy = ff.baseY + Math.cos(time * ff.speed * 1.2 + ff.phase) * ff.ampY;
+        const pulse = 0.35 + 0.65 * Math.abs(Math.sin(time * 2.8 + ff.phase));
+        drawWarmGlow(fx, fy, 11, '232, 255, 130', pulse * 0.65);
+        ctx.fillStyle = `rgba(255, 255, 195, ${0.45 + pulse * 0.55})`;
+        ctx.beginPath(); ctx.arc(fx, fy, 2.0, 0, Math.PI * 2); ctx.fill();
+      });
+    } else {
+      SPA_LAMPS.forEach(lamp => drawWarmGlow(lamp.x, lamp.y - 18, 60, '255, 175, 95', 0.46));
+      drawWarmGlow((SPA_HEAL_POS.tx + 0.5) * TILE_SIZE, (SPA_HEAL_POS.ty + 0.5) * TILE_SIZE, 64, '120, 235, 255', 0.38);
+      SPA_EMBERS.forEach(em => {
+        const fx = em.baseX + Math.sin(time * em.speed + em.phase) * em.ampX;
+        const fy = em.baseY + Math.cos(time * em.speed * 1.1 + em.phase) * em.ampY;
+        const pulse = 0.35 + 0.65 * Math.abs(Math.sin(time * 2.6 + em.phase));
+        drawWarmGlow(fx, fy, 12, '255, 155, 85', pulse * 0.6);
+        ctx.fillStyle = `rgba(255, 220, 145, ${0.45 + pulse * 0.55})`;
+        ctx.beginPath(); ctx.arc(fx, fy, 2.1, 0, Math.PI * 2); ctx.fill();
+      });
+    }
+
+    if (lead && (lead.speciesId === 'mushroom' || lead.speciesId === 'mushroom_king' || lead.speciesId === 'crystal' || lead.speciesId === 'magmapig' || lead.isShiny)) {
+      const followPt = getBuddyRenderPos();
+      const rgb = lead.speciesId === 'crystal' ? '255, 130, 200' : lead.speciesId === 'magmapig' ? '255, 145, 75' : '255, 232, 145';
+      drawWarmGlow(followPt.x, followPt.y, 44, rgb, 0.36);
+    }
+    activeWilds.forEach(wp => {
+      if (!wp.active) return;
+      if (wp.speciesId === 'crystal') drawWarmGlow(wp.x, wp.y - 6, 48, '255, 135, 205', 0.46);
+      else if (wp.speciesId === 'magmapig') drawWarmGlow(wp.x, wp.y - 6, 46, '255, 135, 70', 0.42);
+      else if (wp.speciesId === 'mushroom' || wp.isShiny) drawWarmGlow(wp.x, wp.y - 6, 40, '255, 225, 130', 0.34);
+    });
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+/* =========================================================================
+   8. 慢節奏回合制戰鬥與屬性連鎖引擎（含中毒、溫泉療癒、高溫護體與雙道館頭目戰）
+   ========================================================================= */
+const battleCanvas = document.getElementById('battle-canvas');
+const battleCtx = battleCanvas.getContext('2d');
+
+const battle = {
+  activeWildRef: null,
+  isBoss: false,
+  bossNpc: 'bobbi',
+  bossQueue: [],
+  bossIndex: 0,
+  enemy: null,
+  phase: 'PLAYER_INPUT',
+  playerOffset: { x: 0, y: 0 },
+  enemyOffset: { x: 0, y: 0 },
+  playerFlash: 0,
+  enemyFlash: 0,
+  shakeTime: 0,
+  shakeIntensity: 0,
+  particles: [],
+  fxQueue: [],
+  truffleAnim: null,
+  sentToRanchMsg: ''
+};
+
+function triggerBattleShake(intensity = 7, duration = 0.28) {
+  battle.shakeIntensity = Math.max(battle.shakeIntensity, intensity);
+  battle.shakeTime = Math.max(battle.shakeTime, duration);
+}
+
+function spawnBattleParticles(kind, xRatio, yRatio, count = 8) {
+  for (let i = 0; i < count; i++) {
+    const angle = -Math.PI / 2 + (Math.random() - 0.5) * 1.9;
+    const speed = 28 + Math.random() * 44;
+    battle.particles.push({
+      kind,
+      xRatio: xRatio + (Math.random() - 0.5) * 0.14,
+      yRatio: yRatio + (Math.random() - 0.5) * 0.08,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed - 18,
+      size: kind === 'spark' ? 4 + Math.random() * 4 : 7 + Math.random() * 5,
+      life: 0.85 + Math.random() * 0.45,
+      maxLife: 1.25
+    });
+  }
+}
+
+function spawnBattleFx(text, xRatio, yRatio, color = '#3B2E2A', kind = 'normal') {
+  const life = kind === 'combo' ? 1.5 : 1.25;
+  battle.fxQueue.push({
+    text, xRatio, yRatio, color, kind,
+    big: kind !== 'normal',
+    life, maxLife: life
+  });
+}
+
+function resetBattleRuntime() {
+  battle.phase = 'PLAYER_INPUT';
+  battle.playerOffset = { x: 0, y: 0 };
+  battle.enemyOffset = { x: 0, y: 0 };
+  battle.playerFlash = 0;
+  battle.enemyFlash = 0;
+  battle.shakeTime = 0;
+  battle.shakeIntensity = 0;
+  battle.particles = [];
+  battle.fxQueue = [];
+  battle.truffleAnim = null;
+  state.party.forEach(p => { p.status = null; p.shieldTurns = 0; });
+}
+
+function startBattle(wildObj) {
+  state.mode = 'BATTLE';
+  battle.isBoss = false;
+  battle.bossNpc = 'bobbi';
+  battle.bossQueue = [];
+  battle.bossIndex = 0;
+  battle.sentToRanchMsg = '';
+  battle.activeWildRef = wildObj;
+  battle.enemy = createPiggyInstance(wildObj.speciesId, wildObj.level, Boolean(wildObj.isShiny));
+  resetBattleRuntime();
+
+  state.dexSeen.add(wildObj.speciesId);
+  saveGameState(false);
+
+  if (getLeadPiggy().hp <= 0) {
+    const aliveIdx = state.party.findIndex(p => p.hp > 0);
+    if (aliveIdx >= 0) state.activeIndex = aliveIdx;
+  }
+
+  SoundFX.oink();
+  if (battle.enemy.isShiny) setTimeout(() => SoundFX.evolve(), 160);
+  else setTimeout(() => SoundFX.encounter(), 160);
+
+  const flash = document.getElementById('flash-overlay');
+  flash.classList.add('active');
+  setTimeout(() => {
+    document.getElementById('explore-screen').classList.add('hidden');
+    document.getElementById('battle-screen').classList.remove('hidden');
+    resizeCanvases();
+    renderBattleUI();
+    setBattleLog(
+      battle.enemy.isShiny
+        ? `✨ 好幸運！野生的【閃光${battle.enemy.name}】閃耀登場了！`
+        : `野生的【${battle.enemy.name}】跳出來了！請選擇行動！`
+    );
+    flash.classList.remove('active');
+  }, 220);
+}
+
+function startBossBattle(bossNpc = activeBossNpc) {
+  state.mode = 'BATTLE';
+  battle.isBoss = true;
+  battle.bossNpc = bossNpc;
+  battle.activeWildRef = null;
+  battle.sentToRanchMsg = '';
+  battle.bossQueue = bossNpc === 'amei'
+    ? [
+        createPiggyInstance('lava_boar', 12),
+        createPiggyInstance('sulfboar', 12),
+        createPiggyInstance('steamhog', 12)
+      ]
+    : [
+        createPiggyInstance('mushroom_king', 10),
+        createPiggyInstance('wave_pig', 10),
+        createPiggyInstance('lava_boar', 10)
+      ];
+  battle.bossIndex = 0;
+  battle.enemy = battle.bossQueue[0];
+  resetBattleRuntime();
+
+  state.dexSeen.add(battle.enemy.speciesId);
+  saveGameState(false);
+
+  if (getLeadPiggy().hp <= 0) {
+    const aliveIdx = state.party.findIndex(p => p.hp > 0);
+    if (aliveIdx >= 0) state.activeIndex = aliveIdx;
+  }
+
+  SoundFX.oink();
+  setTimeout(() => SoundFX.encounter(), 160);
+
+  const flash = document.getElementById('flash-overlay');
+  flash.classList.add('active');
+  setTimeout(() => {
+    document.getElementById('boss-dialog-modal').classList.add('hidden');
+    document.getElementById('explore-screen').classList.add('hidden');
+    document.getElementById('battle-screen').classList.remove('hidden');
+    resizeCanvases();
+    renderBattleUI();
+    const npcLabel = bossNpc === 'amei' ? '溫泉老闆娘阿梅' : '老農波比';
+    setBattleLog(`⚔️ ${npcLabel}派出了第 1 隻王牌【${battle.enemy.name}】！`);
+    flash.classList.remove('active');
+  }, 220);
+}
+
+function setBattleLog(msg) {
+  document.getElementById('battle-log').textContent = msg;
+}
+
+function getEstimatedCatchRate() {
+  if (!battle.enemy) return 0.4;
+  const missingRatio = 1 - (battle.enemy.hp / battle.enemy.maxHp);
+  const statusBonus = battle.enemy.status ? 0.16 : 0;
+  const rate = 0.35 + missingRatio * 0.48 + statusBonus;
+  return Math.min(0.95, Math.max(0.25, rate));
+}
+
+function formatFighterStatusHtml(pig) {
+  const tags = [];
+  if (pig.status && STATUS_INFO[pig.status.type]) {
+    tags.push(`<span class="status-tag ${STATUS_INFO[pig.status.type].className}">${STATUS_INFO[pig.status.type].label}</span>`);
+  }
+  if ((pig.shieldTurns || 0) > 0) {
+    tags.push(`<span class="status-tag status-shield">🛡️ 護盾(${pig.shieldTurns})</span>`);
+  }
+  return tags.join(' ');
+}
+
+function renderBattleUI() {
+  const playerPig = getLeadPiggy();
+  const enemyPig = battle.enemy;
+  if (!playerPig || !enemyPig) return;
+
+  const bossOwner = battle.bossNpc === 'amei' ? '阿梅的' : '波比的';
+  document.getElementById('enemy-name').textContent = battle.isBoss
+    ? `${bossOwner} ${enemyPig.name} (${battle.bossIndex + 1}/3)`
+    : `${enemyPig.isShiny ? '✨ 閃光' : '野生'}${enemyPig.name}`;
+  document.getElementById('enemy-meta').textContent = `${ELEMENT_INFO[enemyPig.element].label} · Lv.${enemyPig.level}`;
+  const ePct = Math.max(0, Math.round((enemyPig.hp / enemyPig.maxHp) * 100));
+  const eBar = document.getElementById('enemy-hp-bar');
+  eBar.style.width = ePct + '%';
+  eBar.style.background = ePct > 50 ? '#55B874' : ePct > 25 ? '#F2B84B' : '#E56343';
+  document.getElementById('enemy-hp-text').textContent = `HP ${enemyPig.hp}/${enemyPig.maxHp}`;
+  document.getElementById('enemy-status-slot').innerHTML = formatFighterStatusHtml(enemyPig);
+
+  document.getElementById('player-name').textContent = (playerPig.isShiny ? '✨ ' : '') + playerPig.name;
+  document.getElementById('player-meta').textContent = `${ELEMENT_INFO[playerPig.element].label} · Lv.${playerPig.level}`;
+  const pPct = Math.max(0, Math.round((playerPig.hp / playerPig.maxHp) * 100));
+  const pBar = document.getElementById('player-hp-bar');
+  pBar.style.width = pPct + '%';
+  pBar.style.background = pPct > 50 ? '#55B874' : pPct > 25 ? '#F2B84B' : '#E56343';
+  document.getElementById('player-hp-text').textContent = `HP ${playerPig.hp}/${playerPig.maxHp}`;
+  document.getElementById('player-status-slot').innerHTML = formatFighterStatusHtml(playerPig);
+
+  const grid = document.getElementById('skill-grid');
+  grid.innerHTML = '';
+  const locked = battle.phase !== 'PLAYER_INPUT';
+
+  playerPig.skills.forEach(skillId => {
+    const sk = SKILLS_DB[skillId];
+    if (!sk) return;
+    const el = ELEMENT_INFO[sk.element];
+
+    let comboText = '';
+    if (sk.power === 0) {
+      comboText = sk.shieldTurns ? '🛡️ 減傷護盾＆回血' : '♨️ 回復體力＆淨化';
+    } else if (enemyPig.status?.type === 'wet' && sk.element === 'electric') {
+      comboText = '⚡ 連鎖：感電麻痺！';
+    } else if (enemyPig.status?.type === 'flammable' && sk.element === 'fire') {
+      comboText = '🔥 連鎖：爆燃引爆！';
+    } else if (TYPE_ADVANTAGE[sk.element]?.includes(enemyPig.element)) {
+      comboText = '✨ 效果絕佳！';
+    }
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'skill-btn' + (comboText.includes('連鎖') ? ' combo-ready' : '');
+    btn.disabled = locked;
+    btn.innerHTML = `
+      <div class="skill-top">
+        <span class="skill-name">${sk.name}</span>
+        <span class="skill-type-label ${el.badgeClass}">${el.label}</span>
+      </div>
+      <div class="skill-desc">${sk.desc}</div>
+      ${comboText ? `<div class="skill-combo-hint">${comboText}</div>` : ''}
+    `;
+    btn.addEventListener('click', () => executePlayerSkill(sk));
+    grid.appendChild(btn);
+  });
+
+  const catchBtn = document.getElementById('btn-catch');
+  catchBtn.disabled = locked || battle.isBoss || state.bag.truffles <= 0;
+  document.getElementById('catch-rate-hint').textContent = battle.isBoss
+    ? '頭目戰不可捕捉'
+    : `剩餘 ${state.bag.truffles} · 成功率 ${Math.round(getEstimatedCatchRate() * 100)}%`;
+
+  document.getElementById('btn-battle-team').disabled = locked;
+  document.getElementById('battle-apple-hint').textContent = `蘋果 ×${state.bag.apples}`;
+  document.getElementById('btn-flee').disabled = locked || battle.isBoss;
+  document.getElementById('flee-sub-hint').textContent = battle.isBoss
+    ? '頭目戰不可逃跑'
+    : (state.currentMap === 'lava_spa' ? '返回溫泉鄉' : '返回村莊');
+}
+
+function computeAttack(attacker, defender, skill) {
+  if (!skill.power || skill.power <= 0) {
+    let healAmount = 0;
+    if (skill.healPct) {
+      healAmount = Math.max(5, Math.round(attacker.maxHp * skill.healPct));
+      attacker.hp = Math.min(attacker.maxHp, attacker.hp + healAmount);
+    }
+    if (skill.clearStatus) {
+      attacker.status = null;
+    }
+    if (skill.shieldTurns) {
+      attacker.shieldTurns = Math.max(attacker.shieldTurns || 0, skill.shieldTurns + 1);
+    }
+    return {
+      isSupport: true,
+      healAmount,
+      cleared: Boolean(skill.clearStatus),
+      shieldAdded: Boolean(skill.shieldTurns)
+    };
+  }
+
+  let mult = 1.0;
+  let effectivenessMsg = '';
+
+  if (TYPE_ADVANTAGE[skill.element]?.includes(defender.element)) {
+    mult = 1.5;
+    effectivenessMsg = '效果絕佳！';
+  } else if (TYPE_ADVANTAGE[defender.element]?.includes(skill.element)) {
+    mult = 0.75;
+    effectivenessMsg = '效果不太理想…';
+  }
+
+  const critChance = Math.min(0.30, Math.max(0.06, 0.10 + ((attacker.spd || 11) - (defender.spd || 11)) * 0.008));
+  const isCrit = Math.random() < critChance;
+  const critMult = isCrit ? 1.35 : 1.0;
+
+  const rawBase = skill.power * (attacker.atk / Math.max(6, defender.def));
+  let damage = Math.max(4, Math.round(rawBase * mult * critMult * (0.94 + Math.random() * 0.12)));
+
+  let comboTriggered = null;
+  if (defender.status?.type === 'wet' && skill.element === 'electric') {
+    damage = Math.round(damage * 1.5) + 6;
+    defender.status = { type: 'paralyzed', turns: 1 };
+    comboTriggered = 'shock';
+  } else if (defender.status?.type === 'flammable' && skill.element === 'fire') {
+    damage = Math.round(damage * 1.8) + 8;
+    defender.status = null;
+    comboTriggered = 'blast';
+  }
+
+  let shieldBlocked = false;
+  if ((defender.shieldTurns || 0) > 0) {
+    damage = Math.max(3, Math.round(damage * 0.6));
+    shieldBlocked = true;
+  }
+
+  defender.hp = Math.max(0, defender.hp - damage);
+
+  let statusApplied = null;
+  if (!comboTriggered && skill.inflictStatus && defender.hp > 0) {
+    if (Math.random() <= (skill.statusChance || 1)) {
+      defender.status = {
+        type: skill.inflictStatus,
+        turns: STATUS_INFO[skill.inflictStatus].turns
+      };
+      statusApplied = skill.inflictStatus;
+    }
+  }
+
+  return { isSupport: false, damage, isCrit, effectivenessMsg, comboTriggered, statusApplied, shieldBlocked };
+}
+
+function executePlayerSkill(skill) {
+  if (battle.phase !== 'PLAYER_INPUT') return;
+  battle.phase = 'ANIMATING';
+  renderBattleUI();
+
+  const playerPig = getLeadPiggy();
+  const enemyPig = battle.enemy;
+
+  if (playerPig.status?.type === 'paralyzed') {
+    setBattleLog(`⚡ ${playerPig.name} 因感電麻痺而動彈不得！`);
+    playerPig.status = null;
+    SoundFX.hit();
+    setTimeout(() => runEnemyTurn(), 950);
+    return;
+  }
+
+  setBattleLog(`${playerPig.name} 使出了「${skill.name}」！`);
+  if (skill.power > 0) battle.playerOffset = { x: 26, y: -12 };
+
+  setTimeout(() => {
+    battle.playerOffset = { x: 0, y: 0 };
+    const res = computeAttack(playerPig, enemyPig, skill);
+
+    if (res.isSupport) {
+      SoundFX.heal();
+      if (res.healAmount > 0) {
+        spawnBattleParticles('heart', 0.28, 0.72, 8);
+        spawnBattleFx(`+${res.healAmount}`, 0.28, 0.60, '#55B874', 'crit');
+      }
+      if (res.shieldAdded) {
+        spawnBattleParticles('star', 0.28, 0.72, 6);
+        spawnBattleFx('🛡️ 高溫護體！', 0.28, 0.50, '#FF9F68', 'combo');
+      }
+      const parts = [];
+      if (res.healAmount > 0) parts.push(`回復了 ${res.healAmount} 點體力`);
+      if (res.cleared) parts.push('淨化異常狀態');
+      if (res.shieldAdded) parts.push('展開減傷護盾');
+      setBattleLog(`${playerPig.name} 的「${skill.name}」${parts.join('並')}！`);
+      renderBattleUI();
+      setTimeout(() => runEnemyTurn(), 950);
+      return;
+    }
+
+    battle.enemyFlash = 1.0;
+    const isSuperOrCrit = res.isCrit || res.effectivenessMsg === '效果絕佳！';
+
+    if (res.comboTriggered === 'shock') {
+      SoundFX.combo();
+      triggerHaptic([35, 25, 60]);
+      triggerBattleShake(9, 0.36);
+      spawnBattleParticles('spark', 0.72, 0.44, 10);
+      spawnBattleFx('⚡ 感電麻痺！！', 0.72, 0.22, '#FFD166', 'combo');
+      spawnBattleFx(`-${res.damage}`, 0.72, 0.36, '#FFD166', 'crit');
+      setBattleLog(`⚡ 連鎖反應【感電麻痺】！對 ${enemyPig.name} 造成 ${res.damage} 傷害並使其麻痺！`);
+    } else if (res.comboTriggered === 'blast') {
+      SoundFX.combo();
+      triggerHaptic([35, 25, 60]);
+      triggerBattleShake(10, 0.38);
+      spawnBattleParticles('spark', 0.72, 0.44, 12);
+      spawnBattleFx('🔥 爆燃引爆！！', 0.72, 0.22, '#FF7B47', 'combo');
+      spawnBattleFx(`-${res.damage}`, 0.72, 0.36, '#FFD166', 'crit');
+      setBattleLog(`🔥 連鎖反應【爆燃】！引爆易燃狀態造成 ${res.damage} 巨額傷害！`);
+    } else {
+      if (isSuperOrCrit) {
+        SoundFX.superHit();
+        triggerHaptic(35);
+        triggerBattleShake(6.5, 0.24);
+        spawnBattleParticles('star', 0.72, 0.44, 6);
+      } else {
+        SoundFX.hit();
+        spawnBattleParticles('spark', 0.72, 0.44, 4);
+      }
+      spawnBattleFx(
+        `-${res.damage}${res.isCrit ? '!' : ''}`,
+        0.72, 0.34,
+        isSuperOrCrit ? '#FFD166' : '#E56343',
+        isSuperOrCrit ? 'crit' : 'normal'
+      );
+      if (res.isCrit) {
+        spawnBattleFx('💥 暴擊！', 0.72, 0.20, '#FFD166', 'crit');
+      } else if (res.effectivenessMsg) {
+        spawnBattleFx(res.effectivenessMsg, 0.72, 0.20, res.effectivenessMsg === '效果絕佳！' ? '#FFD166' : '#B8A89E', res.effectivenessMsg === '效果絕佳！' ? 'crit' : 'normal');
+      }
+      let msg = `${playerPig.name} 的「${skill.name}」造成 ${res.damage} 傷害！`;
+      if (res.shieldBlocked) msg += '（護盾減傷）';
+      if (res.isCrit) msg += ' 💥 暴擊命中！';
+      if (res.effectivenessMsg) msg += ` ${res.effectivenessMsg}`;
+      if (res.statusApplied) msg += ` 敵人陷入了【${STATUS_INFO[res.statusApplied].label}】！`;
+      setBattleLog(msg);
+    }
+
+    renderBattleUI();
+    setTimeout(() => {
+      if (enemyPig.hp <= 0) handleBattleVictory();
+      else runEnemyTurn();
+    }, 950);
+  }, 240);
+}
+
+function pickBossSkill(enemyPig, playerPig) {
+  const candidates = enemyPig.skills.map(id => SKILLS_DB[id]).filter(Boolean);
+  if (enemyPig.hp < enemyPig.maxHp * 0.42) {
+    const healMove = candidates.find(s => s.power === 0 && s.healPct);
+    if (healMove && Math.random() < 0.65) return healMove;
+  }
+  if (playerPig.status?.type === 'wet') {
+    const elec = candidates.find(s => s.element === 'electric');
+    if (elec) return elec;
+  }
+  if (playerPig.status?.type === 'flammable') {
+    const fire = candidates.find(s => s.element === 'fire' && s.power > 0);
+    if (fire) return fire;
+  }
+  if (!playerPig.status && Math.random() < 0.65) {
+    const statusSkill = candidates.find(s => s.inflictStatus);
+    if (statusSkill) return statusSkill;
+  }
+  const superMove = candidates.find(s => s.power > 0 && TYPE_ADVANTAGE[s.element]?.includes(playerPig.element));
+  if (superMove && Math.random() < 0.75) return superMove;
+  const dmgMoves = candidates.filter(s => s.power > 0);
+  const pool = dmgMoves.length > 0 && Math.random() < 0.8 ? dmgMoves : candidates;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function runEnemyTurn() {
+  const playerPig = getLeadPiggy();
+  const enemyPig = battle.enemy;
+  const bossOwner = battle.bossNpc === 'amei' ? '阿梅的' : '波比的';
+  const enemyTitle = battle.isBoss ? `${bossOwner} ${enemyPig.name}` : `野生${enemyPig.name}`;
+
+  if (enemyPig.status?.type === 'paralyzed') {
+    setBattleLog(`⚡ ${enemyTitle} 因感電麻痺，這回合無法行動！`);
+    enemyPig.status = null;
+    renderBattleUI();
+    setTimeout(() => finishTurnCycle(), 900);
+    return;
+  }
+
+  const sk = battle.isBoss
+    ? pickBossSkill(enemyPig, playerPig)
+    : SKILLS_DB[enemyPig.skills[Math.floor(Math.random() * enemyPig.skills.length)]];
+
+  setBattleLog(`${enemyTitle} 使出了「${sk.name}」！`);
+  if (sk.power > 0) battle.enemyOffset = { x: -26, y: 12 };
+
+  setTimeout(() => {
+    battle.enemyOffset = { x: 0, y: 0 };
+    const res = computeAttack(enemyPig, playerPig, sk);
+
+    if (res.isSupport) {
+      SoundFX.heal();
+      if (res.healAmount > 0) {
+        spawnBattleParticles('heart', 0.72, 0.44, 7);
+        spawnBattleFx(`+${res.healAmount}`, 0.72, 0.32, '#55B874', 'crit');
+      }
+      if (res.shieldAdded) {
+        spawnBattleParticles('star', 0.72, 0.44, 6);
+        spawnBattleFx('🛡️ 高溫護體！', 0.72, 0.22, '#FF9F68', 'combo');
+      }
+      setBattleLog(`${enemyTitle} 使用「${sk.name}」強化了自身！`);
+      renderBattleUI();
+      setTimeout(() => finishTurnCycle(), 900);
+      return;
+    }
+
+    battle.playerFlash = 1.0;
+    const isSuperOrCrit = res.isCrit || res.effectivenessMsg === '效果絕佳！';
+
+    if (res.comboTriggered) {
+      SoundFX.combo();
+      triggerHaptic([40, 25, 55]);
+      triggerBattleShake(9, 0.35);
+      spawnBattleParticles('spark', 0.28, 0.72, 10);
+      spawnBattleFx(res.comboTriggered === 'shock' ? '⚡ 感電麻痺！！' : '🔥 爆燃引爆！！', 0.28, 0.54, '#FF7B47', 'combo');
+    } else if (isSuperOrCrit) {
+      SoundFX.superHit();
+      triggerHaptic(30);
+      triggerBattleShake(6, 0.24);
+      spawnBattleParticles('spark', 0.28, 0.72, 6);
+    } else {
+      SoundFX.hit();
+    }
+    spawnBattleFx(
+      `-${res.damage}${res.isCrit ? '!' : ''}`,
+      0.28, 0.66,
+      isSuperOrCrit ? '#FFD166' : '#E56343',
+      isSuperOrCrit ? 'crit' : 'normal'
+    );
+
+    let msg = `${enemyTitle} 造成 ${res.damage} 傷害！`;
+    if (res.shieldBlocked) msg += '（護盾減傷！）';
+    if (res.isCrit) msg += ' 💥 暴擊！';
+    if (res.effectivenessMsg) msg += ` ${res.effectivenessMsg}`;
+    if (res.statusApplied) msg += ` 我方陷入了【${STATUS_INFO[res.statusApplied].label}】！`;
+    setBattleLog(msg);
+    renderBattleUI();
+
+    setTimeout(() => {
+      if (playerPig.hp <= 0) handlePlayerFainted();
+      else finishTurnCycle();
+    }, 900);
+  }, 240);
+}
+
+function finishTurnCycle() {
+  const playerPig = getLeadPiggy();
+  const enemyPig = battle.enemy;
+  const poisonEvents = [];
+
+  if (enemyPig && enemyPig.hp > 0 && enemyPig.status?.type === 'poison') {
+    const dmg = Math.max(4, Math.round(enemyPig.maxHp / 8));
+    enemyPig.hp = Math.max(0, enemyPig.hp - dmg);
+    spawnBattleFx(`☠️ -${dmg}`, 0.72, 0.34, '#9B51E0', 'crit');
+    poisonEvents.push(`${enemyPig.name} 因硫磺中毒失去 ${dmg} HP`);
+  }
+  if (playerPig && playerPig.hp > 0 && playerPig.status?.type === 'poison') {
+    const dmg = Math.max(4, Math.round(playerPig.maxHp / 8));
+    playerPig.hp = Math.max(0, playerPig.hp - dmg);
+    spawnBattleFx(`☠️ -${dmg}`, 0.28, 0.66, '#9B51E0', 'crit');
+    poisonEvents.push(`${playerPig.name} 因硫磺中毒失去 ${dmg} HP`);
+  }
+
+  [playerPig, enemyPig].forEach(p => {
+    if (!p) return;
+    if (p.status && p.status.type !== 'paralyzed') {
+      p.status.turns -= 1;
+      if (p.status.turns <= 0) p.status = null;
+    }
+    if ((p.shieldTurns || 0) > 0) p.shieldTurns -= 1;
+  });
+
+  renderBattleUI();
+
+  if (poisonEvents.length > 0) {
+    SoundFX.hit();
+    setBattleLog(`☠️ ${poisonEvents.join(' · ')}！`);
+    setTimeout(() => {
+      if (enemyPig && enemyPig.hp <= 0) handleBattleVictory();
+      else if (playerPig && playerPig.hp <= 0) handlePlayerFainted();
+      else {
+        battle.phase = 'PLAYER_INPUT';
+        renderBattleUI();
+      }
+    }, 850);
+    return;
+  }
+
+  battle.phase = 'PLAYER_INPUT';
+  renderBattleUI();
+}
+
+function handleBattleVictory() {
+  battle.phase = 'END';
+  const lead = getLeadPiggy();
+  const gainedXp = (battle.isBoss ? 24 : 12) + battle.enemy.level * 5;
+  const { leveledUp, evolvedToName } = awardPiggyXp(lead, gainedXp, true);
+
+  const dropTruffles = Math.random() < 0.75 ? (Math.random() < 0.3 ? 2 : 1) : 0;
+  const dropBerries = Math.random() < 0.75 ? (Math.random() < 0.3 ? 2 : 1) : 0;
+  const finalTruffles = dropTruffles === 0 && dropBerries === 0 ? 1 : dropTruffles;
+  state.bag.wildTruffles += finalTruffles;
+  state.bag.sweetBerries += dropBerries;
+  const dropTags = [];
+  if (finalTruffles > 0) dropTags.push(`🌰×${finalTruffles}`);
+  if (dropBerries > 0) dropTags.push(`🫐×${dropBerries}`);
+  const dropStr = dropTags.length > 0 ? ` 獲得食材 ${dropTags.join(' ')}！` : '';
+
+  let lvMsg = '';
+  if (evolvedToName) {
+    SoundFX.evolve();
+    triggerHaptic([40, 30, 40, 30, 80]);
+    spawnBattleParticles('star', 0.28, 0.72, 14);
+    spawnBattleParticles('heart', 0.28, 0.72, 8);
+    spawnBattleFx(`✨ 進化：${evolvedToName}！`, 0.32, 0.56, '#FFD166', 'combo');
+    lvMsg = ` ✨ 進化成了【${evolvedToName}】！`;
+  } else if (leveledUp) {
+    SoundFX.evolve();
+    spawnBattleParticles('star', 0.28, 0.72, 10);
+    spawnBattleFx(`🎉 Lv.${lead.level}！`, 0.30, 0.58, '#FFD166', 'crit');
+    lvMsg = ` 🎉 ${lead.name} 升到 Lv.${lead.level} 了！`;
+  } else {
+    SoundFX.catchWin();
+  }
+
+  if (battle.isBoss) {
+    const npcName = battle.bossNpc === 'amei' ? '阿梅' : '波比';
+    if (battle.bossIndex < battle.bossQueue.length - 1) {
+      setBattleLog(`打敗了${npcName}的【${battle.enemy.name}】！獲得 ${gainedXp} 經驗值！${lvMsg}${dropStr}`);
+      setTimeout(() => {
+        battle.bossIndex += 1;
+        battle.enemy = battle.bossQueue[battle.bossIndex];
+        state.dexSeen.add(battle.enemy.speciesId);
+        battle.phase = 'PLAYER_INPUT';
+        SoundFX.oink();
+        setTimeout(() => SoundFX.encounter(), 150);
+        renderBattleUI();
+        setBattleLog(`⚔️ ${npcName}派出了第 ${battle.bossIndex + 1} 隻王牌【${battle.enemy.name}】！`);
+      }, 1350);
+      return;
+    }
+
+    if (battle.bossNpc === 'amei') {
+      state.chapter2Badge = true;
+    } else {
+      state.chapter1Badge = true;
+    }
+    setBattleLog(`🏆 擊敗了${npcName}最後的王牌【${battle.enemy.name}】！獲得 ${gainedXp} 經驗值！${lvMsg}${dropStr}`);
+    setTimeout(() => endBattleToMap(true, battle.bossNpc), 1450);
+    return;
+  }
+
+  setBattleLog(`野生${battle.enemy.name} 跑掉了！獲得 ${gainedXp} 經驗值！${lvMsg}${dropStr}`);
+  setTimeout(() => endBattleToMap(true, false), 1350);
+}
+
+function handlePlayerFainted() {
+  const aliveIdx = state.party.findIndex(p => p.hp > 0);
+  if (aliveIdx >= 0) {
+    setBattleLog(`${getLeadPiggy().name} 累倒了！請從「切換 / 回復」派出下一隻豬豬！`);
+    battle.phase = 'PLAYER_INPUT';
+    renderBattleUI();
+    openPartyModal(true);
+  } else {
+    setBattleLog(state.currentMap === 'lava_spa' ? '所有豬豬都累倒了，趕快回到奇蹟溫泉湯池休息！' : '所有豬豬都沒體力了，趕快回到治癒泉水休息！');
+    setTimeout(() => {
+      if (state.currentMap === 'lava_spa') {
+        player.x = 10 * TILE_SIZE + TILE_SIZE / 2;
+        player.y = 10 * TILE_SIZE + TILE_SIZE / 2;
+        triggerSpaHealingPool();
+      } else {
+        player.x = 7 * TILE_SIZE + TILE_SIZE / 2;
+        player.y = 3 * TILE_SIZE + TILE_SIZE / 2;
+        triggerHealingFountain();
+      }
+      player.path = [];
+      player.trail = [];
+      endBattleToMap(false, false);
+    }, 1200);
+  }
+}
+
+document.getElementById('btn-catch').addEventListener('click', () => {
+  if (battle.phase !== 'PLAYER_INPUT' || battle.isBoss || state.bag.truffles <= 0) return;
+  battle.phase = 'ANIMATING';
+  state.bag.truffles -= 1;
+  SoundFX.catchTry();
+  renderBattleUI();
+  setBattleLog('你丟出了香甜松露！野生豬豬正在好奇地嗅嗅看…');
+
+  const rate = getEstimatedCatchRate();
+  const caught = Math.random() <= rate;
+  battle.truffleAnim = { t: 0, caught };
+
+  setTimeout(() => {
+    battle.truffleAnim = null;
+    if (caught) {
+      SoundFX.catchWin();
+      triggerHaptic([30, 40, 60]);
+      const newPig = battle.enemy;
+      newPig.status = null;
+      newPig.shieldTurns = 0;
+      newPig.hp = Math.max(Math.round(newPig.maxHp * 0.6), newPig.hp);
+      state.dexCaught.add(newPig.speciesId);
+      if (newPig.isShiny) state.dexShiny.add(newPig.speciesId);
+      const shinyPrefix = newPig.isShiny ? '✨閃光' : '';
+
+      if (state.party.length < MAX_PARTY_SIZE) {
+        state.party.push(newPig);
+        setBattleLog(`🎉 太棒了！成功收服了【${shinyPrefix}${newPig.name}】並加入隨行隊伍！`);
+      } else {
+        state.ranchPigs.push(newPig);
+        battle.sentToRanchMsg = `🏡 已將新夥伴【${shinyPrefix}${newPig.name}】傳送回新手村的豬豬牧場！`;
+        setBattleLog(`🏡 成功收服了【${shinyPrefix}${newPig.name}】！已將新夥伴傳送回新手村的豬豬牧場！`);
+      }
+      battle.phase = 'END';
+      setTimeout(() => endBattleToMap(true, false), 1450);
+    } else {
+      setBattleLog(`💨 啊！野生${battle.enemy.name} 吃完松露後又精神抖擻地跳出來了！`);
+      setTimeout(() => runEnemyTurn(), 850);
+    }
+  }, 1150);
+});
+
+document.getElementById('btn-flee').addEventListener('click', () => {
+  if (battle.phase !== 'PLAYER_INPUT' || battle.isBoss) return;
+  SoundFX.tap();
+  setBattleLog('順利溜走了！');
+  battle.phase = 'END';
+  setTimeout(() => endBattleToMap(false, false), 380);
+});
+
+function showChapterClearModal(bossNpc) {
+  const modal = document.getElementById('chapter-clear-modal');
+  const titleEl = document.getElementById('chapter-clear-title');
+  const badgeTitleEl = document.getElementById('chapter-clear-badge-title');
+  const descEl = document.getElementById('chapter-clear-desc');
+  const badgeCvs = document.getElementById('master-badge-canvas');
+
+  if (bossNpc === 'amei') {
+    titleEl.textContent = '♨️ 第二章通關！溫泉大師！';
+    badgeTitleEl.textContent = '獲得榮譽徽章【溫泉大師徽章】';
+    descEl.textContent = '你成功擊敗了熔岩溫泉鄉的老闆娘阿梅與她的三隻王牌豬豬！雙章節榮耀已寫入存檔，繼續自由培養完美配招的夢幻豬豬隊伍吧！';
+    drawMasterBadge(badgeCvs, 'spa');
+  } else {
+    titleEl.textContent = '🎉 第一章通關！恭喜！';
+    badgeTitleEl.textContent = '獲得榮譽徽章【松露大師徽章】';
+    descEl.textContent = '你成功擊敗了果園守護者・老農波比的三隻王牌進化豬豬！接下來還可以往新手村東南出口前往第二章【熔岩溫泉鄉】，收集全部 14 隻豬豬圖鑑！';
+    drawMasterBadge(badgeCvs, 'truffle');
+  }
+  modal.classList.remove('hidden');
+  SoundFX.evolve();
+  triggerHaptic([45, 30, 50, 30, 90]);
+}
+
+function endBattleToMap(defeatedOrCaught, clearedBossNpc = false) {
+  if (defeatedOrCaught && battle.activeWildRef) {
+    battle.activeWildRef.active = false;
+    battle.activeWildRef.respawnTimer = 6.5;
+  } else if (battle.activeWildRef) {
+    player.y = Math.min((MAP_ROWS - 2) * TILE_SIZE, player.y + 34);
+    player.path = [];
+  }
+
+  if (battle.isBoss && !defeatedOrCaught) {
+    player.bossPromptCooldown = 3.0;
+  }
+
+  state.party.forEach(p => { p.status = null; p.shieldTurns = 0; });
+  battle.isBoss = false;
+
+  state.mode = 'EXPLORE';
+  document.getElementById('battle-screen').classList.add('hidden');
+  document.getElementById('explore-screen').classList.remove('hidden');
+  updateExploreHud();
+  refreshTitleScreen();
+  saveGameState(true);
+
+  if (battle.sentToRanchMsg) {
+    const msg = battle.sentToRanchMsg;
+    battle.sentToRanchMsg = '';
+    showToast(msg);
+  }
+
+  if (clearedBossNpc) {
+    showChapterClearModal(clearedBossNpc === true ? 'bobbi' : clearedBossNpc);
+  }
+  processPendingSkillLearns();
+}
+
+function updateAndDrawBattle(dt, time) {
+  const ctx = battleCtx;
+  const rect = battleCanvas.getBoundingClientRect();
+  const w = rect.width || 390;
+  const h = rect.height || 360;
+  const nightNow = isNightMode();
+  const isSpaBattle = state.currentMap === 'lava_spa';
+
+  ctx.clearRect(0, 0, w, h);
+
+  let shakeX = 0, shakeY = 0;
+  if (battle.shakeTime > 0) {
+    battle.shakeTime = Math.max(0, battle.shakeTime - dt);
+    const mag = battle.shakeIntensity * (battle.shakeTime / 0.35);
+    shakeX = (Math.random() - 0.5) * 2 * Math.min(battle.shakeIntensity, mag);
+    shakeY = (Math.random() - 0.5) * 2 * Math.min(battle.shakeIntensity, mag);
+    if (battle.shakeTime <= 0) battle.shakeIntensity = 0;
+  }
+
+  ctx.save();
+  ctx.translate(shakeX, shakeY);
+
+  const sky = ctx.createLinearGradient(0, 0, 0, h);
+  if (isSpaBattle) {
+    if (nightNow) {
+      sky.addColorStop(0, '#2B1B42');
+      sky.addColorStop(0.55, '#663448');
+      sky.addColorStop(0.56, '#C8784B');
+      sky.addColorStop(1, '#8C4E32');
+    } else {
+      sky.addColorStop(0, '#FFD8B8');
+      sky.addColorStop(0.55, '#FFF0DD');
+      sky.addColorStop(0.56, '#F2AE78');
+      sky.addColorStop(1, '#D8864D');
+    }
+  } else if (nightNow) {
+    sky.addColorStop(0, '#1B204A');
+    sky.addColorStop(0.55, '#373B74');
+    sky.addColorStop(0.56, '#5D8E62');
+    sky.addColorStop(1, '#44704D');
+  } else {
+    sky.addColorStop(0, '#DFF3F8');
+    sky.addColorStop(0.55, '#F5F7EA');
+    sky.addColorStop(0.56, '#A8DA95');
+    sky.addColorStop(1, '#85BE75');
+  }
+  ctx.fillStyle = sky;
+  ctx.fillRect(-16, -16, w + 32, h + 32);
+
+  if (isSpaBattle) {
+    // 溫泉鄉火山丘與冒熱氣泉池背景
+    ctx.fillStyle = nightNow ? '#753E2A' : '#B86E43';
+    ctx.beginPath();
+    ctx.ellipse(w * 0.25, h * 0.56, w * 0.45, 36, 0, Math.PI, 0);
+    ctx.ellipse(w * 0.78, h * 0.56, w * 0.4, 28, 0, Math.PI, 0);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(110, 220, 245, 0.48)';
+    ctx.beginPath();
+    ctx.ellipse(w * 0.5, h * 0.62, w * 0.36, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = nightNow ? '#507D58' : '#99CE89';
+    ctx.beginPath();
+    ctx.ellipse(w * 0.25, h * 0.56, w * 0.45, 36, 0, Math.PI, 0);
+    ctx.ellipse(w * 0.78, h * 0.56, w * 0.4, 28, 0, Math.PI, 0);
+    ctx.fill();
+  }
+
+  if (nightNow) {
+    ctx.fillStyle = '#FFF6C9';
+    ctx.beginPath(); ctx.arc(w * 0.82, h * 0.16, 13, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = isSpaBattle ? '#3B2245' : '#24295A';
+    ctx.beginPath(); ctx.arc(w * 0.84, h * 0.145, 11, 0, Math.PI * 2); ctx.fill();
+    for (let i = 0; i < 10; i++) {
+      const tw = 0.4 + 0.6 * Math.abs(Math.sin(time * 2.5 + i));
+      ctx.fillStyle = `rgba(255, 250, 205, ${tw})`;
+      ctx.beginPath();
+      ctx.arc(w * (0.12 + (i * 0.08) % 0.62), h * (0.08 + ((i * 7) % 19) * 0.018), 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+    ctx.beginPath();
+    ctx.arc(w * 0.22, h * 0.16, 18, 0, Math.PI * 2);
+    ctx.arc(w * 0.27, h * 0.14, 22, 0, Math.PI * 2);
+    ctx.arc(w * 0.33, h * 0.16, 16, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const enemyX = w * 0.72;
+  const enemyY = h * 0.47;
+  const playerX = w * 0.28;
+  const playerY = h * 0.78;
+
+  ctx.fillStyle = nightNow ? 'rgba(18, 25, 45, 0.34)' : 'rgba(65, 110, 58, 0.24)';
+  ctx.beginPath();
+  ctx.ellipse(enemyX, enemyY + 28, 56, 14, 0, 0, Math.PI * 2);
+  ctx.ellipse(playerX, playerY + 32, 66, 17, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (battle.enemyFlash > 0) battle.enemyFlash = Math.max(0, battle.enemyFlash - dt * 4);
+  if (battle.playerFlash > 0) battle.playerFlash = Math.max(0, battle.playerFlash - dt * 4);
+
+  if (battle.enemy && battle.enemy.hp > 0) {
+    if (battle.enemyFlash === 0 || Math.floor(battle.enemyFlash * 16) % 2 === 0) {
+      drawPiggy(
+        ctx, battle.enemy.speciesId,
+        enemyX + battle.enemyOffset.x, enemyY + battle.enemyOffset.y, 1.32,
+        { time, facing: -1, status: battle.enemy.status, shieldTurns: battle.enemy.shieldTurns, phase: 0.3, isShiny: battle.enemy.isShiny, accessory: battle.enemy.accessory, nightMode: nightNow }
+      );
+    }
+  }
+
+  const lead = getLeadPiggy();
+  if (lead && lead.hp > 0) {
+    if (battle.playerFlash === 0 || Math.floor(battle.playerFlash * 16) % 2 === 0) {
+      drawPiggy(
+        ctx, lead.speciesId,
+        playerX + battle.playerOffset.x, playerY + battle.playerOffset.y, 1.48,
+        { time, facing: 1, status: lead.status, shieldTurns: lead.shieldTurns, phase: 1.8, isShiny: lead.isShiny, accessory: lead.accessory, nightMode: nightNow }
+      );
+    }
+  }
+
+  if (battle.truffleAnim) {
+    battle.truffleAnim.t += dt;
+    const t = battle.truffleAnim.t;
+    let tx = enemyX, ty = enemyY, rot = 0;
+    if (t < 0.45) {
+      const p = t / 0.45;
+      tx = playerX + (enemyX - playerX) * p;
+      ty = playerY + (enemyY - playerY) * p - Math.sin(p * Math.PI) * 90;
+      rot = p * 8;
+    } else {
+      rot = Math.sin((t - 0.45) * 18) * 0.35;
+    }
+    ctx.save();
+    ctx.translate(tx, ty);
+    ctx.rotate(rot);
+    ctx.fillStyle = '#7F5539';
+    ctx.strokeStyle = '#3B2E2A';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#FFE5B4';
+    ctx.beginPath(); ctx.arc(-3, -3, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  for (let i = battle.particles.length - 1; i >= 0; i--) {
+    const pt = battle.particles[i];
+    pt.life -= dt;
+    if (pt.life <= 0) { battle.particles.splice(i, 1); continue; }
+    pt.xRatio += (pt.vx * dt) / w;
+    pt.yRatio += (pt.vy * dt) / h;
+    const alpha = pt.life < 0.3 ? pt.life / 0.3 : 1;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(w * pt.xRatio, h * pt.yRatio);
+    if (pt.kind === 'heart') {
+      const s = pt.size * 0.08;
+      ctx.scale(s, s);
+      ctx.fillStyle = '#FF75A0';
+      ctx.strokeStyle = '#FFFDF8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 4);
+      ctx.bezierCurveTo(-10, -4, -12, -14, -4, -14);
+      ctx.bezierCurveTo(-1, -14, 0, -10, 0, -8);
+      ctx.bezierCurveTo(0, -10, 1, -14, 4, -14);
+      ctx.bezierCurveTo(12, -14, 10, -4, 0, 4);
+      ctx.fill(); ctx.stroke();
+    } else if (pt.kind === 'star') {
+      const r = pt.size * 0.7;
+      ctx.fillStyle = '#FFD166';
+      ctx.strokeStyle = '#FFFDF8';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 1.4); ctx.lineTo(r * 0.45, -r * 0.45);
+      ctx.lineTo(r * 1.4, 0); ctx.lineTo(r * 0.45, r * 0.45);
+      ctx.lineTo(0, r * 1.4); ctx.lineTo(-r * 0.45, r * 0.45);
+      ctx.lineTo(-r * 1.4, 0); ctx.lineTo(-r * 0.45, -r * 0.45);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    } else {
+      ctx.fillStyle = '#FFD166';
+      ctx.beginPath(); ctx.arc(0, 0, pt.size * 0.45, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  for (let i = battle.fxQueue.length - 1; i >= 0; i--) {
+    const fx = battle.fxQueue[i];
+    fx.life -= dt;
+    if (fx.life <= 0) { battle.fxQueue.splice(i, 1); continue; }
+    const progress = 1 - fx.life / fx.maxLife;
+    const alpha = fx.life < 0.28 ? fx.life / 0.28 : 1;
+    let popScale = 1;
+    if (progress < 0.14) popScale = 0.4 + (progress / 0.14) * 1.05;
+    else if (progress < 0.28) popScale = 1.45 - ((progress - 0.14) / 0.14) * 0.45;
+    const fontSize = fx.kind === 'combo' ? 25 : fx.kind === 'crit' ? 23 : 16;
+    const px = w * fx.xRatio;
+    const py = h * fx.yRatio - Math.sin(Math.min(1, progress * 1.4) * Math.PI * 0.5) * 30;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(px, py);
+    ctx.scale(popScale, popScale);
+    ctx.font = `900 ${fontSize}px "PingFang TC", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = fx.kind === 'combo' || fx.kind === 'crit' ? '#3B2E2A' : '#FFFDF8';
+    ctx.lineWidth = fx.kind === 'combo' ? 6 : 5;
+    ctx.strokeText(fx.text, 0, 0);
+    ctx.fillStyle = fx.color;
+    ctx.fillText(fx.text, 0, 0);
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+/* =========================================================================
+   9. UI 互動視窗（隊伍、豬豬牧場、隨身料理鍋、技能道場、圖鑑、日夜切換）
+   ========================================================================= */
+function updateExploreHud() {
+  const lead = getLeadPiggy();
+  if (!lead) return;
+  renderPiggyPortrait(document.getElementById('hud-lead-icon'), lead.speciesId, 36, lead.isShiny, lead.accessory);
+  document.getElementById('hud-lead-name').textContent = (lead.isShiny ? '✨' : '') + lead.name;
+
+  const badgeEl = document.getElementById('hud-master-badge');
+  const badges = (state.chapter1Badge ? '🏅' : '') + (state.chapter2Badge ? '♨️' : '');
+  badgeEl.textContent = badges;
+  badgeEl.classList.toggle('hidden', badges.length === 0);
+
+  document.getElementById('hud-lead-lv').textContent = `Lv.${lead.level}`;
+  const pct = Math.max(0, Math.round((lead.hp / lead.maxHp) * 100));
+  const bar = document.getElementById('hud-lead-hp-bar');
+  bar.style.width = pct + '%';
+  bar.style.background = pct > 50 ? '#55B874' : pct > 25 ? '#F2B84B' : '#E56343';
+  document.getElementById('hud-lead-hp-text').textContent = `HP ${lead.hp}/${lead.maxHp}`;
+  document.getElementById('hud-party-count').textContent = state.party.length;
+
+  const extra = [];
+  if (state.bag.wildTruffles > 0) extra.push(`🌰×${state.bag.wildTruffles}`);
+  if (state.bag.sweetBerries > 0) extra.push(`🫐×${state.bag.sweetBerries}`);
+  if (state.bag.miracleFruits > 0) extra.push(`🌟×${state.bag.miracleFruits}`);
+  document.getElementById('explore-bag-summary').textContent =
+    `🍙×${state.bag.truffles} 🍯×${state.bag.apples}` + (extra.length ? ' ' + extra.join(' ') : '');
+
+  const hintEl = document.getElementById('explore-hint');
+  if (hintEl) {
+    hintEl.innerHTML = state.currentMap === 'lava_spa'
+      ? '🌋 熔岩溫泉鄉 · 中央治癒泉<br>北方大湯屋挑戰阿梅 · 西側回新手村'
+      : '點地圖移動 · 村北治癒泉/道場<br>村西牧場 · 村東果園/溫泉鄉';
+  }
+}
+
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById('toast-banner');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+function buildStarterPicker() {
+  const grid = document.getElementById('starter-grid');
+  grid.innerHTML = '';
+  STARTER_SPECIES.forEach(spId => {
+    const sp = SPECIES_DB[spId];
+    const el = ELEMENT_INFO[sp.element];
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'starter-card';
+    card.innerHTML = `
+      <canvas width="72" height="72" style="width:72px;height:72px;"></canvas>
+      <div style="font-size:15px;font-weight:800;">${sp.name}</div>
+      <span class="skill-type-label ${el.badgeClass}">${el.label}屬性</span>
+      <div style="font-size:11px;color:var(--ink-muted);line-height:1.3;">${sp.habitat}</div>
+    `;
+    renderPiggyPortrait(card.querySelector('canvas'), spId, 72);
+
+    card.addEventListener('click', () => {
+      SoundFX.oink();
+      setTimeout(() => SoundFX.catchWin(), 180);
+      const starter = createPiggyInstance(spId, 3);
+      state.party = [starter];
+      state.activeIndex = 0;
+      state.dexCaught.add(spId);
+      state.dexSeen.add(spId);
+      state.mode = 'EXPLORE';
+
+      document.getElementById('starter-modal').classList.add('hidden');
+      updateExploreHud();
+      saveGameState(true);
+      const tr = TRAITS_DB[starter.trait];
+      showToast(`🐷 與【${tr.icon}${tr.name}】的 ${sp.name} 出發探索吧！`);
+    });
+    grid.appendChild(card);
+  });
+}
+
+let forcedSwitchMode = false;
+function openPartyModal(forceSwitch = false) {
+  forcedSwitchMode = forceSwitch;
+  const modal = document.getElementById('party-modal');
+  const list = document.getElementById('party-list');
+  document.getElementById('party-modal-count').textContent = state.party.length;
+  document.getElementById('btn-close-party').style.visibility = forceSwitch ? 'hidden' : 'visible';
+  document.getElementById('party-modal-footer').style.display = state.mode === 'BATTLE' ? 'none' : 'flex';
+  document.getElementById('party-miracle-hint').textContent = `🌟 奇蹟果實 ×${state.bag.miracleFruits}`;
+  document.getElementById('party-ranch-count').textContent = state.ranchPigs.length;
+  list.innerHTML = '';
+
+  state.party.forEach((pig, idx) => {
+    const isLead = idx === state.activeIndex;
+    const el = ELEMENT_INFO[pig.element];
+    const trait = TRAITS_DB[pig.trait] || TRAITS_DB.jolly;
+    const acc = pig.accessory ? ACCESSORIES_DB[pig.accessory] : null;
+    const row = document.createElement('div');
+    row.className = 'party-row' + (isLead ? ' active' : '');
+
+    row.innerHTML = `
+      <canvas width="48" height="48" style="width:48px;height:48px;flex-shrink:0;"></canvas>
+      <div class="party-info">
+        <div class="party-name-line" style="flex-wrap:wrap;">
+          <span>${pig.name}</span>
+          ${pig.isShiny ? '<span class="shiny-pill">✨ 閃光</span>' : ''}
+          <span class="skill-type-label ${el.badgeClass}">${el.label}</span>
+          <span class="trait-pill" title="${trait.desc}">${trait.icon} ${trait.name}</span>
+          ${acc ? `<span class="accessory-pill">${acc.icon} ${acc.name}</span>` : ''}
+          <span class="tabular-nums" style="font-size:12px;color:var(--ink-muted);">Lv.${pig.level}</span>
+        </div>
+        <div class="hud-hp-track" style="width:100%;max-width:140px;margin-bottom:3px;">
+          <div class="hud-hp-fill" style="width:${Math.round((pig.hp/pig.maxHp)*100)}%;"></div>
+        </div>
+        <div class="tabular-nums" style="font-size:11px;color:var(--ink-muted);font-weight:700;">
+          HP ${pig.hp}/${pig.maxHp} · 攻${pig.atk} 防${pig.def} 速${pig.spd} · EXP ${pig.xp}/${pig.xpNext}${isLead ? ' · 出戰中' : ''}
+        </div>
+      </div>
+      <div class="party-actions" style="flex-wrap:wrap;justify-content:flex-end;"></div>
+    `;
+
+    renderPiggyPortrait(row.querySelector('canvas'), pig.speciesId, 48, pig.isShiny, pig.accessory);
+    const actions = row.querySelector('.party-actions');
+
+    if (state.mode !== 'BATTLE') {
+      const dojoBtn = document.createElement('button');
+      dojoBtn.type = 'button';
+      dojoBtn.className = 'mini-action-btn dojo';
+      dojoBtn.textContent = '⚡ 技能';
+      dojoBtn.addEventListener('click', () => {
+        SoundFX.tap();
+        modal.classList.add('hidden');
+        openDojoModal(pig.uid);
+      });
+      actions.appendChild(dojoBtn);
+    }
+
+    if (state.mode !== 'BATTLE' && state.bag.miracleFruits > 0) {
+      const miracleBtn = document.createElement('button');
+      miracleBtn.type = 'button';
+      miracleBtn.className = 'mini-action-btn miracle';
+      miracleBtn.textContent = '🌟 餵果實';
+      miracleBtn.addEventListener('click', () => {
+        state.bag.miracleFruits -= 1;
+        pig.hp = pig.maxHp;
+        pig.status = null;
+        const res = awardPiggyXp(pig, 65, true);
+        updateExploreHud();
+        saveGameState(true);
+        openPartyModal(false);
+        if (res.evolvedToName) {
+          SoundFX.evolve();
+          triggerHaptic([40, 30, 40, 30, 80]);
+          showToast(`✨ 餵食奇蹟果實！豬豬進化成了【${res.evolvedToName}】(Lv.${pig.level}) 並回復滿血！`);
+        } else {
+          SoundFX.evolve();
+          triggerHaptic([25, 30, 45]);
+          showToast(`🌟 ${pig.name} 獲得大量經驗值升至 Lv.${pig.level}，體力全滿！`);
+        }
+        processPendingSkillLearns();
+      });
+      actions.appendChild(miracleBtn);
+    }
+
+    const healBtn = document.createElement('button');
+    healBtn.type = 'button';
+    healBtn.className = 'mini-action-btn heal';
+    healBtn.textContent = '🍯 回復';
+    healBtn.disabled = state.bag.apples <= 0 || pig.hp >= pig.maxHp || pig.hp <= 0;
+    healBtn.addEventListener('click', () => {
+      state.bag.apples -= 1;
+      pig.hp = Math.min(pig.maxHp, pig.hp + 28);
+      pig.status = null;
+      SoundFX.heal();
+      updateExploreHud();
+      saveGameState(true);
+      if (state.mode === 'BATTLE') {
+        renderBattleUI();
+        setBattleLog(`🍯 使用蜂蜜蘋果！${pig.name} 恢復了體力！`);
+        modal.classList.add('hidden');
+        battle.phase = 'ANIMATING';
+        setTimeout(() => runEnemyTurn(), 850);
+      } else {
+        openPartyModal(false);
+      }
+    });
+    actions.appendChild(healBtn);
+
+    if (!isLead && pig.hp > 0) {
+      const switchBtn = document.createElement('button');
+      switchBtn.type = 'button';
+      switchBtn.className = 'mini-action-btn lead';
+      switchBtn.textContent = '上場';
+      switchBtn.addEventListener('click', () => {
+        state.activeIndex = idx;
+        SoundFX.oink();
+        modal.classList.add('hidden');
+        updateExploreHud();
+        saveGameState(true);
+        if (state.mode === 'BATTLE') {
+          renderBattleUI();
+          setBattleLog(`上吧，【${pig.name}】！`);
+          if (!forcedSwitchMode) {
+            battle.phase = 'ANIMATING';
+            setTimeout(() => runEnemyTurn(), 850);
+          } else {
+            battle.phase = 'PLAYER_INPUT';
+            renderBattleUI();
+          }
+        } else {
+          showToast(`🐷 已將【${pig.name}】設為領隊跟班！`);
+        }
+      });
+      actions.appendChild(switchBtn);
+    }
+
+    list.appendChild(row);
+  });
+
+  modal.classList.remove('hidden');
+}
+
+/* -------------------------------------------------------------------------
+   9.1 全螢幕「豬豬牧場」介面（寄放箱與 3 隻出戰隊伍編成 + Canvas 互動散步）
+   ------------------------------------------------------------------------- */
+const ranchCanvas = document.getElementById('ranch-canvas');
+const ranchCtx = ranchCanvas.getContext('2d');
+let ranchActors = [];
+let ranchHearts = [];
+const ranchExpandedUids = new Set();
+
+function syncRanchActors() {
+  const prevMap = new Map(ranchActors.map(a => [a.uid, a]));
+  ranchActors = state.ranchPigs.map((pig, i) => {
+    const old = prevMap.get(pig.uid);
+    if (old) {
+      old.pig = pig;
+      return old;
+    }
+    const rx = 0.16 + ((i * 0.23) % 0.68);
+    const ry = 0.56 + ((i * 0.17) % 0.28);
+    return {
+      uid: pig.uid,
+      pig,
+      xRatio: rx,
+      yRatio: ry,
+      targetXRatio: rx,
+      targetYRatio: ry,
+      facing: i % 2 === 0 ? 1 : -1,
+      waitTimer: 0.8 + i * 0.6,
+      jumpTimer: 0
+    };
+  });
+}
+
+function openRanchModal() {
+  player.path = [];
+  player.targetPin = null;
+  document.getElementById('party-modal').classList.add('hidden');
+  SoundFX.oink();
+  syncRanchActors();
+  renderRanchLists();
+  document.getElementById('ranch-modal').classList.remove('hidden');
+  resizeCanvases();
+}
+
+function closeRanchModal() {
+  SoundFX.tap();
+  player.ranchPromptCooldown = 3.2;
+  document.getElementById('ranch-modal').classList.add('hidden');
+  updateExploreHud();
+  saveGameState(true);
+}
+
+ranchCanvas.addEventListener('pointerdown', (e) => {
+  const rect = ranchCanvas.getBoundingClientRect();
+  const lx = e.clientX - rect.left;
+  const ly = e.clientY - rect.top;
+  const w = rect.width || 360;
+  const h = rect.height || 220;
+
+  let hitActor = null;
+  let bestDist = 36;
+  ranchActors.forEach(a => {
+    const d = Math.hypot(lx - a.xRatio * w, ly - a.yRatio * h);
+    if (d < bestDist) {
+      bestDist = d;
+      hitActor = a;
+    }
+  });
+
+  if (hitActor) {
+    hitActor.jumpTimer = 0.52;
+    SoundFX.oink();
+    triggerHaptic(20);
+    for (let i = 0; i < 3; i++) {
+      ranchHearts.push({
+        x: hitActor.xRatio * w + (Math.random() - 0.5) * 22,
+        y: hitActor.yRatio * h - 18,
+        vy: -24 - Math.random() * 14,
+        life: 0.9
+      });
+    }
+    document.getElementById('ranch-stage-badge').textContent =
+      `🩷 ${hitActor.pig.isShiny ? '✨' : ''}${hitActor.pig.name} 開心地哼哼叫！`;
+  }
+});
+
+function updateAndDrawRanch(dt, time) {
+  const rect = ranchCanvas.getBoundingClientRect();
+  const w = rect.width || 360;
+  const h = rect.height || 220;
+  const nightNow = isNightMode();
+  const ctx = ranchCtx;
+
+  ctx.clearRect(0, 0, w, h);
+
+  // 天空與草地背景
+  const sky = ctx.createLinearGradient(0, 0, 0, h * 0.42);
+  if (nightNow) {
+    sky.addColorStop(0, '#1D224E');
+    sky.addColorStop(1, '#3B4278');
+  } else {
+    sky.addColorStop(0, '#CBEBF7');
+    sky.addColorStop(1, '#EFF8E5');
+  }
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, w, h * 0.44);
+
+  ctx.fillStyle = nightNow ? '#4F7A54' : '#9ED682';
+  ctx.fillRect(0, h * 0.40, w, h * 0.60);
+
+  if (nightNow) {
+    ctx.fillStyle = '#FFF5C4';
+    ctx.beginPath(); ctx.arc(w * 0.85, h * 0.16, 11, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // 後方牧場紅頂穀倉
+  ctx.save();
+  ctx.strokeStyle = '#4A352F';
+  ctx.lineWidth = 2.4;
+  ctx.fillStyle = '#FFF3DF';
+  ctx.beginPath(); ctx.roundRect(w * 0.12, h * 0.22, 62, 42, 6); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#E56343';
+  ctx.beginPath(); ctx.moveTo(w * 0.10, h * 0.24); ctx.lineTo(w * 0.12 + 31, h * 0.06); ctx.lineTo(w * 0.14 + 62, h * 0.24); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#8B5A2B';
+  ctx.beginPath(); ctx.roundRect(w * 0.12 + 22, h * 0.22 + 18, 18, 24, 4); ctx.fill(); ctx.stroke();
+  ctx.restore();
+
+  // 木柵欄圍牆
+  ctx.save();
+  ctx.strokeStyle = '#5C3D28';
+  ctx.lineWidth = 1.8;
+  ctx.fillStyle = '#C68B59';
+  ctx.fillRect(10, h * 0.42, w - 20, 6);
+  ctx.strokeRect(10, h * 0.42, w - 20, 6);
+  for (let px = 16; px < w - 16; px += 34) {
+    ctx.fillStyle = '#A47148';
+    ctx.fillRect(px, h * 0.38, 8, 18);
+    ctx.strokeRect(px, h * 0.38, 8, 18);
+  }
+  ctx.restore();
+
+  if (ranchActors.length === 0) {
+    ctx.fillStyle = nightNow ? 'rgba(255,253,248,0.85)' : 'rgba(59,46,42,0.58)';
+    ctx.font = '700 13px "PingFang TC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('牧場裡目前空空的，去野外收服更多小豬吧！', w * 0.5, h * 0.72);
+  }
+
+  ranchActors.forEach((a, idx) => {
+    if (a.jumpTimer > 0) a.jumpTimer = Math.max(0, a.jumpTimer - dt);
+    const dx = a.targetXRatio - a.xRatio;
+    const dy = a.targetYRatio - a.yRatio;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 0.01) {
+      const spd = 0.08;
+      a.xRatio += (dx / dist) * spd * dt;
+      a.yRatio += (dy / dist) * spd * dt;
+      if (Math.abs(dx) > 0.002) a.facing = dx > 0 ? 1 : -1;
+    } else {
+      a.waitTimer -= dt;
+      if (a.waitTimer <= 0) {
+        a.targetXRatio = 0.14 + Math.random() * 0.72;
+        a.targetYRatio = 0.55 + Math.random() * 0.32;
+        a.waitTimer = 1.6 + Math.random() * 2.4;
+      }
+    }
+    const jumpY = a.jumpTimer > 0 ? Math.sin((a.jumpTimer / 0.52) * Math.PI) * 18 : 0;
+    drawPiggy(ctx, a.pig.speciesId, a.xRatio * w, a.yRatio * h - jumpY, 0.76, {
+      time, facing: a.facing, phase: idx * 1.1,
+      isShiny: a.pig.isShiny, accessory: a.pig.accessory, nightMode: nightNow
+    });
+  });
+
+  // 飄浮愛心
+  for (let i = ranchHearts.length - 1; i >= 0; i--) {
+    const ht = ranchHearts[i];
+    ht.life -= dt;
+    ht.y += ht.vy * dt;
+    if (ht.life <= 0) { ranchHearts.splice(i, 1); continue; }
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, ht.life));
+    ctx.font = '15px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('🩷', ht.x, ht.y);
+    ctx.restore();
+  }
+}
+
+function buildRanchPigCard(pig, inParty, idx) {
+  const isLead = inParty && idx === state.activeIndex;
+  const el = ELEMENT_INFO[pig.element];
+  const trait = TRAITS_DB[pig.trait] || TRAITS_DB.jolly;
+  const acc = pig.accessory ? ACCESSORIES_DB[pig.accessory] : null;
+  const card = document.createElement('div');
+  card.className = 'ranch-card' + (isLead ? ' active' : '');
+
+  const skillChips = (pig.skills || []).map(sid => {
+    const sk = SKILLS_DB[sid];
+    if (!sk) return '';
+    return `<div class="ranch-skill-chip"><strong>${sk.name}</strong><br><span style="color:var(--ink-muted);">${sk.desc}</span></div>`;
+  }).join('');
+
+  const expanded = ranchExpandedUids.has(pig.uid);
+  card.innerHTML = `
+    <div class="ranch-card-top">
+      <canvas width="48" height="48" style="width:48px;height:48px;flex-shrink:0;"></canvas>
+      <div class="party-info">
+        <div class="party-name-line" style="flex-wrap:wrap;">
+          <span>${pig.name}</span>
+          ${pig.isShiny ? '<span class="shiny-pill">✨ 閃光</span>' : ''}
+          <span class="skill-type-label ${el.badgeClass}">${el.label}</span>
+          <span class="trait-pill">${trait.icon} ${trait.name}</span>
+          ${acc ? `<span class="accessory-pill">${acc.icon} ${acc.name}</span>` : ''}
+          <span class="tabular-nums" style="font-size:12px;color:var(--ink-muted);">Lv.${pig.level}</span>
+        </div>
+        <div class="tabular-nums" style="font-size:11px;color:var(--ink-muted);font-weight:700;">
+          HP ${pig.hp}/${pig.maxHp} · 攻${pig.atk} 防${pig.def} 速${pig.spd} · EXP ${pig.xp}/${pig.xpNext}${isLead ? ' · 領隊' : ''}
+        </div>
+      </div>
+    </div>
+    <div class="ranch-card-actions"></div>
+    <div class="ranch-detail-panel ${expanded ? '' : 'hidden'}">
+      <div style="font-weight:800;color:var(--ink-main);">性格加成：${trait.icon} ${trait.name}（${trait.desc}）</div>
+      <div class="ranch-skills-grid">${skillChips}</div>
+    </div>
+  `;
+
+  renderPiggyPortrait(card.querySelector('canvas'), pig.speciesId, 48, pig.isShiny, pig.accessory);
+  const actions = card.querySelector('.ranch-card-actions');
+
+  if (inParty) {
+    if (!isLead && pig.hp > 0) {
+      const leadBtn = document.createElement('button');
+      leadBtn.type = 'button';
+      leadBtn.className = 'mini-action-btn lead';
+      leadBtn.textContent = '設為領隊';
+      leadBtn.addEventListener('click', () => {
+        state.activeIndex = idx;
+        SoundFX.oink();
+        renderRanchLists();
+        updateExploreHud();
+        saveGameState(true);
+      });
+      actions.appendChild(leadBtn);
+    }
+    const depositBtn = document.createElement('button');
+    depositBtn.type = 'button';
+    depositBtn.className = 'mini-action-btn';
+    depositBtn.textContent = '放入牧場';
+    depositBtn.disabled = state.party.length <= 1;
+    depositBtn.addEventListener('click', () => {
+      if (state.party.length <= 1) return;
+      const [removed] = state.party.splice(idx, 1);
+      if (state.activeIndex >= state.party.length) state.activeIndex = 0;
+      else if (idx < state.activeIndex) state.activeIndex -= 1;
+      state.ranchPigs.push(removed);
+      SoundFX.tap();
+      syncRanchActors();
+      renderRanchLists();
+      updateExploreHud();
+      saveGameState(true);
+      showToast(`🏡 已將【${removed.name}】放入牧場草地休息！`);
+    });
+    actions.appendChild(depositBtn);
+  } else {
+    const joinBtn = document.createElement('button');
+    joinBtn.type = 'button';
+    joinBtn.className = 'mini-action-btn lead';
+    joinBtn.textContent = '加入隊伍';
+    joinBtn.disabled = state.party.length >= MAX_PARTY_SIZE;
+    joinBtn.addEventListener('click', () => {
+      if (state.party.length >= MAX_PARTY_SIZE) {
+        showToast('隨行隊伍最多 3 隻！請先將一隻夥伴放入牧場。');
+        return;
+      }
+      const [joined] = state.ranchPigs.splice(idx, 1);
+      state.party.push(joined);
+      SoundFX.oink();
+      syncRanchActors();
+      renderRanchLists();
+      updateExploreHud();
+      saveGameState(true);
+      showToast(`⚔️ 【${joined.name}】已加入隨行出戰隊伍！`);
+    });
+    actions.appendChild(joinBtn);
+  }
+
+  const dojoBtn = document.createElement('button');
+  dojoBtn.type = 'button';
+  dojoBtn.className = 'mini-action-btn dojo';
+  dojoBtn.textContent = '⚡ 技能';
+  dojoBtn.addEventListener('click', () => {
+    SoundFX.tap();
+    openDojoModal(pig.uid);
+  });
+  actions.appendChild(dojoBtn);
+
+  if (state.bag.miracleFruits > 0) {
+    const feedBtn = document.createElement('button');
+    feedBtn.type = 'button';
+    feedBtn.className = 'mini-action-btn miracle';
+    feedBtn.textContent = '🌟 餵果實';
+    feedBtn.addEventListener('click', () => {
+      state.bag.miracleFruits -= 1;
+      pig.hp = pig.maxHp;
+      pig.status = null;
+      const res = awardPiggyXp(pig, 65, true);
+      SoundFX.evolve();
+      triggerHaptic([25, 30, 45]);
+      syncRanchActors();
+      renderRanchLists();
+      updateExploreHud();
+      saveGameState(true);
+      showToast(res.evolvedToName
+        ? `✨ 餵食奇蹟果實！進化成了【${res.evolvedToName}】！`
+        : `🌟 ${pig.name} 升至 Lv.${pig.level}，體力全滿！`);
+      processPendingSkillLearns();
+    });
+    actions.appendChild(feedBtn);
+  }
+
+  const detailBtn = document.createElement('button');
+  detailBtn.type = 'button';
+  detailBtn.className = 'mini-action-btn';
+  detailBtn.textContent = expanded ? '收起詳情' : '詳情';
+  detailBtn.addEventListener('click', () => {
+    SoundFX.tap();
+    if (ranchExpandedUids.has(pig.uid)) ranchExpandedUids.delete(pig.uid);
+    else ranchExpandedUids.add(pig.uid);
+    renderRanchLists();
+  });
+  actions.appendChild(detailBtn);
+
+  return card;
+}
+
+function renderRanchLists() {
+  document.getElementById('ranch-miracle-hint').textContent = `隨行上限 3 隻 · 🌟 奇蹟果實 ×${state.bag.miracleFruits}`;
+  document.getElementById('ranch-party-count').textContent = `${state.party.length}/${MAX_PARTY_SIZE}`;
+  document.getElementById('ranch-box-count').textContent = `${state.ranchPigs.length} 隻`;
+
+  const partyList = document.getElementById('ranch-party-list');
+  partyList.innerHTML = '';
+  state.party.forEach((pig, idx) => partyList.appendChild(buildRanchPigCard(pig, true, idx)));
+
+  const boxList = document.getElementById('ranch-box-list');
+  boxList.innerHTML = '';
+  if (state.ranchPigs.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'ranch-empty-box';
+    empty.textContent = '牧場寄放箱目前沒有其他豬豬。當收服第 4 隻以上的新夥伴時，會自動傳送到這裡散步喔！';
+    boxList.appendChild(empty);
+  } else {
+    state.ranchPigs.forEach((pig, idx) => boxList.appendChild(buildRanchPigCard(pig, false, idx)));
+  }
+}
+
+/* -------------------------------------------------------------------------
+   9.2 隨身料理鍋與可愛飾品系統 (v1.3)
+   ------------------------------------------------------------------------- */
+let selectedKitchenPigUid = null;
+
+function openKitchenModal() {
+  const allPigs = [...state.party, ...state.ranchPigs];
+  if (allPigs.length === 0) return;
+  if (!allPigs.some(p => p.uid === selectedKitchenPigUid)) {
+    selectedKitchenPigUid = getLeadPiggy()?.uid || allPigs[0].uid;
+  }
+  renderKitchenModal();
+  document.getElementById('kitchen-modal').classList.remove('hidden');
+}
+
+function renderKitchenModal() {
+  const allPigs = [...state.party, ...state.ranchPigs];
+  const targetPig = findPiggyByUid(selectedKitchenPigUid) || allPigs[0];
+  if (!targetPig) return;
+  selectedKitchenPigUid = targetPig.uid;
+
+  document.getElementById('kitchen-pantry-bar').innerHTML = `
+    <span>🌰 野生松露 ×${state.bag.wildTruffles}</span>
+    <span>🫐 香甜漿果 ×${state.bag.sweetBerries}</span>
+    <span>🌟 奇蹟果實 ×${state.bag.miracleFruits}</span>
+  `;
+
+  renderPiggyPortrait(
+    document.getElementById('kitchen-preview-canvas'),
+    targetPig.speciesId, 76, targetPig.isShiny, targetPig.accessory
+  );
+
+  const trait = TRAITS_DB[targetPig.trait] || TRAITS_DB.jolly;
+  const acc = targetPig.accessory ? ACCESSORIES_DB[targetPig.accessory] : null;
+  document.getElementById('kitchen-preview-info').innerHTML = `
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+      <strong style="font-size:15px;">${targetPig.isShiny ? '✨' : ''}${targetPig.name}</strong>
+      <span style="font-size:12px;font-weight:800;color:var(--ink-muted);">Lv.${targetPig.level}</span>
+      <span class="trait-pill">${trait.icon} ${trait.name}</span>
+      ${acc ? `<span class="accessory-pill">${acc.icon} ${acc.name}</span>` : ''}
+    </div>
+    <div class="stat-chips tabular-nums">
+      <span class="stat-chip">HP ${targetPig.hp}/${targetPig.maxHp}</span>
+      <span class="stat-chip">攻 ${targetPig.atk}${targetPig.bonusAtk ? `(+${targetPig.bonusAtk})` : ''}</span>
+      <span class="stat-chip">防 ${targetPig.def}</span>
+      <span class="stat-chip">速 ${targetPig.spd}${targetPig.bonusSpd ? `(+${targetPig.bonusSpd})` : ''}</span>
+    </div>
+  `;
+
+  const strip = document.getElementById('kitchen-pig-strip');
+  strip.innerHTML = '';
+  allPigs.forEach(pig => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'kitchen-pig-chip' + (pig.uid === targetPig.uid ? ' selected' : '');
+    chip.innerHTML = `
+      <canvas width="40" height="40" style="width:40px;height:40px;"></canvas>
+      <span>${pig.isShiny ? '✨' : ''}${pig.name}</span>
+    `;
+    renderPiggyPortrait(chip.querySelector('canvas'), pig.speciesId, 40, pig.isShiny, pig.accessory);
+    chip.addEventListener('click', () => {
+      SoundFX.tap();
+      selectedKitchenPigUid = pig.uid;
+      renderKitchenModal();
+    });
+    strip.appendChild(chip);
+  });
+
+  const recipeList = document.getElementById('kitchen-recipe-list');
+  recipeList.innerHTML = '';
+  const costLabels = { wildTruffles: '🌰 野生松露', sweetBerries: '🫐 香甜漿果', miracleFruits: '🌟 奇蹟果實' };
+
+  RECIPES_DB.forEach(rec => {
+    let canCook = true;
+    const costPills = Object.entries(rec.cost).map(([k, req]) => {
+      const have = state.bag[k] || 0;
+      if (have < req) canCook = false;
+      return `<span class="recipe-cost-pill ${have < req ? 'missing' : ''}">${costLabels[k]} ${have}/${req}</span>`;
+    }).join('');
+
+    const card = document.createElement('div');
+    card.className = 'recipe-card';
+    card.innerHTML = `
+      <div class="recipe-head">
+        <div style="font-size:15px;font-weight:900;">${rec.icon} ${rec.name}</div>
+        <div class="recipe-cost-row">${costPills}</div>
+      </div>
+      <div style="font-size:12px;font-weight:700;color:var(--ink-muted);">${rec.effectDesc}</div>
+      <button class="cook-btn" type="button" ${canCook ? '' : 'disabled'}>
+        ${canCook ? `🍳 烹飪並餵給 ${targetPig.name}` : '食材不足（打敗野生豬豬或採果樹可得）'}
+      </button>
+    `;
+    card.querySelector('.cook-btn').addEventListener('click', () => cookRecipe(rec.id));
+    recipeList.appendChild(card);
+  });
+}
+
+function cookRecipe(recipeId) {
+  const rec = RECIPES_DB.find(r => r.id === recipeId);
+  const pig = findPiggyByUid(selectedKitchenPigUid);
+  if (!rec || !pig) return;
+
+  for (const [k, req] of Object.entries(rec.cost)) {
+    if ((state.bag[k] || 0) < req) {
+      showToast('食材數量不足喔！');
+      return;
+    }
+  }
+  for (const [k, req] of Object.entries(rec.cost)) {
+    state.bag[k] -= req;
+  }
+
+  let extraMsg = '';
+  if (rec.id === 'truffle_steak') {
+    pig.bonusAtk = (pig.bonusAtk || 0) + 2;
+    recalcPiggyStats(pig, false);
+    extraMsg = '基礎攻擊 +2';
+  } else if (rec.id === 'berry_soda') {
+    pig.bonusSpd = (pig.bonusSpd || 0) + 2;
+    recalcPiggyStats(pig, false);
+    extraMsg = '基礎速度 +2';
+  } else if (rec.id === 'miracle_stew') {
+    const needed = Math.max(20, pig.xpNext - pig.xp);
+    const res = awardPiggyXp(pig, needed, true);
+    pig.hp = pig.maxHp;
+    pig.status = null;
+    extraMsg = res.evolvedToName ? `升級並進化成【${res.evolvedToName}】` : `升到 Lv.${pig.level} 並回滿血`;
+  }
+
+  if (rec.accessory && ACCESSORIES_DB[rec.accessory]) {
+    pig.accessory = rec.accessory;
+  }
+
+  SoundFX.evolve();
+  triggerHaptic([30, 25, 50]);
+  updateExploreHud();
+  saveGameState(true);
+  renderKitchenModal();
+  const accInfo = rec.accessory ? `並戴上【${ACCESSORIES_DB[rec.accessory].name}】` : '';
+  showToast(`${rec.icon} ${pig.name} 享用了${rec.name}！${extraMsg}${accInfo}！`);
+  processPendingSkillLearns();
+}
+
+/* -------------------------------------------------------------------------
+   9.3 技能道場與 Lv.5/Lv.8/Lv.12 技能領悟/遺忘系統 (v1.4)
+   ------------------------------------------------------------------------- */
+let selectedDojoPigUid = null;
+
+function openDojoModal(preferredUid = null) {
+  player.path = [];
+  player.targetPin = null;
+  const allPigs = [...state.party, ...state.ranchPigs];
+  if (allPigs.length === 0) return;
+  if (preferredUid && findPiggyByUid(preferredUid)) {
+    selectedDojoPigUid = preferredUid;
+  } else if (!allPigs.some(p => p.uid === selectedDojoPigUid)) {
+    selectedDojoPigUid = getLeadPiggy()?.uid || allPigs[0].uid;
+  }
+  renderDojoModal();
+  document.getElementById('dojo-modal').classList.remove('hidden');
+}
+
+function renderDojoModal() {
+  const allPigs = [...state.party, ...state.ranchPigs];
+  const pig = findPiggyByUid(selectedDojoPigUid) || allPigs[0];
+  if (!pig) return;
+  selectedDojoPigUid = pig.uid;
+  syncPiggyLearnedPool(pig);
+
+  const strip = document.getElementById('dojo-pig-strip');
+  strip.innerHTML = '';
+  allPigs.forEach(p => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'kitchen-pig-chip' + (p.uid === pig.uid ? ' selected' : '');
+    chip.innerHTML = `<canvas width="40" height="40" style="width:40px;height:40px;"></canvas><span>${p.isShiny ? '✨' : ''}${p.name}</span>`;
+    renderPiggyPortrait(chip.querySelector('canvas'), p.speciesId, 40, p.isShiny, p.accessory);
+    chip.addEventListener('click', () => {
+      SoundFX.tap();
+      selectedDojoPigUid = p.uid;
+      renderDojoModal();
+    });
+    strip.appendChild(chip);
+  });
+
+  renderPiggyPortrait(document.getElementById('dojo-preview-canvas'), pig.speciesId, 68, pig.isShiny, pig.accessory);
+  const el = ELEMENT_INFO[pig.element];
+  document.getElementById('dojo-preview-info').innerHTML = `
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+      <strong style="font-size:15px;">${pig.isShiny ? '✨' : ''}${pig.name}</strong>
+      <span class="skill-type-label ${el.badgeClass}">${el.label}</span>
+      <span style="font-size:12px;font-weight:800;color:var(--ink-muted);">Lv.${pig.level}</span>
+    </div>
+    <div style="font-size:11.5px;font-weight:700;color:var(--ink-muted);">
+      已裝備 ${pig.skills.length}/4 招 · 技能池共 ${pig.learnedSkills.length} 招（達 Lv.5 / Lv.8 / Lv.12 會領悟新招）
+    </div>
+  `;
+
+  const eqGrid = document.getElementById('dojo-equipped-grid');
+  eqGrid.innerHTML = '';
+  pig.skills.forEach((skId, idx) => {
+    const sk = SKILLS_DB[skId];
+    if (!sk) return;
+    const sel = ELEMENT_INFO[sk.element];
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'dojo-skill-card equipped';
+    card.innerHTML = `
+      <div class="skill-top">
+        <span class="skill-name" style="font-size:13.5px;">${sk.name}</span>
+        <span class="dojo-slot-pill">招式 ${idx + 1}</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:4px;">
+        <span class="skill-type-label ${sel.badgeClass}">${sel.label}</span>
+        <span style="font-size:11px;color:var(--ink-muted);font-weight:700;">點擊卸下</span>
+      </div>
+      <div class="skill-desc" style="font-size:11px;">${sk.desc}</div>
+    `;
+    card.addEventListener('click', () => {
+      if (pig.skills.length <= 1) {
+        showToast('至少必須保留 1 個戰鬥技能喔！');
+        return;
+      }
+      pig.skills.splice(idx, 1);
+      SoundFX.tap();
+      saveGameState(true);
+      renderDojoModal();
+    });
+    eqGrid.appendChild(card);
+  });
+
+  const poolGrid = document.getElementById('dojo-pool-grid');
+  poolGrid.innerHTML = '';
+  pig.learnedSkills.forEach(skId => {
+    const sk = SKILLS_DB[skId];
+    if (!sk) return;
+    const sel = ELEMENT_INFO[sk.element];
+    const isEq = pig.skills.includes(skId);
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'dojo-skill-card' + (isEq ? ' equipped' : '');
+    card.disabled = isEq;
+    card.innerHTML = `
+      <div class="skill-top">
+        <span class="skill-name" style="font-size:13.5px;">${sk.name}</span>
+        <span class="skill-type-label ${sel.badgeClass}">${sel.label}</span>
+      </div>
+      <div class="skill-desc" style="font-size:11px;">${sk.desc}</div>
+      <div style="font-size:10.5px;font-weight:800;color:${isEq ? '#2D7A47' : '#1F4788'};">
+        ${isEq ? '✔ 已裝備' : '＋ 點擊裝備'}
+      </div>
+    `;
+    card.addEventListener('click', () => {
+      if (pig.skills.includes(skId)) return;
+      if (pig.skills.length >= 4) {
+        showToast('已裝備滿 4 招！請先點擊上方任一招式卸下後再裝備。');
+        return;
+      }
+      pig.skills.push(skId);
+      SoundFX.catchWin();
+      saveGameState(true);
+      renderDojoModal();
+    });
+    poolGrid.appendChild(card);
+  });
+}
+
+let activeSkillLearnItem = null;
+function processPendingSkillLearns() {
+  const modal = document.getElementById('skill-forget-modal');
+  if (!modal.classList.contains('hidden')) return;
+  while (state.pendingSkillLearns.length > 0) {
+    const item = state.pendingSkillLearns.shift();
+    const pig = findPiggyByUid(item.pigUid);
+    const newSk = SKILLS_DB[item.skillId];
+    if (!pig || !newSk || pig.skills.includes(item.skillId)) continue;
+    if (pig.skills.length < 4) {
+      pig.skills.push(item.skillId);
+      saveGameState(true);
+      showToast(`💡 ${pig.name} 升到 Lv.${item.level} 學會了【${newSk.name}】！`);
+      continue;
+    }
+
+    activeSkillLearnItem = item;
+    const newEl = ELEMENT_INFO[newSk.element];
+    document.getElementById('skill-forget-desc').textContent =
+      `【${pig.name}】達到了 Lv.${item.level}，領悟了全新技能！`;
+    document.getElementById('skill-forget-new-card').innerHTML = `
+      <div class="dojo-skill-card equipped" style="width:100%;">
+        <div class="skill-top">
+          <span class="skill-name">✨ ${newSk.name}</span>
+          <span class="skill-type-label ${newEl.badgeClass}">${newEl.label}</span>
+        </div>
+        <div class="skill-desc">${newSk.desc}</div>
+      </div>
+    `;
+
+    const slotsEl = document.getElementById('skill-forget-slots');
+    slotsEl.innerHTML = '';
+    pig.skills.forEach((oldId, idx) => {
+      const oldSk = SKILLS_DB[oldId];
+      if (!oldSk) return;
+      const oldEl = ELEMENT_INFO[oldSk.element];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'dojo-skill-card';
+      btn.innerHTML = `
+        <div class="skill-top">
+          <span class="skill-name" style="font-size:13.5px;">${oldSk.name}</span>
+          <span class="skill-type-label ${oldEl.badgeClass}">${oldEl.label}</span>
+        </div>
+        <div class="skill-desc" style="font-size:11px;">${oldSk.desc}</div>
+        <div style="font-size:10.5px;font-weight:800;color:#C94524;">點擊遺忘此招</div>
+      `;
+      btn.addEventListener('click', () => {
+        pig.skills[idx] = item.skillId;
+        SoundFX.evolve();
+        modal.classList.add('hidden');
+        activeSkillLearnItem = null;
+        saveGameState(true);
+        showToast(`💡 ${pig.name} 忘記了「${oldSk.name}」，裝備了新技能【${newSk.name}】！`);
+        processPendingSkillLearns();
+      });
+      slotsEl.appendChild(btn);
+    });
+
+    modal.classList.remove('hidden');
+    SoundFX.evolve();
+    return;
+  }
+}
+
+document.getElementById('btn-skill-forget-skip').addEventListener('click', () => {
+  SoundFX.tap();
+  document.getElementById('skill-forget-modal').classList.add('hidden');
+  if (activeSkillLearnItem) {
+    const newSk = SKILLS_DB[activeSkillLearnItem.skillId];
+    activeSkillLearnItem = null;
+    if (newSk) showToast(`📜 【${newSk.name}】已收錄至技能道場，隨時可前往替換！`);
+  }
+  saveGameState(true);
+  processPendingSkillLearns();
+});
+
+/* -------------------------------------------------------------------------
+   9.4 圖鑑抽屜 (/14) 與日夜切換
+   ------------------------------------------------------------------------- */
+function openDexModal() {
+  const modal = document.getElementById('dex-modal');
+  const list = document.getElementById('dex-list');
+  document.getElementById('dex-count').textContent = state.dexCaught.size;
+  list.innerHTML = '';
+
+  const badge1 = document.createElement('div');
+  badge1.className = 'master-badge-banner' + (state.chapter1Badge ? '' : ' locked');
+  badge1.innerHTML = state.chapter1Badge
+    ? '<span style="font-size:22px;">🏅</span><div><div>已獲得【松露大師徽章】</div><div style="font-size:11px;font-weight:700;opacity:0.85;">第一章通關榮耀 · 已擊敗老農波比</div></div>'
+    : '<span style="font-size:20px;">🔒</span><div><div>第一章目標：挑戰秘密果園「老農波比」</div><div style="font-size:11px;font-weight:700;">勝出即可獲得榮譽【松露大師徽章】</div></div>';
+  list.appendChild(badge1);
+
+  const badge2 = document.createElement('div');
+  badge2.className = 'master-badge-banner' + (state.chapter2Badge ? '' : ' locked');
+  badge2.innerHTML = state.chapter2Badge
+    ? '<span style="font-size:22px;">♨️</span><div><div>已獲得【溫泉大師徽章】</div><div style="font-size:11px;font-weight:700;opacity:0.85;">第二章通關榮耀 · 已擊敗溫泉老闆娘阿梅</div></div>'
+    : '<span style="font-size:20px;">🔒</span><div><div>第二章目標：前往熔岩溫泉鄉挑戰「阿梅」</div><div style="font-size:11px;font-weight:700;">勝出即可獲得榮譽【溫泉大師徽章】</div></div>';
+  list.appendChild(badge2);
+
+  SPECIES_ORDER.forEach((spId) => {
+    const sp = SPECIES_DB[spId];
+    const caught = state.dexCaught.has(spId);
+    const seen = state.dexSeen.has(spId);
+    const hasShiny = state.dexShiny.has(spId);
+    const el = ELEMENT_INFO[sp.element];
+
+    const card = document.createElement('div');
+    card.className = 'dex-card' + (!caught && !seen ? ' locked' : '');
+    card.innerHTML = `
+      <canvas width="56" height="56" style="width:56px;height:56px;flex-shrink:0;"></canvas>
+      <div style="flex:1;min-width:0;">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px;">
+          <span style="font-size:12px;font-weight:800;color:var(--ink-muted);" class="tabular-nums">${sp.dexNo}</span>
+          <span style="font-size:15px;font-weight:800;">${caught || seen ? sp.name : '？？？'}</span>
+          <span class="skill-type-label ${el.badgeClass}">${el.label}</span>
+          ${hasShiny ? '<span class="shiny-pill">✨ 閃光</span>' : ''}
+          <span style="margin-left:auto;font-size:11px;font-weight:800;color:${caught ? '#2D7A47' : 'var(--ink-muted)'};">
+            ${caught ? '★ 已收服' : seen ? '已遇見' : '未發現'}
+          </span>
+        </div>
+        <div style="font-size:12px;color:var(--ink-muted);line-height:1.4;">
+          ${caught ? sp.lore : sp.habitat}
+        </div>
+      </div>
+    `;
+    renderPiggyPortrait(card.querySelector('canvas'), spId, 56, hasShiny);
+    list.appendChild(card);
+  });
+
+  modal.classList.remove('hidden');
+}
+
+function updateDayNightUI() {
+  const night = isNightMode();
+  document.getElementById('title-screen').classList.toggle('night-mode', night);
+  document.querySelectorAll('.daynight-toggle-btn').forEach(btn => {
+    btn.classList.toggle('night-active', night);
+    if (btn.id === 'btn-toggle-daynight') {
+      btn.textContent = night ? '🌙 夜晚' : '☀️ 白天';
+    } else {
+      btn.textContent = night ? '🌙' : '☀️';
+    }
+  });
+}
+
+function toggleDayNight() {
+  SoundFX.tap();
+  state.timeOverride = isNightMode() ? 'day' : 'night';
+  updateDayNightUI();
+  refreshWildEcologyForTime();
+  saveGameState(true);
+  showToast(isNightMode()
+    ? '🌙 已切換為夜晚模式！螢火蟲飛舞，稀有水晶豬與 ✨閃光異色豬出沒！'
+    : '☀️ 已切換為白天模式！陽光暖暖灑落新手村與溫泉鄉！');
+}
+
+// UI 按鈕綁定
+document.getElementById('hud-lead-card').addEventListener('click', () => { SoundFX.oink(); });
+document.getElementById('btn-open-party').addEventListener('click', () => { SoundFX.tap(); openPartyModal(false); });
+document.getElementById('btn-battle-team').addEventListener('click', () => {
+  if (battle.phase !== 'PLAYER_INPUT') return;
+  SoundFX.tap();
+  openPartyModal(false);
+});
+document.getElementById('btn-close-party').addEventListener('click', () => {
+  if (!forcedSwitchMode) document.getElementById('party-modal').classList.add('hidden');
+});
+document.getElementById('btn-party-open-ranch').addEventListener('click', openRanchModal);
+document.getElementById('btn-close-ranch').addEventListener('click', closeRanchModal);
+
+document.getElementById('btn-open-dex').addEventListener('click', () => { SoundFX.tap(); openDexModal(); });
+document.getElementById('btn-close-dex').addEventListener('click', () => {
+  document.getElementById('dex-modal').classList.add('hidden');
+});
+
+document.getElementById('btn-open-kitchen').addEventListener('click', () => { SoundFX.tap(); openKitchenModal(); });
+document.getElementById('btn-close-kitchen').addEventListener('click', () => {
+  SoundFX.tap();
+  document.getElementById('kitchen-modal').classList.add('hidden');
+});
+
+document.getElementById('btn-close-dojo').addEventListener('click', () => {
+  SoundFX.tap();
+  player.dojoPromptCooldown = 3.2;
+  document.getElementById('dojo-modal').classList.add('hidden');
+  updateExploreHud();
+  saveGameState(true);
+});
+
+document.querySelectorAll('.daynight-toggle-btn').forEach(btn => {
+  btn.addEventListener('click', toggleDayNight);
+});
+
+document.querySelectorAll('.sound-toggle-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const muted = SoundFX.toggleMute();
+    if (!muted) SoundFX.tap();
+  });
+});
+
+document.getElementById('btn-boss-decline').addEventListener('click', () => {
+  SoundFX.tap();
+  player.bossPromptCooldown = 4.0;
+  document.getElementById('boss-dialog-modal').classList.add('hidden');
+});
+document.getElementById('btn-boss-accept').addEventListener('click', () => startBossBattle(activeBossNpc));
+document.getElementById('btn-chapter-clear-ok').addEventListener('click', () => {
+  SoundFX.tap();
+  document.getElementById('chapter-clear-modal').classList.add('hidden');
+});
+
+battleCanvas.addEventListener('pointerdown', () => {
+  if (state.mode === 'BATTLE') SoundFX.oink();
+});
+
+function openResetConfirm() {
+  SoundFX.tap();
+  document.getElementById('reset-modal').classList.remove('hidden');
+}
+document.getElementById('btn-open-reset').addEventListener('click', openResetConfirm);
+document.getElementById('btn-party-reset').addEventListener('click', openResetConfirm);
+document.getElementById('btn-title-reset').addEventListener('click', openResetConfirm);
+document.getElementById('btn-cancel-reset').addEventListener('click', () => {
+  document.getElementById('reset-modal').classList.add('hidden');
+});
+document.getElementById('btn-confirm-reset').addEventListener('click', resetGameState);
+
+(function setupPWAInstallPrompt() {
+  const installBtn = document.getElementById('btn-install-pwa');
+  const iosGuideModal = document.getElementById('ios-guide-modal');
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  const isIOS = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
+  let deferredPrompt = null;
+
+  if (isStandalone) {
+    installBtn.classList.add('hidden');
+    return;
+  }
+  if (isIOS) installBtn.classList.remove('hidden');
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPrompt = e;
+    installBtn.classList.remove('hidden');
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredPrompt = null;
+    installBtn.classList.add('hidden');
+  });
+
+  installBtn.addEventListener('click', async () => {
+    SoundFX.tap();
+    if (deferredPrompt) {
+      await deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      if (outcome === 'accepted') installBtn.classList.add('hidden');
+      deferredPrompt = null;
+    } else {
+      iosGuideModal.classList.remove('hidden');
+    }
+  });
+
+  document.getElementById('btn-close-ios-guide').addEventListener('click', () => {
+    iosGuideModal.classList.add('hidden');
+  });
+})();
+
+/* =========================================================================
+   10. 標題開始畫面繪製、Retina Canvas 尺寸適配與遊戲主迴圈
+   ========================================================================= */
+const titleCanvas = document.getElementById('title-canvas');
+const titleCtx = titleCanvas.getContext('2d');
+titleCanvas.addEventListener('pointerdown', () => { SoundFX.oink(); });
+
+function refreshTitleScreen() {
+  const startBtn = document.getElementById('btn-title-start');
+  const resetBtn = document.getElementById('btn-title-reset');
+  const saveInfo = document.getElementById('title-save-info');
+  const badgeEl = document.getElementById('title-master-badge');
+  const hasSave = state.party.length > 0;
+
+  const badgeParts = [];
+  if (state.chapter1Badge) badgeParts.push('🏅 松露大師徽章');
+  if (state.chapter2Badge) badgeParts.push('♨️ 溫泉大師徽章');
+  badgeEl.classList.toggle('hidden', badgeParts.length === 0);
+  if (badgeParts.length > 0) {
+    badgeEl.textContent = badgeParts.join(' · ');
+  }
+
+  if (hasSave) {
+    const lead = getLeadPiggy();
+    startBtn.textContent = '繼續遊戲';
+    resetBtn.classList.remove('hidden');
+    saveInfo.textContent = `冒險紀錄：${lead.name} Lv.${lead.level} · 已收服 ${state.dexCaught.size}/14 種`;
+  } else {
+    startBtn.textContent = '點擊開始冒險';
+    resetBtn.classList.add('hidden');
+    saveInfo.textContent = '帶著可愛奇幻小豬探索新手村與熔岩溫泉鄉';
+  }
+}
+
+document.getElementById('btn-title-start').addEventListener('click', () => {
+  SoundFX.catchWin();
+  document.getElementById('title-screen').classList.add('hidden');
+  document.getElementById('explore-screen').classList.remove('hidden');
+
+  if (state.party.length > 0) {
+    state.mode = 'EXPLORE';
+    updateExploreHud();
+    resizeCanvases();
+    showToast('💾 歡迎回到 Oinklings！已讀取冒險進度');
+  } else {
+    state.mode = 'STARTER';
+    document.getElementById('starter-modal').classList.remove('hidden');
+    resizeCanvases();
+  }
+});
+
+function updateAndDrawTitle(time) {
+  const rect = titleCanvas.getBoundingClientRect();
+  const w = rect.width;
+  const h = rect.height;
+  if (w <= 0 || h <= 0) return;
+
+  const night = isNightMode();
+  const ctx = titleCtx;
+  ctx.clearRect(0, 0, w, h);
+
+  const cx = w * 0.5;
+  const cy = h * 0.54;
+
+  const halo = ctx.createRadialGradient(cx, cy - 12, 16, cx, cy - 12, Math.min(w, h) * 0.46);
+  if (night) {
+    halo.addColorStop(0, 'rgba(180, 196, 255, 0.35)');
+    halo.addColorStop(0.55, 'rgba(110, 130, 220, 0.16)');
+    halo.addColorStop(1, 'rgba(110, 130, 220, 0)');
+  } else {
+    halo.addColorStop(0, 'rgba(255, 250, 224, 0.95)');
+    halo.addColorStop(0.55, 'rgba(255, 224, 194, 0.45)');
+    halo.addColorStop(1, 'rgba(255, 224, 194, 0)');
+  }
+  ctx.fillStyle = halo;
+  ctx.beginPath(); ctx.arc(cx, cy - 12, Math.min(w, h) * 0.46, 0, Math.PI * 2); ctx.fill();
+
+  if (night) {
+    ctx.fillStyle = '#FFF5C4';
+    ctx.beginPath(); ctx.arc(w * 0.80, h * 0.18, 14, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#24295A';
+    ctx.beginPath(); ctx.arc(w * 0.83, h * 0.165, 12, 0, Math.PI * 2); ctx.fill();
+  }
+
+  ctx.save();
+  ctx.fillStyle = night ? '#4F7A54' : '#9AD286';
+  ctx.strokeStyle = '#4A352F';
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.ellipse(cx, cy + 56, w * 0.36, 30, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+  const flowers = [
+    { x: cx - 72, y: cy + 52, c: '#FFF5B8' },
+    { x: cx + 68, y: cy + 48, c: '#FF9EBB' },
+    { x: cx - 44, y: cy + 68, c: '#FFFFFF' },
+    { x: cx + 42, y: cy + 67, c: '#FFF5B8' }
+  ];
+  flowers.forEach(f => {
+    ctx.fillStyle = f.c;
+    ctx.beginPath(); ctx.arc(f.x, f.y, 4.5, 0, Math.PI * 2); ctx.fill();
+  });
+  ctx.restore();
+
+  const lead = getLeadPiggy();
+  const mascotSpecies = lead ? lead.speciesId : 'mushroom';
+  drawPiggy(ctx, mascotSpecies, cx, cy - 4, 2.05, {
+    time, facing: 1, phase: 0.4,
+    isShiny: lead ? lead.isShiny : false,
+    accessory: lead ? lead.accessory : null,
+    nightMode: night
+  });
+
+  for (let i = 0; i < 6; i++) {
+    const angle = time * 0.7 + (i * Math.PI * 2) / 6;
+    const sx = cx + Math.cos(angle) * (w * 0.34);
+    const sy = cy - 16 + Math.sin(angle * 1.5) * 44;
+    const twinkle = 0.45 + 0.55 * Math.sin(time * 3.5 + i);
+    ctx.save();
+    ctx.globalAlpha = twinkle;
+    ctx.fillStyle = i % 2 === 0 ? '#FFE27A' : '#FFB5C5';
+    ctx.beginPath(); ctx.arc(sx, sy, 3.2 + twinkle * 1.8, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+}
+
+function resizeCanvases() {
+  const dpr = window.devicePixelRatio || 1;
+  [titleCanvas, mapCanvas, battleCanvas, ranchCanvas].forEach(cvs => {
+    if (!cvs) return;
+    const rect = cvs.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      cvs.width = Math.round(rect.width * dpr);
+      cvs.height = Math.round(rect.height * dpr);
+      const c = cvs.getContext('2d');
+      c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (cvs === mapCanvas) {
+        camera.width = rect.width;
+        camera.height = rect.height;
+      }
+    }
+  });
+}
+
+window.addEventListener('resize', resizeCanvases);
+
+let lastTime = performance.now();
+function gameLoop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  const time = now / 1000;
+  lastTime = now;
+
+  if (state.mode === 'TITLE') {
+    updateAndDrawTitle(time);
+  } else if (state.mode === 'EXPLORE' || state.mode === 'STARTER') {
+    if (!document.getElementById('ranch-modal').classList.contains('hidden')) {
+      updateAndDrawRanch(dt, time);
+    } else {
+      updateAndDrawOverworld(dt, time);
+    }
+  } else if (state.mode === 'BATTLE') {
+    updateAndDrawBattle(dt, time);
+  }
+
+  requestAnimationFrame(gameLoop);
+}
+
+// 遊戲啟動初始化
+spawnWildPiggies();
+buildStarterPicker();
+loadGameState();
+state.mode = 'TITLE';
+updateDayNightUI();
+refreshTitleScreen();
+resizeCanvases();
+requestAnimationFrame(gameLoop);

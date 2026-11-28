@@ -3,13 +3,15 @@
    註：所有路徑皆採用相對路徑 (./)，確保可順利部署於 GitHub Pages 子路徑
    ========================================================================= */
 
-const CACHE_NAME = 'oinklings-pwa-v3';
+const CACHE_NAME = 'oinklings-v1.6';
 
 // 需要預先快取的核心靜態檔案清單
 const PRECACHE_URLS = [
   './',
   './index.html',
-  './manifest.json'
+  './manifest.json',
+  './data.js',
+  './game.js'
 ];
 
 // 安裝階段：下載並快取核心檔案，並立即啟用新版本
