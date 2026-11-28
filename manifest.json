@@ -1,0 +1,27 @@
+{
+  "id": "./",
+  "name": "Oinklings",
+  "short_name": "Oinklings",
+  "description": "Q版奇幻可愛豬豬類寶可夢網頁遊戲，支援點擊尋路探索、屬性連鎖回合制戰鬥與離線遊玩。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#FFFDF8",
+  "background_color": "#F4EFE6",
+  "lang": "zh-Hant",
+  "icons": [
+    {
+      "src": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%23FFF5E9'/%3E%3Ccircle cx='256' cy='276' r='160' fill='%23FFB7C5' stroke='%234A352F' stroke-width='16'/%3E%3Cellipse cx='146' cy='152' rx='42' ry='56' transform='rotate(-25 146 152)' fill='%23FF92A8' stroke='%234A352F' stroke-width='16'/%3E%3Cellipse cx='366' cy='152' rx='42' ry='56' transform='rotate(25 366 152)' fill='%23FF92A8' stroke='%234A352F' stroke-width='16'/%3E%3Crect x='232' y='88' width='48' height='52' rx='16' fill='%23FFF5E1' stroke='%234A352F' stroke-width='14'/%3E%3Cpath d='M180 108 A76 68 0 0 1 332 108 Q332 130 256 130 Q180 130 180 108 Z' fill='%23FF595E' stroke='%234A352F' stroke-width='16'/%3E%3Ccircle cx='220' cy='84' r='14' fill='%23FFFDF5'/%3E%3Ccircle cx='286' cy='76' r='16' fill='%23FFFDF5'/%3E%3Ccircle cx='306' cy='106' r='10' fill='%23FFFDF5'/%3E%3Ccircle cx='188' cy='252' r='18' fill='%234A352F'/%3E%3Ccircle cx='324' cy='252' r='18' fill='%234A352F'/%3E%3Ccircle cx='194' cy='246' r='6' fill='%23FFFFFF'/%3E%3Ccircle cx='330' cy='246' r='6' fill='%23FFFFFF'/%3E%3Cellipse cx='148' cy='292' rx='26' ry='16' fill='%23FF8EA6' opacity='0.55'/%3E%3Cellipse cx='364' cy='292' rx='26' ry='16' fill='%23FF8EA6' opacity='0.55'/%3E%3Cellipse cx='256' cy='306' rx='66' ry='46' fill='%23FF8EA6' stroke='%234A352F' stroke-width='15'/%3E%3Cellipse cx='234' cy='306' rx='11' ry='16' fill='%234A352F'/%3E%3Cellipse cx='278' cy='306' rx='11' ry='16' fill='%234A352F'/%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' fill='%23FFF5E9'/%3E%3Cg transform='translate(56 56) scale(0.78)'%3E%3Ccircle cx='256' cy='276' r='160' fill='%23FFB7C5' stroke='%234A352F' stroke-width='16'/%3E%3Cellipse cx='146' cy='152' rx='42' ry='56' transform='rotate(-25 146 152)' fill='%23FF92A8' stroke='%234A352F' stroke-width='16'/%3E%3Cellipse cx='366' cy='152' rx='42' ry='56' transform='rotate(25 366 152)' fill='%23FF92A8' stroke='%234A352F' stroke-width='16'/%3E%3Crect x='232' y='88' width='48' height='52' rx='16' fill='%23FFF5E1' stroke='%234A352F' stroke-width='14'/%3E%3Cpath d='M180 108 A76 68 0 0 1 332 108 Q332 130 256 130 Q180 130 180 108 Z' fill='%23FF595E' stroke='%234A352F' stroke-width='16'/%3E%3Ccircle cx='220' cy='84' r='14' fill='%23FFFDF5'/%3E%3Ccircle cx='286' cy='76' r='16' fill='%23FFFDF5'/%3E%3Ccircle cx='188' cy='252' r='18' fill='%234A352F'/%3E%3Ccircle cx='324' cy='252' r='18' fill='%234A352F'/%3E%3Cellipse cx='256' cy='306' rx='66' ry='46' fill='%23FF8EA6' stroke='%234A352F' stroke-width='15'/%3E%3Cellipse cx='234' cy='306' rx='11' ry='16' fill='%234A352F'/%3E%3Cellipse cx='278' cy='306' rx='11' ry='16' fill='%234A352F'/%3E%3C/g%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
