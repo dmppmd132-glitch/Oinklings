@@ -85,14 +85,89 @@
 })();
 
 /* =========================================================================
-   2. Service Worker 註冊（使用相對路徑 ./sw.js 以相容 GitHub Pages）
+   2. Service Worker 註冊與 PWA 新版本偵測／一鍵更新機制（使用相對路徑 ./sw.js）
    ========================================================================= */
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {
-      // 在不支援 SW 的環境或預覽沙盒內安靜略過
+  (function setupPwaAutoUpdater() {
+    let swRegistration = null;
+    let waitingWorker = null;
+    let swRefreshing = false;
+    let pendingUserUpdate = false;
+    const hadControllerOnLoad = Boolean(navigator.serviceWorker.controller);
+
+    function showPwaUpdateBanner(worker) {
+      if (!worker) return;
+      waitingWorker = worker;
+      const banner = document.getElementById('pwa-update-banner');
+      if (banner) {
+        banner.classList.remove('hidden');
+      }
+    }
+
+    // 新版 Service Worker 正式接管頁面後，自動重新載入最新畫面
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!pendingUserUpdate && !hadControllerOnLoad) return;
+      if (swRefreshing) return;
+      swRefreshing = true;
+      window.location.reload();
     });
-  });
+
+    // 綁定「立即更新」按鈕：先強制寫入存檔，再通知等待中的新版 SW 立即接管
+    const updateBtn = document.getElementById('btn-pwa-update');
+    if (updateBtn) {
+      updateBtn.addEventListener('click', () => {
+        if (typeof saveGameState === 'function') {
+          saveGameState(true);
+        }
+        const targetWorker = waitingWorker || (swRegistration && swRegistration.waiting);
+        if (!targetWorker) {
+          window.location.reload();
+          return;
+        }
+        pendingUserUpdate = true;
+        updateBtn.disabled = true;
+        updateBtn.textContent = '更新中...';
+        targetWorker.postMessage({ type: 'SKIP_WAITING' });
+      });
+    }
+
+    // 註冊 Service Worker 並監聽待命版本 / 背景回前景主動檢查
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js', { scope: './' })
+        .then((registration) => {
+          swRegistration = registration;
+
+          // 1) 開啟時若已有等待中的新版 SW，立刻顯示更新提示卡片
+          if (registration.waiting) {
+            showPwaUpdateBanner(registration.waiting);
+          }
+
+          // 2) 偵測到遠端 sw.js 有更新並開始安裝
+          registration.addEventListener('updatefound', () => {
+            const newWorker = registration.installing;
+            if (!newWorker) return;
+            newWorker.addEventListener('statechange', () => {
+              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                showPwaUpdateBanner(newWorker);
+              }
+            });
+          });
+
+          // 3) 手機從背景切回前景時，主動向 GitHub 檢查是否有新版本
+          document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'visible' && swRegistration) {
+              swRegistration.update().catch(() => {});
+              if (swRegistration.waiting) {
+                showPwaUpdateBanner(swRegistration.waiting);
+              }
+            }
+          });
+        })
+        .catch(() => {
+          // 在不支援 SW 的環境或預覽沙盒內安靜略過
+        });
+    });
+  })();
 }
 
 /* =========================================================================
@@ -199,7 +274,7 @@ const MAX_PARTY_SIZE = 3;
 
 const state = {
   mode: 'TITLE', // 'TITLE' | 'STARTER' | 'EXPLORE' | 'BATTLE'
-  currentMap: 'village', // 'village' | 'lava_spa'
+  currentMap: 'village', // 'village' | 'lava_spa' | 'acorn_woods'
   party: [],
   ranchPigs: [],
   activeIndex: 0,
@@ -216,6 +291,7 @@ const state = {
   secretOrchardUnlocked: false,
   chapter1Badge: false,
   chapter2Badge: false,
+  chapter3Badge: false,
   timeOverride: null, // null = 自動偵測手機時間 | 'day' | 'night'
   pendingSkillLearns: []
 };
@@ -287,8 +363,10 @@ function migratePiggyInstance(raw) {
     ...raw,
     uid: raw.uid || Math.random().toString(36).slice(2, 9),
     speciesId: sp.id,
+    speciesGroup: sp.speciesGroup || 'pig',
     name: raw.name || sp.name,
     element: raw.element || sp.element,
+    subElement: sp.subElement || null,
     level: Math.max(1, raw.level || 3),
     xp: typeof raw.xp === 'number' ? raw.xp : 0,
     xpNext: typeof raw.xpNext === 'number' ? raw.xpNext : Math.max(1, raw.level || 3) * 20,
@@ -314,8 +392,10 @@ function createPiggyInstance(speciesId, level = 3, isShiny = false, traitId = nu
   const pig = {
     uid: Math.random().toString(36).slice(2, 9),
     speciesId: sp.id,
+    speciesGroup: sp.speciesGroup || 'pig',
     name: sp.name,
     element: sp.element,
+    subElement: sp.subElement || null,
     level,
     xp: 0,
     xpNext: level * 20,
@@ -341,6 +421,53 @@ function createPiggyInstance(speciesId, level = 3, isShiny = false, traitId = nu
 
 function getLeadPiggy() {
   return state.party[state.activeIndex] || state.party[0];
+}
+
+function getSpeciesGroup(creatureOrId) {
+  const spId = typeof creatureOrId === 'string' ? creatureOrId : creatureOrId?.speciesId;
+  return SPECIES_DB[spId]?.speciesGroup || 'pig';
+}
+
+function getSpeciesTrait(creatureOrId) {
+  return SPECIES_TRAITS_DB[getSpeciesGroup(creatureOrId)] || SPECIES_TRAITS_DB.pig;
+}
+
+function getCreatureElements(creatureOrSp) {
+  if (!creatureOrSp) return ['grass'];
+  const sp = SPECIES_DB[creatureOrSp.speciesId || creatureOrSp.id] || creatureOrSp;
+  const els = [creatureOrSp.element || sp.element];
+  const sub = creatureOrSp.subElement !== undefined ? creatureOrSp.subElement : sp.subElement;
+  if (sub && !els.includes(sub)) els.push(sub);
+  return els;
+}
+
+function formatElementLabels(creatureOrSp) {
+  return getCreatureElements(creatureOrSp).map(e => ELEMENT_INFO[e]?.label || e).join('/');
+}
+
+function formatElementBadgesHtml(creatureOrSp) {
+  return getCreatureElements(creatureOrSp).map(e => {
+    const info = ELEMENT_INFO[e];
+    return info ? `<span class="skill-type-label ${info.badgeClass}">${info.label}</span>` : '';
+  }).join('');
+}
+
+function getTypeEffectiveness(atkElement, defender) {
+  const defElements = getCreatureElements(defender);
+  let mult = 1.0;
+  defElements.forEach(defEl => {
+    if (TYPE_ADVANTAGE[atkElement]?.includes(defEl)) mult *= 1.5;
+    else if (TYPE_ADVANTAGE[defEl]?.includes(atkElement)) mult *= 0.75;
+  });
+  return mult;
+}
+
+function applyHealingWithTrait(pig, rawHealAmount) {
+  const trait = getSpeciesTrait(pig);
+  const mult = trait.healBoostMult || 1.0;
+  const finalHeal = Math.max(1, Math.round(rawHealAmount * mult));
+  pig.hp = Math.min(pig.maxHp, pig.hp + finalHeal);
+  return { healAmount: finalHeal, boosted: mult > 1.0 };
 }
 
 function awardPiggyXp(pig, amount, queueSkillModal = true) {
@@ -380,8 +507,10 @@ function awardPiggyXp(pig, amount, queueSkillModal = true) {
         const oldPrimary = curSp.skills[1];
         const nextPrimary = nextSp.skills[1];
         pig.speciesId = nextSp.id;
+        pig.speciesGroup = nextSp.speciesGroup || pig.speciesGroup || 'pig';
         pig.name = nextSp.name;
         pig.element = nextSp.element;
+        pig.subElement = nextSp.subElement || null;
         nextSp.skills.forEach(s => {
           if (!pig.learnedSkills.includes(s)) pig.learnedSkills.push(s);
         });
@@ -431,6 +560,7 @@ function saveGameState(immediate = false) {
         secretOrchardUnlocked: state.secretOrchardUnlocked,
         chapter1Badge: state.chapter1Badge,
         chapter2Badge: state.chapter2Badge,
+        chapter3Badge: state.chapter3Badge,
         timeOverride: state.timeOverride
       };
       localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
@@ -471,7 +601,11 @@ function loadGameState() {
     state.party = loadedParty;
     state.ranchPigs = loadedRanch;
     state.activeIndex = Math.min(savedActive, state.party.length - 1);
-    state.currentMap = data.currentMap === 'lava_spa' ? 'lava_spa' : 'village';
+    state.currentMap = data.currentMap === 'lava_spa'
+      ? 'lava_spa'
+      : data.currentMap === 'acorn_woods'
+      ? 'acorn_woods'
+      : 'village';
     state.dexCaught = new Set(data.dexCaught || []);
     state.dexSeen = new Set(data.dexSeen || []);
     state.dexShiny = new Set(data.dexShiny || []);
@@ -492,6 +626,7 @@ function loadGameState() {
     state.secretOrchardUnlocked = Boolean(data.secretOrchardUnlocked) || (state.currentMap === 'village' && player.x > 14 * TILE_SIZE && player.y < 16 * TILE_SIZE);
     state.chapter1Badge = Boolean(data.chapter1Badge);
     state.chapter2Badge = Boolean(data.chapter2Badge);
+    state.chapter3Badge = Boolean(data.chapter3Badge);
     state.timeOverride = data.timeOverride === 'day' || data.timeOverride === 'night' ? data.timeOverride : null;
     applySecretOrchardPassage(state.secretOrchardUnlocked);
     state.mode = 'TITLE';
@@ -514,6 +649,7 @@ function resetGameState() {
   state.secretOrchardUnlocked = false;
   state.chapter1Badge = false;
   state.chapter2Badge = false;
+  state.chapter3Badge = false;
   state.pendingSkillLearns = [];
   state.mode = 'STARTER';
   applySecretOrchardPassage(false);
@@ -532,6 +668,7 @@ function resetGameState() {
   player.orchardStepLock = 0;
   player.villageNightStepCount = 0;
   player.spaStepCount = 0;
+  player.forestStepCount = 0;
   player.bossPromptCooldown = 0;
   player.ranchPromptCooldown = 0;
   player.dojoPromptCooldown = 0;
@@ -567,12 +704,532 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', () => saveGameState(true));
 
 /* =========================================================================
-   6. 高精緻度 Canvas Q版奇幻豬豬繪製引擎（含 #001~#014 與雙大師徽章）
+   6. 高精緻度 Canvas Q版奇幻生物繪製引擎（豬豬/松鼠/兔子/刺蝟、NPC 與三章大師徽章）
    ========================================================================= */
+function drawCreatureEffectsAndAccessory(ctx, outline, time, opts, accYOffset = 0) {
+  const status = opts.status || null;
+
+  // 閃光異色版環繞星芒
+  if (opts.isShiny) {
+    for (let i = 0; i < 4; i++) {
+      const a = time * 2.6 + (i * Math.PI) / 2;
+      const sx = Math.cos(a) * 28;
+      const sy = -6 + Math.sin(a * 1.4) * 18;
+      const r = 2.8 + 1.4 * Math.sin(time * 6 + i);
+      ctx.fillStyle = i % 2 === 0 ? '#FFF3A1' : '#FFCCE5';
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - r * 1.6);
+      ctx.lineTo(sx + r * 0.5, sy - r * 0.5);
+      ctx.lineTo(sx + r * 1.6, sy);
+      ctx.lineTo(sx + r * 0.5, sy + r * 0.5);
+      ctx.lineTo(sx, sy + r * 1.6);
+      ctx.lineTo(sx - r * 0.5, sy + r * 0.5);
+      ctx.lineTo(sx - r * 1.6, sy);
+      ctx.lineTo(sx - r * 0.5, sy - r * 0.5);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  // 護盾光環
+  if ((opts.shieldTurns || 0) > 0) {
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 138, 60, ${0.55 + 0.25 * Math.sin(time * 6)})`;
+    ctx.lineWidth = 3;
+    ctx.setLineDash([7, 5]);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 31, 25, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 異常狀態粒子
+  if (status) {
+    if (status.type === 'wet') {
+      ctx.fillStyle = 'rgba(72, 185, 240, 0.75)';
+      ctx.beginPath();
+      ctx.arc(-14, -12 + Math.sin(time * 5) * 2, 3, 0, Math.PI * 2);
+      ctx.arc(16, -15 + Math.cos(time * 5) * 2, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (status.type === 'flammable') {
+      ctx.fillStyle = 'rgba(105, 195, 110, 0.85)';
+      ctx.beginPath();
+      ctx.arc(-16, -8 + Math.sin(time * 4) * 3, 3.2, 0, Math.PI * 2);
+      ctx.arc(18, -12 + Math.cos(time * 4) * 3, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (status.type === 'paralyzed') {
+      ctx.strokeStyle = '#FFB703';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-18, -22); ctx.lineTo(-12, -17); ctx.lineTo(-16, -14);
+      ctx.moveTo(15, -23); ctx.lineTo(20, -18); ctx.lineTo(16, -15);
+      ctx.stroke();
+    } else if (status.type === 'poison') {
+      ctx.fillStyle = 'rgba(155, 81, 224, 0.85)';
+      ctx.beginPath();
+      ctx.arc(-15, -10 - ((time * 12) % 10), 3.1, 0, Math.PI * 2);
+      ctx.arc(17, -14 - ((time * 12 + 5) % 10), 2.7, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (status.type === 'slowed') {
+      ctx.fillStyle = 'rgba(115, 195, 95, 0.85)';
+      ctx.beginPath();
+      ctx.ellipse(-15, -8 + Math.sin(time * 3) * 3, 3.8, 2.0, -0.4, 0, Math.PI * 2);
+      ctx.ellipse(17, -12 + Math.cos(time * 3) * 3, 3.4, 1.8, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // 可愛飾品（小廚師帽／粉色蝴蝶結／小皇冠）
+  if (opts.accessory) {
+    ctx.save();
+    ctx.translate(0, accYOffset);
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2.1;
+    if (opts.accessory === 'pink_bow') {
+      ctx.translate(12, -19);
+      ctx.rotate(0.32);
+      ctx.fillStyle = '#FF75A0';
+      ctx.beginPath();
+      ctx.ellipse(-5.5, 0, 5.5, 3.8, -0.25, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(5.5, 0, 5.5, 3.8, 0.25, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-2, 2); ctx.lineTo(-5, 9); ctx.lineTo(-1, 7); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(2, 2); ctx.lineTo(5, 9); ctx.lineTo(1, 7); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FFB8D0';
+      ctx.beginPath();
+      ctx.arc(0, 0, 2.8, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+    } else if (opts.accessory === 'chef_hat') {
+      ctx.translate(7, -21);
+      ctx.rotate(0.24);
+      ctx.fillStyle = '#FFFDF8';
+      ctx.beginPath();
+      ctx.arc(-5, -10, 6.2, 0, Math.PI * 2);
+      ctx.arc(5, -10, 6.2, 0, Math.PI * 2);
+      ctx.arc(0, -13.5, 7.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-8, -3);
+      ctx.bezierCurveTo(-12, -10, -8, -19, 0, -20);
+      ctx.bezierCurveTo(8, -19, 12, -10, 8, -3);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#EFE4CF';
+      ctx.beginPath();
+      ctx.roundRect(-8.5, -5, 17, 6.5, 2.5);
+      ctx.fill(); ctx.stroke();
+    } else if (opts.accessory === 'crown') {
+      ctx.translate(6, -21);
+      ctx.rotate(0.22);
+      ctx.fillStyle = '#FFD166';
+      ctx.beginPath();
+      ctx.moveTo(-8.5, 1);
+      ctx.lineTo(-10, -10);
+      ctx.lineTo(-4.5, -5);
+      ctx.lineTo(0, -13);
+      ctx.lineTo(4.5, -5);
+      ctx.lineTo(10, -10);
+      ctx.lineTo(8.5, 1);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FF595E';
+      ctx.beginPath();
+      ctx.arc(0, -3.5, 2.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#72EFDD';
+      ctx.beginPath();
+      ctx.arc(-5.2, -3, 1.4, 0, Math.PI * 2);
+      ctx.arc(5.2, -3, 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+function drawSquirrelCreature(ctx, speciesId, outline, time, blink, opts) {
+  const isKing = speciesId === 'flufflord';
+  const shiny = Boolean(opts.isShiny);
+  const fur = shiny
+    ? (isKing ? '#F5C469' : '#FFD97D')
+    : (isKing ? '#C77838' : '#E08E45');
+  const belly = shiny ? '#FFF9E6' : '#FFF1D6';
+  const tailCol = shiny
+    ? (isKing ? '#FFE599' : '#FFF0B3')
+    : (isKing ? '#DE893E' : '#F2A359');
+
+  // 超大捲曲蓬鬆尾巴
+  const tailSway = Math.sin(time * 4.5 + (opts.phase || 0)) * 2.5;
+  ctx.save();
+  ctx.translate(0, tailSway);
+  ctx.fillStyle = tailCol;
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  if (isKing) {
+    ctx.moveTo(-11, 14);
+    ctx.bezierCurveTo(-40, 14, -44, -22, -24, -30);
+    ctx.bezierCurveTo(-12, -35, -3, -24, -10, -12);
+    ctx.bezierCurveTo(-22, -16, -24, -2, -12, 6);
+  } else {
+    ctx.moveTo(-10, 12);
+    ctx.bezierCurveTo(-36, 12, -38, -18, -21, -24);
+    ctx.bezierCurveTo(-11, -28, -5, -18, -10, -8);
+    ctx.bezierCurveTo(-19, -11, -20, 0, -10, 6);
+  }
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = 'rgba(255, 250, 225, 0.5)';
+  ctx.beginPath();
+  ctx.ellipse(-24, -12, isKing ? 6.5 : 5, isKing ? 9 : 7, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // 蓬尾大將軍：秋葉披風
+  if (isKing) {
+    ctx.fillStyle = shiny ? '#52B788' : '#4E945B';
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(-12, -4);
+    ctx.quadraticCurveTo(-24, 10, -17, 20);
+    ctx.quadraticCurveTo(-6, 18, -2, 6);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+  }
+
+  // 後腳
+  ctx.fillStyle = fur;
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.ellipse(-7, 19, 6.5, 4.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(9, 19, 6.5, 4.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+  // 圓滾身體與頭部
+  ctx.fillStyle = fur;
+  ctx.beginPath();
+  ctx.ellipse(0, 5, isKing ? 19 : 16.5, isKing ? 16.5 : 15, 0, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = belly;
+  ctx.beginPath();
+  ctx.ellipse(4, 8, 10, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 尖尖小耳朵
+  ctx.fillStyle = fur;
+  ctx.beginPath(); ctx.ellipse(-7, -19, 4.5, 8, -0.25, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(8, -19, 4.5, 8, 0.25, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+  // 圓臉與鼓鼓頰囊
+  ctx.fillStyle = fur;
+  ctx.beginPath();
+  ctx.ellipse(2, -7, 15.5, 13.5, 0, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = belly;
+  ctx.beginPath();
+  ctx.ellipse(8, -2, 8.5, 6.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255, 110, 130, 0.48)';
+  ctx.beginPath();
+  ctx.ellipse(1, -2, 4.2, 2.8, 0, 0, Math.PI * 2);
+  ctx.ellipse(15, -2, 3.2, 2.3, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 眼睛
+  if (blink) {
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(2, -9); ctx.lineTo(6.5, -9); ctx.moveTo(11.5, -9); ctx.lineTo(15.5, -9); ctx.stroke();
+  } else {
+    ctx.fillStyle = outline;
+    ctx.beginPath(); ctx.arc(4.2, -9, 2.8, 0, Math.PI * 2); ctx.arc(13.5, -9, 2.6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath(); ctx.arc(5, -10.2, 1.0, 0, Math.PI * 2); ctx.arc(14.1, -10.2, 0.9, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // 小鼻頭與可愛門牙
+  ctx.fillStyle = '#6D3B2A';
+  ctx.beginPath(); ctx.ellipse(10.5, -5, 2.4, 1.8, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.roundRect(7.5, -2.5, 3.2, 3.8, 1);
+  ctx.roundRect(10.7, -2.5, 3.2, 3.8, 1);
+  ctx.fill(); ctx.stroke();
+
+  if (isKing) {
+    // 樹葉頭盔與金色徽紋
+    ctx.fillStyle = shiny ? '#68D89B' : '#4CA66B';
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(2, -13, 15.5, Math.PI * 1.04, -Math.PI * 0.04);
+    ctx.quadraticCurveTo(18, -11, 2, -13);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#FFD166';
+    ctx.beginPath();
+    ctx.arc(7, -18, 3.2, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    // 頭盔葉脈芽
+    ctx.strokeStyle = '#3D7A4C';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(0, -27); ctx.quadraticCurveTo(-5, -35, 3, -37); ctx.stroke();
+  } else {
+    // 前爪抱著一顆香甜橡果
+    ctx.fillStyle = '#C9894B';
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2.1;
+    ctx.beginPath(); ctx.ellipse(12, 8, 6.2, 7.2, 0.25, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#6B4226';
+    ctx.beginPath(); ctx.ellipse(13.5, 3, 6.8, 3.6, 0.25, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = fur;
+    ctx.beginPath(); ctx.ellipse(6.5, 8, 4.2, 3.1, 0.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(16, 9, 4.0, 2.9, -0.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+
+  drawCreatureEffectsAndAccessory(ctx, outline, time, opts, isKing ? -7 : -3);
+}
+
+function drawRabbitCreature(ctx, speciesId, outline, time, blink, opts) {
+  const isEvo = speciesId === 'lunabun';
+  const shiny = Boolean(opts.isShiny);
+  const fur = shiny
+    ? (isEvo ? '#D9EBFF' : '#FFE4EF')
+    : (isEvo ? '#FAF3FF' : '#FFFDF8');
+  const innerEar = shiny ? '#FFB5D0' : (isEvo ? '#C8B6FF' : '#FFB5C5');
+
+  if (isEvo) {
+    // 月光疾風兔微風光環
+    const windRot = time * 2.4;
+    ctx.save();
+    ctx.strokeStyle = `rgba(130, 235, 225, ${0.55 + 0.25 * Math.sin(time * 4)})`;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.ellipse(0, 4, 29, 14, Math.sin(windRot) * 0.12, 0.3, Math.PI * 1.65);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 222, 110, 0.72)';
+    ctx.beginPath();
+    ctx.ellipse(0, 1, 25, 11, -0.15, Math.PI * 0.8, Math.PI * 1.9);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 蓬鬆蒲公英／月華尾巴
+  ctx.fillStyle = isEvo ? '#FFE89E' : '#FFFFFF';
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  if (!isEvo) {
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3 + time * 0.6;
+      ctx.arc(-18 + Math.cos(a) * 3.5, 10 + Math.sin(a) * 3.5, 4.5, 0, Math.PI * 2);
+    }
+  } else {
+    ctx.arc(-18, 9, 7, 0, Math.PI * 2);
+  }
+  ctx.fill(); ctx.stroke();
+
+  // 腳掌
+  ctx.fillStyle = fur;
+  ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.ellipse(-7, 19, 6.5, 4.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(9, 19, 7, 4.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+  // 身體
+  ctx.fillStyle = fur;
+  ctx.beginPath();
+  ctx.ellipse(0, 6, isEvo ? 16.5 : 17.5, isEvo ? 15.5 : 14.5, 0, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+
+  if (isEvo) {
+    // 優雅長豎耳 + 金色月牙印記
+    [-6, 7].forEach((ex, i) => {
+      const tilt = i === 0 ? -0.18 : 0.15;
+      ctx.save();
+      ctx.translate(ex, -16);
+      ctx.rotate(tilt + Math.sin(time * 4 + i) * 0.04);
+      ctx.fillStyle = fur;
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.ellipse(0, -12, 5.2, 14.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = innerEar;
+      ctx.beginPath(); ctx.ellipse(0, -11, 2.6, 10, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#FFD166';
+      ctx.beginPath(); ctx.arc(0, -18, 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    });
+  } else {
+    // 蒲公英兔：兩根長長軟萌垂耳
+    const earFlop = Math.sin(time * 4.2 + (opts.phase || 0)) * 0.08;
+    ctx.save();
+    ctx.translate(-12, -12);
+    ctx.rotate(0.45 + earFlop);
+    ctx.fillStyle = fur; ctx.strokeStyle = outline; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.ellipse(0, 9, 5.5, 13.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = innerEar;
+    ctx.beginPath(); ctx.ellipse(0, 9, 2.8, 9, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(14, -11);
+    ctx.rotate(-0.42 - earFlop);
+    ctx.fillStyle = fur; ctx.strokeStyle = outline; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.ellipse(0, 9, 5.2, 12.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = innerEar;
+    ctx.beginPath(); ctx.ellipse(0, 9, 2.5, 8.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  // 圓滾頭臉
+  ctx.fillStyle = fur;
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.ellipse(2, -6, 15.5, 13.5, 0, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+
+  if (isEvo) {
+    // 額前金色月牙印記
+    ctx.fillStyle = '#FFD166';
+    ctx.beginPath(); ctx.arc(7, -13, 3.6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = fur;
+    ctx.beginPath(); ctx.arc(8.4, -13.6, 2.9, 0, Math.PI * 2); ctx.fill();
+  }
+
+  ctx.fillStyle = 'rgba(255, 125, 155, 0.45)';
+  ctx.beginPath();
+  ctx.ellipse(0, -1, 3.8, 2.4, 0, 0, Math.PI * 2);
+  ctx.ellipse(14.5, -1, 3.0, 2.1, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 眼睛與三瓣嘴
+  if (blink) {
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(2, -7); ctx.lineTo(6.5, -7); ctx.moveTo(11, -7); ctx.lineTo(15, -7); ctx.stroke();
+  } else {
+    ctx.fillStyle = isEvo ? '#4A3B8C' : outline;
+    ctx.beginPath(); ctx.arc(4.2, -7, 2.8, 0, Math.PI * 2); ctx.arc(13, -7, 2.6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath(); ctx.arc(5, -8.2, 1.0, 0, Math.PI * 2); ctx.arc(13.6, -8.2, 0.9, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#FF758F';
+  ctx.beginPath(); ctx.ellipse(9.5, -3.5, 2.3, 1.7, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(9.5, -1.8); ctx.quadraticCurveTo(7, 1, 5.5, -0.5);
+  ctx.moveTo(9.5, -1.8); ctx.quadraticCurveTo(12, 1, 13.5, -0.5);
+  ctx.stroke();
+
+  drawCreatureEffectsAndAccessory(ctx, outline, time, opts, isEvo ? -9 : -2);
+}
+
+function drawHedgehogCreature(ctx, speciesId, outline, time, blink, opts) {
+  const isKing = speciesId === 'spikeking';
+  const shiny = Boolean(opts.isShiny);
+  const skin = shiny ? '#FFF0D6' : '#F3D2B3';
+  const shell = shiny
+    ? (isKing ? '#7C65A8' : '#58B498')
+    : (isKing ? '#697A8E' : '#8D5524');
+  const spikeTip = shiny
+    ? (isKing ? '#FFD166' : '#A7F5DC')
+    : (isKing ? '#DCE5EE' : '#B57338');
+
+  // 背後尖刺外殼／金屬鋼針
+  ctx.fillStyle = shell;
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  const spikes = 9;
+  const cxS = -3, cyS = 2, baseR = isKing ? 22 : 20;
+  for (let i = 0; i <= spikes * 2; i++) {
+    const a = Math.PI * 0.72 + (i / (spikes * 2)) * Math.PI * 1.18;
+    const r = i % 2 === 0 ? baseR + (isKing ? 8.5 : 5.5) : baseR - 2;
+    const px = cxS + Math.cos(a) * r;
+    const py = cyS + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+
+  // 尖刺金屬亮片／栗子高光
+  ctx.fillStyle = spikeTip;
+  for (let i = 0; i < 4; i++) {
+    const a = Math.PI * 1.0 + i * 0.36;
+    ctx.beginPath();
+    ctx.arc(cxS + Math.cos(a) * (baseR - 2), cyS + Math.sin(a) * (baseR - 2), isKing ? 3.2 : 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 圓滾刺蝟臉與肚皮
+  ctx.fillStyle = skin;
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.ellipse(6, 4, 16, 14.5, 0, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+
+  // 圓小耳朵
+  ctx.fillStyle = skin;
+  ctx.beginPath(); ctx.arc(-4, -9, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(11, -11, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+  // 小腳掌
+  ctx.fillStyle = isKing ? '#4E5D6C' : '#6B4226';
+  ctx.beginPath(); ctx.roundRect(-6, 15, 8, 7, 3); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(10, 15, 8, 7, 3); ctx.fill(); ctx.stroke();
+
+  // 腮紅與眼睛
+  ctx.fillStyle = 'rgba(255, 110, 130, 0.45)';
+  ctx.beginPath();
+  ctx.ellipse(2, 5, 3.8, 2.4, 0, 0, Math.PI * 2);
+  ctx.ellipse(17, 5, 3.0, 2.0, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (blink) {
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.moveTo(4, -2); ctx.lineTo(8.5, -2); ctx.moveTo(13, -2); ctx.lineTo(17, -2); ctx.stroke();
+  } else {
+    ctx.fillStyle = outline;
+    ctx.beginPath(); ctx.arc(6.5, -2, 2.8, 0, Math.PI * 2); ctx.arc(15, -2, 2.6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath(); ctx.arc(7.3, -3.1, 1.0, 0, Math.PI * 2); ctx.arc(15.7, -3.1, 0.9, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // 圓潤黑鼻頭
+  ctx.fillStyle = '#3B2E2A';
+  ctx.beginPath(); ctx.arc(19.5, 2, 3.0, 0, Math.PI * 2); ctx.fill();
+
+  if (isKing) {
+    // 鋼針刺蝟王的小金王冠
+    ctx.fillStyle = '#FFD166';
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2.1;
+    ctx.beginPath();
+    ctx.moveTo(-1, -13); ctx.lineTo(-3, -23); ctx.lineTo(3, -18);
+    ctx.lineTo(7, -25); ctx.lineTo(11, -18); ctx.lineTo(17, -23);
+    ctx.lineTo(15, -13); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#FF595E';
+    ctx.beginPath(); ctx.arc(7, -16.5, 2.1, 0, Math.PI * 2); ctx.fill();
+  }
+
+  drawCreatureEffectsAndAccessory(ctx, outline, time, opts, isKing ? -7 : 0);
+}
+
 function drawPiggy(ctx, speciesId, cx, cy, scale = 1, opts = {}) {
   const time = opts.time || 0;
   const facing = opts.facing || 1;
-  const status = opts.status || null;
   const bob = Math.sin(time * 3.8 + (opts.phase || 0)) * 2.5;
   const squashX = 1 + Math.sin(time * 3.8 + (opts.phase || 0)) * 0.03;
   const squashY = 1 - Math.sin(time * 3.8 + (opts.phase || 0)) * 0.03;
@@ -594,6 +1251,22 @@ function drawPiggy(ctx, speciesId, cx, cy, scale = 1, opts = {}) {
   ctx.ellipse(0, 25 - bob, 22, 7, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+
+  if (speciesId === 'acornrel' || speciesId === 'flufflord') {
+    drawSquirrelCreature(ctx, speciesId, outline, time, blink, opts);
+    ctx.restore();
+    return;
+  }
+  if (speciesId === 'dandebun' || speciesId === 'lunabun') {
+    drawRabbitCreature(ctx, speciesId, outline, time, blink, opts);
+    ctx.restore();
+    return;
+  }
+  if (speciesId === 'chesthog' || speciesId === 'spikeking') {
+    drawHedgehogCreature(ctx, speciesId, outline, time, blink, opts);
+    ctx.restore();
+    return;
+  }
 
   const palettes = {
     mushroom:      { body: '#FFB7C5', belly: '#FFDCE4', ear: '#FF92A8', snout: '#FF8EA6', hoof: '#9C6B60' },
@@ -1164,140 +1837,7 @@ function drawPiggy(ctx, speciesId, cx, cy, scale = 1, opts = {}) {
     ctx.fillRect(4, -22, 9, 2);
   }
 
-  // 閃光異色版環繞星芒
-  if (opts.isShiny) {
-    for (let i = 0; i < 4; i++) {
-      const a = time * 2.6 + (i * Math.PI) / 2;
-      const sx = Math.cos(a) * 28;
-      const sy = -6 + Math.sin(a * 1.4) * 18;
-      const r = 2.8 + 1.4 * Math.sin(time * 6 + i);
-      ctx.fillStyle = i % 2 === 0 ? '#FFF3A1' : '#FFCCE5';
-      ctx.beginPath();
-      ctx.moveTo(sx, sy - r * 1.6);
-      ctx.lineTo(sx + r * 0.5, sy - r * 0.5);
-      ctx.lineTo(sx + r * 1.6, sy);
-      ctx.lineTo(sx + r * 0.5, sy + r * 0.5);
-      ctx.lineTo(sx, sy + r * 1.6);
-      ctx.lineTo(sx - r * 0.5, sy + r * 0.5);
-      ctx.lineTo(sx - r * 1.6, sy);
-      ctx.lineTo(sx - r * 0.5, sy - r * 0.5);
-      ctx.closePath();
-      ctx.fill();
-    }
-  }
-
-  // 高溫護體護盾光環 (v1.5)
-  if ((opts.shieldTurns || 0) > 0) {
-    ctx.save();
-    ctx.strokeStyle = `rgba(255, 138, 60, ${0.55 + 0.25 * Math.sin(time * 6)})`;
-    ctx.lineWidth = 3;
-    ctx.setLineDash([7, 5]);
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 31, 25, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // 異常狀態粒子
-  if (status) {
-    if (status.type === 'wet') {
-      ctx.fillStyle = 'rgba(72, 185, 240, 0.75)';
-      ctx.beginPath();
-      ctx.arc(-14, -12 + Math.sin(time * 5) * 2, 3, 0, Math.PI * 2);
-      ctx.arc(16, -15 + Math.cos(time * 5) * 2, 2.5, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (status.type === 'flammable') {
-      ctx.fillStyle = 'rgba(105, 195, 110, 0.85)';
-      ctx.beginPath();
-      ctx.arc(-16, -8 + Math.sin(time * 4) * 3, 3.2, 0, Math.PI * 2);
-      ctx.arc(18, -12 + Math.cos(time * 4) * 3, 2.8, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (status.type === 'paralyzed') {
-      ctx.strokeStyle = '#FFB703';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.moveTo(-18, -22); ctx.lineTo(-12, -17); ctx.lineTo(-16, -14);
-      ctx.moveTo(15, -23); ctx.lineTo(20, -18); ctx.lineTo(16, -15);
-      ctx.stroke();
-    } else if (status.type === 'poison') {
-      ctx.fillStyle = 'rgba(155, 81, 224, 0.85)';
-      ctx.beginPath();
-      ctx.arc(-15, -10 - ((time * 12) % 10), 3.1, 0, Math.PI * 2);
-      ctx.arc(17, -14 - ((time * 12 + 5) % 10), 2.7, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  // v1.3 可愛飾品（小廚師帽／粉色蝴蝶結／小皇冠）
-  if (opts.accessory) {
-    ctx.save();
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = 2.1;
-    if (opts.accessory === 'pink_bow') {
-      ctx.translate(12, -19);
-      ctx.rotate(0.32);
-      ctx.fillStyle = '#FF75A0';
-      ctx.beginPath();
-      ctx.ellipse(-5.5, 0, 5.5, 3.8, -0.25, 0, Math.PI * 2);
-      ctx.fill(); ctx.stroke();
-      ctx.beginPath();
-      ctx.ellipse(5.5, 0, 5.5, 3.8, 0.25, 0, Math.PI * 2);
-      ctx.fill(); ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(-2, 2); ctx.lineTo(-5, 9); ctx.lineTo(-1, 7); ctx.closePath();
-      ctx.fill(); ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(2, 2); ctx.lineTo(5, 9); ctx.lineTo(1, 7); ctx.closePath();
-      ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#FFB8D0';
-      ctx.beginPath();
-      ctx.arc(0, 0, 2.8, 0, Math.PI * 2);
-      ctx.fill(); ctx.stroke();
-    } else if (opts.accessory === 'chef_hat') {
-      ctx.translate(7, -21);
-      ctx.rotate(0.24);
-      ctx.fillStyle = '#FFFDF8';
-      ctx.beginPath();
-      ctx.arc(-5, -10, 6.2, 0, Math.PI * 2);
-      ctx.arc(5, -10, 6.2, 0, Math.PI * 2);
-      ctx.arc(0, -13.5, 7.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(-8, -3);
-      ctx.bezierCurveTo(-12, -10, -8, -19, 0, -20);
-      ctx.bezierCurveTo(8, -19, 12, -10, 8, -3);
-      ctx.closePath();
-      ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#EFE4CF';
-      ctx.beginPath();
-      ctx.roundRect(-8.5, -5, 17, 6.5, 2.5);
-      ctx.fill(); ctx.stroke();
-    } else if (opts.accessory === 'crown') {
-      ctx.translate(6, -21);
-      ctx.rotate(0.22);
-      ctx.fillStyle = '#FFD166';
-      ctx.beginPath();
-      ctx.moveTo(-8.5, 1);
-      ctx.lineTo(-10, -10);
-      ctx.lineTo(-4.5, -5);
-      ctx.lineTo(0, -13);
-      ctx.lineTo(4.5, -5);
-      ctx.lineTo(10, -10);
-      ctx.lineTo(8.5, 1);
-      ctx.closePath();
-      ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#FF595E';
-      ctx.beginPath();
-      ctx.arc(0, -3.5, 2.1, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#72EFDD';
-      ctx.beginPath();
-      ctx.arc(-5.2, -3, 1.4, 0, Math.PI * 2);
-      ctx.arc(5.2, -3, 1.4, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-  }
+  drawCreatureEffectsAndAccessory(ctx, outline, time, opts, 0);
 
   ctx.restore();
 }
@@ -1438,6 +1978,89 @@ function drawOnsenAmei(ctx, cx, cy, time, scale = 1) {
   ctx.restore();
 }
 
+// 第三章 NPC「森林管理員・里歐」
+function drawRangerLeo(ctx, cx, cy, time, scale = 1) {
+  const bob = Math.sin(time * 2.6 + 0.4) * 1.4;
+  ctx.save();
+  ctx.translate(cx, cy - bob);
+  ctx.scale(scale, scale);
+
+  ctx.fillStyle = 'rgba(59, 46, 42, 0.22)';
+  ctx.beginPath();
+  ctx.ellipse(0, 18 + bob, 15, 5.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  const outline = '#3F2D27';
+  ctx.lineWidth = 2.4;
+  ctx.strokeStyle = outline;
+
+  // 探險靴
+  ctx.fillStyle = '#6B4E3D';
+  ctx.beginPath();
+  ctx.roundRect(-8, 10, 6.5, 8, 2.5);
+  ctx.roundRect(1.5, 10, 6.5, 8, 2.5);
+  ctx.fill(); ctx.stroke();
+
+  // 橡果森林巡林員綠背心與卡其褲
+  ctx.fillStyle = '#4E945B';
+  ctx.beginPath();
+  ctx.roundRect(-12, -4, 24, 17, 7);
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#E6C280';
+  ctx.fillRect(-10, 4, 20, 4);
+  ctx.fillStyle = '#FFE8C2';
+  ctx.beginPath();
+  ctx.roundRect(-5, -3, 10, 8, 3);
+  ctx.fill(); ctx.stroke();
+
+  // 紅領巾
+  ctx.fillStyle = '#E56343';
+  ctx.beginPath();
+  ctx.moveTo(-8, -3);
+  ctx.lineTo(0, 3);
+  ctx.lineTo(8, -3);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+
+  // 臉部與微笑
+  ctx.fillStyle = '#FFE2CA';
+  ctx.beginPath();
+  ctx.arc(0, -13, 11.2, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+
+  ctx.fillStyle = '#6D4C3D';
+  ctx.beginPath();
+  ctx.arc(0, -16, 11.2, Math.PI, 0);
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(255, 120, 120, 0.4)';
+  ctx.beginPath();
+  ctx.ellipse(-6, -10.5, 2.6, 1.7, 0, 0, Math.PI * 2);
+  ctx.ellipse(6, -10.5, 2.6, 1.7, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = outline;
+  ctx.beginPath();
+  ctx.arc(-3.8, -12.8, 1.7, 0, Math.PI * 2);
+  ctx.arc(3.8, -12.8, 1.7, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 巡林員寬邊帽與橡果徽章
+  ctx.fillStyle = '#538D5B';
+  ctx.beginPath();
+  ctx.ellipse(0, -21, 17, 5.2, 0, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, -21.5, 9.5, Math.PI, 0);
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#FFD166';
+  ctx.beginPath();
+  ctx.arc(0, -24, 3, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+
+  ctx.restore();
+}
+
 function drawMasterBadge(canvas, variant = 'truffle') {
   if (!canvas) return;
   const size = 110;
@@ -1450,8 +2073,9 @@ function drawMasterBadge(canvas, variant = 'truffle') {
 
   ctx.translate(size / 2, size / 2);
   const isSpa = variant === 'spa';
+  const isAcorn = variant === 'acorn';
 
-  ctx.fillStyle = isSpa ? '#3B98C6' : '#E56343';
+  ctx.fillStyle = isAcorn ? '#4CA66B' : isSpa ? '#3B98C6' : '#E56343';
   ctx.strokeStyle = '#4A352F';
   ctx.lineWidth = 3;
   ctx.beginPath();
@@ -1461,7 +2085,7 @@ function drawMasterBadge(canvas, variant = 'truffle') {
   ctx.moveTo(18, 18); ctx.lineTo(26, 46); ctx.lineTo(10, 38); ctx.lineTo(4, 46); ctx.closePath();
   ctx.fill(); ctx.stroke();
 
-  ctx.fillStyle = isSpa ? '#FF9F68' : '#FFD166';
+  ctx.fillStyle = isAcorn ? '#A7E275' : isSpa ? '#FF9F68' : '#FFD166';
   ctx.beginPath();
   for (let i = 0; i < 16; i++) {
     const a = (i * Math.PI * 2) / 16;
@@ -1472,12 +2096,28 @@ function drawMasterBadge(canvas, variant = 'truffle') {
   ctx.closePath();
   ctx.fill(); ctx.stroke();
 
-  ctx.fillStyle = isSpa ? '#E6F7FF' : '#FFF6CF';
+  ctx.fillStyle = isAcorn ? '#F3FCEB' : isSpa ? '#E6F7FF' : '#FFF6CF';
   ctx.beginPath();
   ctx.arc(0, 0, 24, 0, Math.PI * 2);
   ctx.fill(); ctx.stroke();
 
-  if (isSpa) {
+  if (isAcorn) {
+    // 黃金橡果與翠綠橡葉紋章
+    ctx.fillStyle = '#5BB86F';
+    ctx.beginPath();
+    ctx.ellipse(-7, -11, 8, 4.5, -0.45, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#F2B84B';
+    ctx.beginPath();
+    ctx.ellipse(0, 4, 10.5, 11.5, 0, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#8C5230';
+    ctx.beginPath();
+    ctx.ellipse(0, -5, 12, 6, 0, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.fillRect(-1.8, -14, 3.6, 5);
+  } else if (isSpa) {
     // 溫泉熱氣波紋與湯池紋章
     ctx.fillStyle = '#6BD4F0';
     ctx.beginPath();
@@ -1572,14 +2212,16 @@ function renderPiggyPortrait(canvas, speciesId, size = 48, isShiny = false, acce
 }
 
 /* =========================================================================
-   7. 雙地圖 2D 探索系統（新手村、秘密果園、木柵欄牧場、技能道場、第二章熔岩溫泉鄉、夥伴跟隨）
+   7. 三地圖 2D 探索系統（新手村、秘密果園、木柵欄牧場、技能道場、熔岩溫泉鄉、迷霧橡果森林）
    ========================================================================= */
 const miracleTreeCooldowns = { '15,5': 0, '18,12': 0 };
 let miracleMsgCooldown = 0;
 let secretPassageFx = null;
 
 function getActiveMap() {
-  return state.currentMap === 'lava_spa' ? LAVA_SPA_MAP : VILLAGE_MAP;
+  if (state.currentMap === 'lava_spa') return LAVA_SPA_MAP;
+  if (state.currentMap === 'acorn_woods') return ACORN_WOODS_MAP;
+  return VILLAGE_MAP;
 }
 
 function applySecretOrchardPassage(open) {
@@ -1590,14 +2232,22 @@ function applySecretOrchardPassage(open) {
 
 function isWalkable(tx, ty, mapId = state.currentMap) {
   if (tx < 0 || ty < 0 || tx >= MAP_COLS || ty >= MAP_ROWS) return false;
-  const grid = mapId === 'lava_spa' ? LAVA_SPA_MAP : VILLAGE_MAP;
+  const grid = mapId === 'lava_spa'
+    ? LAVA_SPA_MAP
+    : mapId === 'acorn_woods'
+    ? ACORN_WOODS_MAP
+    : VILLAGE_MAP;
   const t = grid[ty][tx];
   if (mapId === 'lava_spa') {
     if ((tx === AMEI_POS.tx || tx === AMEI_POS.tx + 1) && ty === AMEI_POS.ty) return false;
     return t === 1 || t === 18 || t === 19;
   }
+  if (mapId === 'acorn_woods') {
+    if ((tx === LEO_POS.tx || tx === LEO_POS.tx + 1) && ty === LEO_POS.ty) return false;
+    return t === 1 || t === 25 || t === 26 || t === 28;
+  }
   if ((tx === BOBBI_POS.tx || tx === BOBBI_POS.tx + 1) && ty === BOBBI_POS.ty) return false;
-  return t === 0 || t === 1 || t === 5 || t === 8 || t === 9 || t === 12 || t === 14 || t === 15;
+  return t === 0 || t === 1 || t === 5 || t === 8 || t === 9 || t === 12 || t === 14 || t === 15 || t === 22;
 }
 
 const player = {
@@ -1614,6 +2264,7 @@ const player = {
   orchardStepLock: 0,
   villageNightStepCount: 0,
   spaStepCount: 0,
+  forestStepCount: 0,
   bossPromptCooldown: 0,
   ranchPromptCooldown: 0,
   dojoPromptCooldown: 0,
@@ -1667,10 +2318,28 @@ function rollLavaSpaEncounter() {
   return { speciesId, level, isShiny: rollShinyInWild() };
 }
 
-const wildPiggiesByMap = { village: [], lava_spa: [] };
+function rollAcornWoodsEncounter() {
+  const r = Math.random();
+  let speciesId;
+  if (r < 0.34) {
+    speciesId = 'acornrel';
+  } else if (r < 0.68) {
+    speciesId = 'dandebun';
+  } else if (r < 0.94) {
+    speciesId = 'chesthog';
+  } else {
+    speciesId = 'truffle';
+  }
+  const level = 11 + Math.floor(Math.random() * 3);
+  return { speciesId, level, isShiny: rollShinyInWild() };
+}
+
+const wildPiggiesByMap = { village: [], lava_spa: [], acorn_woods: [] };
 
 function getActiveWildPiggies() {
-  return state.currentMap === 'lava_spa' ? wildPiggiesByMap.lava_spa : wildPiggiesByMap.village;
+  if (state.currentMap === 'lava_spa') return wildPiggiesByMap.lava_spa;
+  if (state.currentMap === 'acorn_woods') return wildPiggiesByMap.acorn_woods;
+  return wildPiggiesByMap.village;
 }
 
 function spawnWildPiggies() {
@@ -1724,6 +2393,28 @@ function spawnWildPiggies() {
       active: z.nightOnly ? night : true
     };
   });
+
+  wildPiggiesByMap.acorn_woods = FOREST_WILD_SPAWN_ZONES.map((z, idx) => {
+    return {
+      id: 'forest_wild_' + idx,
+      mapId: 'acorn_woods',
+      speciesId: z.speciesId,
+      isShiny: rollShinyInWild(),
+      forestZone: true,
+      nightOnly: false,
+      homeTx: z.homeTx,
+      homeTy: z.homeTy,
+      x: z.homeTx * TILE_SIZE + TILE_SIZE / 2,
+      y: z.homeTy * TILE_SIZE + TILE_SIZE / 2,
+      targetX: z.homeTx * TILE_SIZE + TILE_SIZE / 2,
+      targetY: z.homeTy * TILE_SIZE + TILE_SIZE / 2,
+      facing: idx % 2 === 0 ? 1 : -1,
+      level: z.level,
+      waitTimer: 1 + idx * 0.65,
+      respawnTimer: 0,
+      active: true
+    };
+  });
 }
 
 function refreshWildEcologyForTime() {
@@ -1758,6 +2449,12 @@ function refreshWildEcologyForTime() {
         wp.isShiny = rollShinyInWild();
       }
     } else if (wp.active) {
+      wp.isShiny = rollShinyInWild();
+    }
+  });
+
+  wildPiggiesByMap.acorn_woods.forEach(wp => {
+    if (wp.active) {
       wp.isShiny = rollShinyInWild();
     }
   });
@@ -1871,6 +2568,7 @@ function handleBuddyTap() {
 
 function switchMap(targetMap) {
   if (state.currentMap === targetMap) return;
+  const prevMap = state.currentMap;
   player.path = [];
   player.targetPin = null;
   player.trail = [];
@@ -1887,6 +2585,16 @@ function switchMap(targetMap) {
       player.y = SPA_VILLAGE_EXIT.ty * TILE_SIZE + TILE_SIZE / 2;
       player.facing = 1;
       showToast('♨️ 抵達第二章新區域【熔岩溫泉鄉】！');
+    } else if (targetMap === 'acorn_woods') {
+      player.x = (FOREST_VILLAGE_EXIT.tx - 1) * TILE_SIZE + TILE_SIZE / 2;
+      player.y = FOREST_VILLAGE_EXIT.ty * TILE_SIZE + TILE_SIZE / 2;
+      player.facing = -1;
+      showToast('🌲 踏入第三章新區域【迷霧橡果森林】！');
+    } else if (prevMap === 'acorn_woods') {
+      player.x = (VILLAGE_FOREST_EXIT.tx + 1) * TILE_SIZE + TILE_SIZE / 2;
+      player.y = VILLAGE_FOREST_EXIT.ty * TILE_SIZE + TILE_SIZE / 2;
+      player.facing = 1;
+      showToast('🏡 返回【蘑菇新手村】！');
     } else {
       player.x = (VILLAGE_SPA_EXIT.tx - 1) * TILE_SIZE + TILE_SIZE / 2;
       player.y = VILLAGE_SPA_EXIT.ty * TILE_SIZE + TILE_SIZE / 2;
@@ -1996,7 +2704,7 @@ mapCanvas.addEventListener('pointerdown', (e) => {
         return;
       }
     }
-  } else {
+  } else if (state.currentMap === 'lava_spa') {
     // 熔岩溫泉鄉互動點：奇蹟治癒湯池 & NPC 溫泉老闆娘阿梅
     if (goalTx === SPA_HEAL_POS.tx && goalTy === SPA_HEAL_POS.ty && Math.hypot(player.x - (SPA_HEAL_POS.tx + 0.5) * TILE_SIZE, player.y - (SPA_HEAL_POS.ty + 0.5) * TILE_SIZE) < TILE_SIZE * 2.2) {
       triggerSpaHealingPool();
@@ -2006,6 +2714,19 @@ mapCanvas.addEventListener('pointerdown', (e) => {
       const distAmei = Math.hypot(player.x - (AMEI_POS.tx + 0.5) * TILE_SIZE, player.y - (AMEI_POS.ty + 0.5) * TILE_SIZE);
       if (distAmei < TILE_SIZE * 2.1) {
         openBossDialog('amei');
+        return;
+      }
+    }
+  } else if (state.currentMap === 'acorn_woods') {
+    // 迷霧橡果森林互動點：林間湧泉治癒池 & NPC 森林管理員里歐
+    if (goalTx === FOREST_HEAL_POS.tx && goalTy === FOREST_HEAL_POS.ty && Math.hypot(player.x - (FOREST_HEAL_POS.tx + 0.5) * TILE_SIZE, player.y - (FOREST_HEAL_POS.ty + 0.5) * TILE_SIZE) < TILE_SIZE * 2.2) {
+      triggerForestHealingSpring();
+      return;
+    }
+    if ((goalTx === LEO_POS.tx || goalTx === LEO_POS.tx + 1) && goalTy === LEO_POS.ty) {
+      const distLeo = Math.hypot(player.x - (LEO_POS.tx + 0.5) * TILE_SIZE, player.y - (LEO_POS.ty + 0.5) * TILE_SIZE);
+      if (distLeo < TILE_SIZE * 2.1) {
+        openBossDialog('leo');
         return;
       }
     }
@@ -2037,7 +2758,17 @@ function triggerSpaHealingPool() {
   SoundFX.heal();
   updateExploreHud();
   saveGameState(true);
-  showToast('♨️ 浸泡奇蹟溫泉，全隊豬豬體力與異常狀態完全回復！');
+  showToast('♨️ 浸泡奇蹟溫泉，全隊夥伴體力與異常狀態完全回復！');
+}
+
+function triggerForestHealingSpring() {
+  state.party.forEach(p => { p.hp = p.maxHp; p.status = null; });
+  if (state.bag.truffles < 6) state.bag.truffles = 6;
+  if (state.bag.apples < 3) state.bag.apples = 3;
+  SoundFX.heal();
+  updateExploreHud();
+  saveGameState(true);
+  showToast('🌿 飲用清澈的林間湧泉，全隊夥伴元氣百倍、狀態全滿！');
 }
 
 function triggerOrchardHarvest() {
@@ -2096,7 +2827,10 @@ function openBossDialog(bossNpc = 'bobbi') {
     const c = cvs.getContext('2d');
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.clearRect(0, 0, 96, 96);
-    if (bossNpc === 'amei') {
+    if (bossNpc === 'leo') {
+      drawRangerLeo(c, 32, 58, 0.3, 1.45);
+      drawPiggy(c, 'flufflord', 68, 56, 0.78, { time: 0.4, facing: -1 });
+    } else if (bossNpc === 'amei') {
       drawOnsenAmei(c, 32, 58, 0.3, 1.45);
       drawPiggy(c, 'steamhog', 68, 56, 0.80, { time: 0.4, facing: -1 });
     } else {
@@ -2105,7 +2839,13 @@ function openBossDialog(bossNpc = 'bobbi') {
     }
   }
 
-  if (bossNpc === 'amei') {
+  if (bossNpc === 'leo') {
+    titleEl.textContent = '🌲 森林管理員・里歐';
+    desc.textContent = state.chapter3Badge
+      ? '嗨，拿到【橡果大師徽章】的森林守護者！想再次挑戰我與三隻 Lv.14 森之王牌小動物的全力對戰嗎？'
+      : '歡迎來到迷霧橡果森林的陽光空地！這裡住著敏銳又強大的森之小動物，先接下我三隻 Lv.14 王牌夥伴的試煉吧！';
+    roster.innerHTML = '頭目陣容：#016 蓬尾大將軍 → #018 月光疾風兔 → #020 鋼針刺蝟王 (Lv.14)<br>※ 頭目戰不可逃跑、不可使用香甜松露';
+  } else if (bossNpc === 'amei') {
     titleEl.textContent = '♨️ 溫泉老闆娘・阿梅';
     desc.textContent = state.chapter2Badge
       ? '哎呀，拿到【溫泉大師徽章】的貴客又回來泡湯啦！想再和我的三隻 Lv.12 溫泉王牌豬豬熱情切磋嗎？'
@@ -2296,7 +3036,12 @@ function updateAndDrawOverworld(dt, time) {
       switchMap('lava_spa');
       return;
     }
-  } else {
+
+    if (state.mode === 'EXPLORE' && !dialogOpen && player.warpCooldown <= 0 && curTxNow === VILLAGE_FOREST_EXIT.tx && curTyNow === VILLAGE_FOREST_EXIT.ty) {
+      switchMap('acorn_woods');
+      return;
+    }
+  } else if (state.currentMap === 'lava_spa') {
     // 熔岩溫泉鄉觸發邏輯
     const distPool = Math.hypot(player.x - (SPA_HEAL_POS.tx + 0.5) * TILE_SIZE, player.y - (SPA_HEAL_POS.ty + 0.5) * TILE_SIZE);
     if (distPool < TILE_SIZE * 1.7 && player.fountainCooldown <= 0) {
@@ -2333,9 +3078,46 @@ function updateAndDrawOverworld(dt, time) {
       switchMap('village');
       return;
     }
+  } else if (state.currentMap === 'acorn_woods') {
+    // 迷霧橡果森林觸發邏輯
+    const distSpring = Math.hypot(player.x - (FOREST_HEAL_POS.tx + 0.5) * TILE_SIZE, player.y - (FOREST_HEAL_POS.ty + 0.5) * TILE_SIZE);
+    if (distSpring < TILE_SIZE * 1.65 && player.fountainCooldown <= 0) {
+      const needHeal = state.party.some(p => p.hp < p.maxHp || p.status) || state.bag.truffles < 6 || state.bag.apples < 3;
+      if (needHeal) {
+        triggerForestHealingSpring();
+        player.fountainCooldown = 4.0;
+      }
+    }
+
+    if (state.mode === 'EXPLORE' && !dialogOpen && (curTxNow !== prevTx || curTyNow !== prevTy)) {
+      const curTile = ACORN_WOODS_MAP[curTyNow]?.[curTxNow];
+      const nearLeo = Math.hypot(player.x - (LEO_POS.tx + 0.5) * TILE_SIZE, player.y - (LEO_POS.ty + 0.5) * TILE_SIZE) < TILE_SIZE * 2.1;
+      if ((curTile === 25 || curTile === 26) && !nearLeo && player.orchardStepLock <= 0) {
+        player.forestStepCount += 1;
+        if (player.forestStepCount >= 9 && Math.random() < 0.24) {
+          player.forestStepCount = 0;
+          player.orchardStepLock = 4.5;
+          const rolled = rollAcornWoodsEncounter();
+          startBattle({ speciesId: rolled.speciesId, level: rolled.level, isShiny: rolled.isShiny, active: true });
+          return;
+        }
+      }
+    }
+
+    if (state.mode === 'EXPLORE' && !dialogOpen && player.bossPromptCooldown <= 0) {
+      if (Math.hypot(player.x - (LEO_POS.tx + 0.5) * TILE_SIZE, player.y - (LEO_POS.ty + 0.5) * TILE_SIZE) < TILE_SIZE * 1.55) {
+        openBossDialog('leo');
+        return;
+      }
+    }
+
+    if (state.mode === 'EXPLORE' && !dialogOpen && player.warpCooldown <= 0 && curTxNow === FOREST_VILLAGE_EXIT.tx && curTyNow === FOREST_VILLAGE_EXIT.ty) {
+      switchMap('village');
+      return;
+    }
   }
 
-  // 更新當前地圖野生明雷豬豬巡邏
+  // 更新當前地圖野生明雷夥伴巡邏
   const activeWilds = getActiveWildPiggies();
   for (const wp of activeWilds) {
     if (!wp.active) {
@@ -2347,7 +3129,12 @@ function updateAndDrawOverworld(dt, time) {
         wp.y = wp.homeTy * TILE_SIZE + TILE_SIZE / 2;
         wp.targetX = wp.x;
         wp.targetY = wp.y;
-        if (wp.spaZone) {
+        if (wp.forestZone) {
+          const rolled = rollAcornWoodsEncounter();
+          wp.speciesId = rolled.speciesId;
+          wp.level = rolled.level;
+          wp.isShiny = rolled.isShiny;
+        } else if (wp.spaZone) {
           const rolled = rollLavaSpaEncounter();
           wp.speciesId = wp.nightOnly ? 'crystal' : rolled.speciesId;
           wp.level = rolled.level;
@@ -2412,7 +3199,11 @@ function updateAndDrawOverworld(dt, time) {
   ctx.save();
   ctx.translate(-Math.round(camera.x), -Math.round(camera.y));
 
-  ctx.fillStyle = state.currentMap === 'lava_spa' ? '#F3B47C' : '#99CE89';
+  ctx.fillStyle = state.currentMap === 'lava_spa'
+    ? '#F3B47C'
+    : state.currentMap === 'acorn_woods'
+    ? '#75AF64'
+    : '#99CE89';
   ctx.fillRect(0, 0, mapW, mapH);
 
   // 繪製地圖瓦片
@@ -2439,9 +3230,17 @@ function updateAndDrawOverworld(dt, time) {
           ctx.fill();
         }
       } else if (tile === 1) {
-        ctx.fillStyle = state.currentMap === 'lava_spa' ? '#EAD3B8' : '#EFE4CF';
+        ctx.fillStyle = state.currentMap === 'lava_spa'
+          ? '#EAD3B8'
+          : state.currentMap === 'acorn_woods'
+          ? '#DECAA8'
+          : '#EFE4CF';
         ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
-        ctx.fillStyle = state.currentMap === 'lava_spa' ? '#D6B899' : '#E1D2B7';
+        ctx.fillStyle = state.currentMap === 'lava_spa'
+          ? '#D6B899'
+          : state.currentMap === 'acorn_woods'
+          ? '#C8B08A'
+          : '#E1D2B7';
         ctx.beginPath();
         ctx.roundRect(px + 4, py + 5, 16, 14, 5);
         ctx.roundRect(px + 23, py + 22, 16, 15, 5);
@@ -2710,6 +3509,92 @@ function updateAndDrawOverworld(dt, time) {
       } else if (tile === 21) {
         ctx.fillStyle = '#F3B47C';
         ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+      } else if (tile === 22 || tile === 28) {
+        // 橡果森林出入口傳送點（22: 新手村西側出口 -> 橡果森林；28: 橡果森林東側出口 -> 新手村）
+        ctx.fillStyle = tile === 22 ? '#EFE4CF' : '#DECAA8';
+        ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        const pulse = 0.55 + 0.45 * Math.sin(time * 4.2);
+        ctx.fillStyle = tile === 22 ? `rgba(82, 175, 102, ${0.28 + pulse * 0.22})` : `rgba(110, 210, 145, ${0.28 + pulse * 0.2})`;
+        ctx.beginPath();
+        ctx.arc(px + 22, py + 22, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = 'bold 18px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(tile === 22 ? '🌲' : '🏡', px + 22, py + 28);
+      } else if (tile === 24) {
+        // 迷霧橡果森林：巨型橡樹樹壁
+        ctx.fillStyle = '#609B54';
+        ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        ctx.fillStyle = 'rgba(35, 55, 32, 0.24)';
+        ctx.beginPath();
+        ctx.ellipse(px + 22, py + 38, 16, 5.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#6F4933';
+        ctx.fillRect(px + 16, py + 22, 12, 15);
+        ctx.fillStyle = '#337544';
+        ctx.beginPath();
+        ctx.arc(px + 22, py + 17, 17, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#4A9356';
+        ctx.beginPath();
+        ctx.arc(px + 18, py + 14, 11.5, 0, Math.PI * 2);
+        ctx.fill();
+        if ((tx + ty) % 3 === 0) {
+          ctx.fillStyle = '#E6A85C';
+          ctx.beginPath();
+          ctx.arc(px + 27, py + 19, 2.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (tile === 25) {
+        // 落葉地毯草叢（可遇敵）
+        ctx.fillStyle = (tx + ty) % 2 === 0 ? '#7EB96B' : '#74B062';
+        ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        if ((tx * 3 + ty) % 2 === 0) {
+          ctx.fillStyle = '#DC954E';
+          ctx.beginPath();
+          ctx.ellipse(px + 14, py + 16, 4.2, 2.4, 0.4, 0, Math.PI * 2);
+          ctx.ellipse(px + 30, py + 28, 3.8, 2.2, -0.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        if ((tx + ty * 2) % 3 === 0) {
+          ctx.fillStyle = '#C96D3B';
+          ctx.beginPath();
+          ctx.ellipse(px + 26, py + 13, 3.5, 2.0, 0.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (tile === 26) {
+        // 陽光斑駁林間空地（可遇敵/日光光斑）
+        ctx.fillStyle = (tx + ty) % 2 === 0 ? '#98CE7E' : '#8FC575';
+        ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        ctx.fillStyle = 'rgba(255, 245, 185, 0.32)';
+        ctx.beginPath();
+        ctx.ellipse(px + 22, py + 22, 13, 9, -0.3, 0, Math.PI * 2);
+        ctx.fill();
+        if ((tx * 5 + ty) % 3 === 0) {
+          ctx.fillStyle = '#FFF7C2';
+          ctx.beginPath();
+          ctx.arc(px + 13, py + 28, 2.3, 0, Math.PI * 2);
+          ctx.arc(px + 31, py + 14, 2.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (tile === 27) {
+        // 林間湧泉治癒池
+        ctx.fillStyle = '#DECAA8';
+        ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        ctx.fillStyle = '#999282';
+        ctx.beginPath();
+        ctx.arc(px + 22, py + 22, 19.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#6CE2CE';
+        ctx.beginPath();
+        ctx.arc(px + 22, py + 22, 14.5, 0, Math.PI * 2);
+        ctx.fill();
+        const pulse = 0.5 + 0.5 * Math.sin(time * 4.2);
+        ctx.strokeStyle = `rgba(255, 255, 255, ${0.45 + pulse * 0.45})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(px + 22, py + 22, 6 + pulse * 5, 0, Math.PI * 2);
+        ctx.stroke();
       }
     }
   }
@@ -2855,6 +3740,24 @@ function updateAndDrawOverworld(dt, time) {
       ctx.restore();
     }
 
+    // 西側迷霧橡果森林指示牌
+    {
+      ctx.save();
+      ctx.font = 'bold 11px "PingFang TC", sans-serif';
+      const fTag = '← 🌲 橡果森林';
+      const fW = ctx.measureText(fTag).width + 12;
+      const fX = (VILLAGE_FOREST_EXIT.tx + 1.55) * TILE_SIZE;
+      const fY = VILLAGE_FOREST_EXIT.ty * TILE_SIZE - 16;
+      ctx.fillStyle = 'rgba(236, 250, 232, 0.94)';
+      ctx.strokeStyle = '#3C854F';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.roundRect(fX - fW / 2, fY, fW, 19, 7); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#235933';
+      ctx.textAlign = 'center';
+      ctx.fillText(fTag, fX, fY + 13);
+      ctx.restore();
+    }
+
     if (state.secretOrchardUnlocked) {
       ctx.save();
       ctx.font = 'bold 12px "PingFang TC", sans-serif';
@@ -2896,7 +3799,7 @@ function updateAndDrawOverworld(dt, time) {
         });
       }
     }
-  } else {
+  } else if (state.currentMap === 'lava_spa') {
     // 繪製熔岩溫泉鄉「奇蹟大湯屋」建築與指示牌
     const bx = BATHHOUSE_BOUNDS.minTx * TILE_SIZE;
     const by = BATHHOUSE_BOUNDS.minTy * TILE_SIZE;
@@ -2949,6 +3852,49 @@ function updateAndDrawOverworld(dt, time) {
     ctx.textAlign = 'center';
     ctx.fillText(backTag, bX, bY + 13);
     ctx.restore();
+  } else if (state.currentMap === 'acorn_woods') {
+    // 第三章「迷霧橡果森林」日光光斑與指標牌
+    if (!nightNow) {
+      ctx.save();
+      FOREST_SUNBEAMS.forEach((sb, idx) => {
+        const pulse = 0.85 + 0.15 * Math.sin(time * 1.4 + idx);
+        const grad = ctx.createRadialGradient(sb.x, sb.y, 4, sb.x, sb.y, sb.r * pulse);
+        grad.addColorStop(0, 'rgba(255, 250, 200, 0.34)');
+        grad.addColorStop(0.6, 'rgba(255, 245, 185, 0.14)');
+        grad.addColorStop(1, 'rgba(255, 245, 185, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(sb.x, sb.y, sb.r * pulse, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.restore();
+    }
+
+    // 湧泉標示牌與返回新手村指示牌
+    ctx.save();
+    ctx.font = 'bold 11px "PingFang TC", sans-serif';
+    const springTag = '🌿 林間治癒湧泉';
+    const sW = ctx.measureText(springTag).width + 12;
+    const sX = (FOREST_HEAL_POS.tx + 0.5) * TILE_SIZE;
+    const sY = FOREST_HEAL_POS.ty * TILE_SIZE - 18;
+    ctx.fillStyle = 'rgba(235, 255, 246, 0.92)';
+    ctx.strokeStyle = '#3B9884';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.roundRect(sX - sW / 2, sY, sW, 18, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#1E5F51';
+    ctx.textAlign = 'center';
+    ctx.fillText(springTag, sX, sY + 12.5);
+
+    const backTag = '🏡 回新手村 →';
+    const bW = ctx.measureText(backTag).width + 12;
+    const bX = (FOREST_VILLAGE_EXIT.tx - 0.85) * TILE_SIZE;
+    const bY = FOREST_VILLAGE_EXIT.ty * TILE_SIZE - 16;
+    ctx.fillStyle = 'rgba(255, 248, 232, 0.94)';
+    ctx.strokeStyle = '#4CA66B';
+    ctx.beginPath(); ctx.roundRect(bX - bW / 2, bY, bW, 19, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#215E36';
+    ctx.fillText(backTag, bX, bY + 13);
+    ctx.restore();
   }
 
   if (player.targetPin && player.path.length > 0) {
@@ -2983,7 +3929,7 @@ function updateAndDrawOverworld(dt, time) {
       y: bobbiY + 2,
       draw: () => drawPiggy(ctx, 'mushroom_king', bobbiX + 36, bobbiY - 2, 0.86, { time, facing: -1, phase: 2.1, nightMode: nightNow })
     });
-  } else {
+  } else if (state.currentMap === 'lava_spa') {
     const ameiX = (AMEI_POS.tx + 0.5) * TILE_SIZE;
     const ameiY = (AMEI_POS.ty + 0.5) * TILE_SIZE;
     drawables.push({
@@ -3004,9 +3950,30 @@ function updateAndDrawOverworld(dt, time) {
       y: ameiY + 2,
       draw: () => drawPiggy(ctx, 'steamhog', ameiX + 38, ameiY - 2, 0.86, { time, facing: -1, phase: 1.4, nightMode: nightNow })
     });
+  } else if (state.currentMap === 'acorn_woods') {
+    const leoX = (LEO_POS.tx + 0.5) * TILE_SIZE;
+    const leoY = (LEO_POS.ty + 0.5) * TILE_SIZE;
+    drawables.push({
+      y: leoY,
+      draw: () => {
+        drawRangerLeo(ctx, leoX, leoY, time, 1.05);
+        ctx.font = 'bold 11px "PingFang TC", sans-serif';
+        const tag = state.chapter3Badge ? '🌰 管理員里歐' : '⚔️ 管理員里歐';
+        const tw = ctx.measureText(tag).width + 12;
+        ctx.fillStyle = state.chapter3Badge ? 'rgba(232, 249, 226, 0.96)' : 'rgba(255, 232, 224, 0.95)';
+        ctx.beginPath(); ctx.roundRect(leoX - tw / 2, leoY - 42, tw, 18, 6); ctx.fill();
+        ctx.fillStyle = '#2F4A33';
+        ctx.textAlign = 'center';
+        ctx.fillText(tag, leoX, leoY - 29);
+      }
+    });
+    drawables.push({
+      y: leoY + 2,
+      draw: () => drawPiggy(ctx, 'flufflord', leoX + 38, leoY - 2, 0.82, { time, facing: -1, phase: 1.7, nightMode: nightNow })
+    });
   }
 
-  // v1.6 跟隨小豬夥伴繪製（含跳躍、愛心粒子與 40 步驚喜「！」氣泡）
+  // v1.6 跟隨夥伴繪製（含跳躍、愛心粒子與 40 步驚喜「！」氣泡）
   const lead = getLeadPiggy();
   if (lead) {
     const followPt = getBuddyRenderPos();
@@ -3075,8 +4042,24 @@ function updateAndDrawOverworld(dt, time) {
 
   drawables.sort((a, b) => a.y - b.y).forEach(d => d.draw());
 
+  if (state.currentMap === 'acorn_woods' && !nightNow) {
+    ctx.save();
+    FOREST_MOTES.forEach(fm => {
+      const fx = fm.baseX + Math.sin(time * fm.speed + fm.phase) * fm.ampX;
+      const fy = fm.baseY + Math.cos(time * fm.speed * 1.15 + fm.phase) * fm.ampY;
+      const alpha = 0.25 + 0.45 * Math.abs(Math.sin(time * 2.2 + fm.phase));
+      ctx.fillStyle = `rgba(255, 248, 175, ${alpha})`;
+      ctx.beginPath(); ctx.arc(fx, fy, 2.2, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.restore();
+  }
+
   if (nightNow) {
-    ctx.fillStyle = state.currentMap === 'lava_spa' ? 'rgba(32, 18, 52, 0.44)' : 'rgba(20, 22, 62, 0.46)';
+    ctx.fillStyle = state.currentMap === 'lava_spa'
+      ? 'rgba(32, 18, 52, 0.44)'
+      : state.currentMap === 'acorn_woods'
+      ? 'rgba(16, 26, 46, 0.48)'
+      : 'rgba(20, 22, 62, 0.46)';
     ctx.fillRect(0, 0, mapW, mapH);
 
     ctx.save();
@@ -3107,7 +4090,7 @@ function updateAndDrawOverworld(dt, time) {
         ctx.fillStyle = `rgba(255, 255, 195, ${0.45 + pulse * 0.55})`;
         ctx.beginPath(); ctx.arc(fx, fy, 2.0, 0, Math.PI * 2); ctx.fill();
       });
-    } else {
+    } else if (state.currentMap === 'lava_spa') {
       SPA_LAMPS.forEach(lamp => drawWarmGlow(lamp.x, lamp.y - 18, 60, '255, 175, 95', 0.46));
       drawWarmGlow((SPA_HEAL_POS.tx + 0.5) * TILE_SIZE, (SPA_HEAL_POS.ty + 0.5) * TILE_SIZE, 64, '120, 235, 255', 0.38);
       SPA_EMBERS.forEach(em => {
@@ -3118,18 +4101,29 @@ function updateAndDrawOverworld(dt, time) {
         ctx.fillStyle = `rgba(255, 220, 145, ${0.45 + pulse * 0.55})`;
         ctx.beginPath(); ctx.arc(fx, fy, 2.1, 0, Math.PI * 2); ctx.fill();
       });
+    } else if (state.currentMap === 'acorn_woods') {
+      drawWarmGlow((FOREST_HEAL_POS.tx + 0.5) * TILE_SIZE, (FOREST_HEAL_POS.ty + 0.5) * TILE_SIZE, 64, '125, 245, 215', 0.42);
+      drawWarmGlow((LEO_POS.tx + 0.5) * TILE_SIZE, (LEO_POS.ty + 0.5) * TILE_SIZE, 58, '255, 230, 150', 0.36);
+      FOREST_MOTES.forEach(fm => {
+        const fx = fm.baseX + Math.sin(time * fm.speed + fm.phase) * fm.ampX;
+        const fy = fm.baseY + Math.cos(time * fm.speed * 1.15 + fm.phase) * fm.ampY;
+        const pulse = 0.35 + 0.65 * Math.abs(Math.sin(time * 2.5 + fm.phase));
+        drawWarmGlow(fx, fy, 12, '185, 255, 165', pulse * 0.65);
+        ctx.fillStyle = `rgba(225, 255, 200, ${0.45 + pulse * 0.55})`;
+        ctx.beginPath(); ctx.arc(fx, fy, 2.1, 0, Math.PI * 2); ctx.fill();
+      });
     }
 
-    if (lead && (lead.speciesId === 'mushroom' || lead.speciesId === 'mushroom_king' || lead.speciesId === 'crystal' || lead.speciesId === 'magmapig' || lead.isShiny)) {
+    if (lead && (lead.speciesId === 'mushroom' || lead.speciesId === 'mushroom_king' || lead.speciesId === 'crystal' || lead.speciesId === 'magmapig' || lead.speciesId === 'lunabun' || lead.isShiny)) {
       const followPt = getBuddyRenderPos();
-      const rgb = lead.speciesId === 'crystal' ? '255, 130, 200' : lead.speciesId === 'magmapig' ? '255, 145, 75' : '255, 232, 145';
+      const rgb = lead.speciesId === 'crystal' ? '255, 130, 200' : lead.speciesId === 'magmapig' ? '255, 145, 75' : lead.speciesId === 'lunabun' ? '185, 240, 255' : '255, 232, 145';
       drawWarmGlow(followPt.x, followPt.y, 44, rgb, 0.36);
     }
     activeWilds.forEach(wp => {
       if (!wp.active) return;
       if (wp.speciesId === 'crystal') drawWarmGlow(wp.x, wp.y - 6, 48, '255, 135, 205', 0.46);
       else if (wp.speciesId === 'magmapig') drawWarmGlow(wp.x, wp.y - 6, 46, '255, 135, 70', 0.42);
-      else if (wp.speciesId === 'mushroom' || wp.isShiny) drawWarmGlow(wp.x, wp.y - 6, 40, '255, 225, 130', 0.34);
+      else if (wp.speciesId === 'mushroom' || wp.speciesId === 'lunabun' || wp.isShiny) drawWarmGlow(wp.x, wp.y - 6, 40, '255, 225, 130', 0.34);
     });
     ctx.restore();
   }
@@ -3138,7 +4132,7 @@ function updateAndDrawOverworld(dt, time) {
 }
 
 /* =========================================================================
-   8. 慢節奏回合制戰鬥與屬性連鎖引擎（含中毒、溫泉療癒、高溫護體與雙道館頭目戰）
+   8. 慢節奏回合制戰鬥與屬性連鎖引擎（含雙屬性、四大種族被動特性、速度先後手與三大頭目戰）
    ========================================================================= */
 const battleCanvas = document.getElementById('battle-canvas');
 const battleCtx = battleCanvas.getContext('2d');
@@ -3150,6 +4144,7 @@ const battle = {
   bossQueue: [],
   bossIndex: 0,
   enemy: null,
+  turnNumber: 1,
   phase: 'PLAYER_INPUT',
   playerOffset: { x: 0, y: 0 },
   enemyOffset: { x: 0, y: 0 },
@@ -3195,6 +4190,7 @@ function spawnBattleFx(text, xRatio, yRatio, color = '#3B2E2A', kind = 'normal')
 }
 
 function resetBattleRuntime() {
+  battle.turnNumber = 1;
   battle.phase = 'PLAYER_INPUT';
   battle.playerOffset = { x: 0, y: 0 };
   battle.enemyOffset = { x: 0, y: 0 };
@@ -3253,7 +4249,9 @@ function startBossBattle(bossNpc = activeBossNpc) {
   battle.bossNpc = bossNpc;
   battle.activeWildRef = null;
   battle.sentToRanchMsg = '';
-  battle.bossQueue = bossNpc === 'amei'
+  battle.bossQueue = bossNpc === 'leo'
+    ? LEO_BOSS_TEAM.map(t => createPiggyInstance(t.speciesId, t.level))
+    : bossNpc === 'amei'
     ? [
         createPiggyInstance('lava_boar', 12),
         createPiggyInstance('sulfboar', 12),
@@ -3287,7 +4285,7 @@ function startBossBattle(bossNpc = activeBossNpc) {
     document.getElementById('battle-screen').classList.remove('hidden');
     resizeCanvases();
     renderBattleUI();
-    const npcLabel = bossNpc === 'amei' ? '溫泉老闆娘阿梅' : '老農波比';
+    const npcLabel = bossNpc === 'leo' ? '森林管理員里歐' : bossNpc === 'amei' ? '溫泉老闆娘阿梅' : '老農波比';
     setBattleLog(`⚔️ ${npcLabel}派出了第 1 隻王牌【${battle.enemy.name}】！`);
     flash.classList.remove('active');
   }, 220);
@@ -3321,11 +4319,11 @@ function renderBattleUI() {
   const enemyPig = battle.enemy;
   if (!playerPig || !enemyPig) return;
 
-  const bossOwner = battle.bossNpc === 'amei' ? '阿梅的' : '波比的';
+  const bossOwner = battle.bossNpc === 'leo' ? '里歐的' : battle.bossNpc === 'amei' ? '阿梅的' : '波比的';
   document.getElementById('enemy-name').textContent = battle.isBoss
     ? `${bossOwner} ${enemyPig.name} (${battle.bossIndex + 1}/3)`
     : `${enemyPig.isShiny ? '✨ 閃光' : '野生'}${enemyPig.name}`;
-  document.getElementById('enemy-meta').textContent = `${ELEMENT_INFO[enemyPig.element].label} · Lv.${enemyPig.level}`;
+  document.getElementById('enemy-meta').textContent = `${formatElementLabels(enemyPig)} · Lv.${enemyPig.level}`;
   const ePct = Math.max(0, Math.round((enemyPig.hp / enemyPig.maxHp) * 100));
   const eBar = document.getElementById('enemy-hp-bar');
   eBar.style.width = ePct + '%';
@@ -3334,7 +4332,7 @@ function renderBattleUI() {
   document.getElementById('enemy-status-slot').innerHTML = formatFighterStatusHtml(enemyPig);
 
   document.getElementById('player-name').textContent = (playerPig.isShiny ? '✨ ' : '') + playerPig.name;
-  document.getElementById('player-meta').textContent = `${ELEMENT_INFO[playerPig.element].label} · Lv.${playerPig.level}`;
+  document.getElementById('player-meta').textContent = `${formatElementLabels(playerPig)} · Lv.${playerPig.level}`;
   const pPct = Math.max(0, Math.round((playerPig.hp / playerPig.maxHp) * 100));
   const pBar = document.getElementById('player-hp-bar');
   pBar.style.width = pPct + '%';
@@ -3350,16 +4348,21 @@ function renderBattleUI() {
     const sk = SKILLS_DB[skillId];
     if (!sk) return;
     const el = ELEMENT_INFO[sk.element];
+    const effMult = sk.power > 0 ? getTypeEffectiveness(sk.element, enemyPig) : 1.0;
 
     let comboText = '';
     if (sk.power === 0) {
-      comboText = sk.shieldTurns ? '🛡️ 減傷護盾＆回血' : '♨️ 回復體力＆淨化';
+      comboText = sk.shieldTurns ? '🛡️ 減傷護盾＆回血' : '💚 回復體力＆狀態';
     } else if (enemyPig.status?.type === 'wet' && sk.element === 'electric') {
       comboText = '⚡ 連鎖：感電麻痺！';
     } else if (enemyPig.status?.type === 'flammable' && sk.element === 'fire') {
       comboText = '🔥 連鎖：爆燃引爆！';
-    } else if (TYPE_ADVANTAGE[sk.element]?.includes(enemyPig.element)) {
+    } else if (effMult >= 2.0) {
+      comboText = '✨ 雙倍克制！';
+    } else if (effMult > 1.05) {
       comboText = '✨ 效果絕佳！';
+    } else if (sk.priority) {
+      comboText = '💨 先制出招！';
     }
 
     const btn = document.createElement('button');
@@ -3389,15 +4392,34 @@ function renderBattleUI() {
   document.getElementById('btn-flee').disabled = locked || battle.isBoss;
   document.getElementById('flee-sub-hint').textContent = battle.isBoss
     ? '頭目戰不可逃跑'
-    : (state.currentMap === 'lava_spa' ? '返回溫泉鄉' : '返回村莊');
+    : state.currentMap === 'acorn_woods'
+    ? '返回橡果森林'
+    : state.currentMap === 'lava_spa'
+    ? '返回溫泉鄉'
+    : '返回村莊';
+}
+
+function getEffectiveSpeed(creature, skill = null, turnNumber = battle.turnNumber) {
+  let spd = creature.spd || 11;
+  const spTrait = getSpeciesTrait(creature);
+  if (turnNumber === 1 && spTrait.firstTurnSpdMult) {
+    spd *= spTrait.firstTurnSpdMult;
+  }
+  if (creature.status?.type === 'slowed') {
+    spd *= 0.6;
+  }
+  return spd + (skill?.priority || 0) * 1000;
 }
 
 function computeAttack(attacker, defender, skill) {
   if (!skill.power || skill.power <= 0) {
     let healAmount = 0;
+    let healBoosted = false;
     if (skill.healPct) {
-      healAmount = Math.max(5, Math.round(attacker.maxHp * skill.healPct));
-      attacker.hp = Math.min(attacker.maxHp, attacker.hp + healAmount);
+      const rawHeal = Math.max(5, Math.round(attacker.maxHp * skill.healPct));
+      const hRes = applyHealingWithTrait(attacker, rawHeal);
+      healAmount = hRes.healAmount;
+      healBoosted = hRes.boosted;
     }
     if (skill.clearStatus) {
       attacker.status = null;
@@ -3408,19 +4430,19 @@ function computeAttack(attacker, defender, skill) {
     return {
       isSupport: true,
       healAmount,
+      healBoosted,
       cleared: Boolean(skill.clearStatus),
       shieldAdded: Boolean(skill.shieldTurns)
     };
   }
 
-  let mult = 1.0;
+  const mult = getTypeEffectiveness(skill.element, defender);
   let effectivenessMsg = '';
-
-  if (TYPE_ADVANTAGE[skill.element]?.includes(defender.element)) {
-    mult = 1.5;
+  if (mult >= 2.0) {
+    effectivenessMsg = '效果超級絕佳！！';
+  } else if (mult > 1.05) {
     effectivenessMsg = '效果絕佳！';
-  } else if (TYPE_ADVANTAGE[defender.element]?.includes(skill.element)) {
-    mult = 0.75;
+  } else if (mult < 0.95) {
     effectivenessMsg = '效果不太理想…';
   }
 
@@ -3430,6 +4452,14 @@ function computeAttack(attacker, defender, skill) {
 
   const rawBase = skill.power * (attacker.atk / Math.max(6, defender.def));
   let damage = Math.max(4, Math.round(rawBase * mult * critMult * (0.94 + Math.random() * 0.12)));
+
+  // 豬豬族被動特性【厚脂肪】：受到火系與水系招式傷害減少 15%
+  let thickFatTriggered = false;
+  const defTrait = getSpeciesTrait(defender);
+  if ((skill.element === 'fire' || skill.element === 'water') && defTrait.fireWaterDamageMult) {
+    damage = Math.max(3, Math.round(damage * defTrait.fireWaterDamageMult));
+    thickFatTriggered = true;
+  }
 
   let comboTriggered = null;
   if (defender.status?.type === 'wet' && skill.element === 'electric') {
@@ -3450,6 +4480,20 @@ function computeAttack(attacker, defender, skill) {
 
   defender.hp = Math.max(0, defender.hp - damage);
 
+  // 刺蝟族被動特性【尖刺外皮】：受到近距離物理接觸攻擊時反彈 15% 傷害
+  let reflectDamage = 0;
+  if (skill.contact && defTrait.contactReflectRatio && damage > 0) {
+    reflectDamage = Math.max(2, Math.round(damage * defTrait.contactReflectRatio));
+    attacker.hp = Math.max(0, attacker.hp - reflectDamage);
+  }
+
+  // 附帶護盾的攻擊招式（如：鐵壁反擊）
+  let shieldAdded = false;
+  if (skill.shieldTurns && attacker.hp > 0) {
+    attacker.shieldTurns = Math.max(attacker.shieldTurns || 0, skill.shieldTurns + 1);
+    shieldAdded = true;
+  }
+
   let statusApplied = null;
   if (!comboTriggered && skill.inflictStatus && defender.hp > 0) {
     if (Math.random() <= (skill.statusChance || 1)) {
@@ -3461,106 +4505,18 @@ function computeAttack(attacker, defender, skill) {
     }
   }
 
-  return { isSupport: false, damage, isCrit, effectivenessMsg, comboTriggered, statusApplied, shieldBlocked };
-}
-
-function executePlayerSkill(skill) {
-  if (battle.phase !== 'PLAYER_INPUT') return;
-  battle.phase = 'ANIMATING';
-  renderBattleUI();
-
-  const playerPig = getLeadPiggy();
-  const enemyPig = battle.enemy;
-
-  if (playerPig.status?.type === 'paralyzed') {
-    setBattleLog(`⚡ ${playerPig.name} 因感電麻痺而動彈不得！`);
-    playerPig.status = null;
-    SoundFX.hit();
-    setTimeout(() => runEnemyTurn(), 950);
-    return;
-  }
-
-  setBattleLog(`${playerPig.name} 使出了「${skill.name}」！`);
-  if (skill.power > 0) battle.playerOffset = { x: 26, y: -12 };
-
-  setTimeout(() => {
-    battle.playerOffset = { x: 0, y: 0 };
-    const res = computeAttack(playerPig, enemyPig, skill);
-
-    if (res.isSupport) {
-      SoundFX.heal();
-      if (res.healAmount > 0) {
-        spawnBattleParticles('heart', 0.28, 0.72, 8);
-        spawnBattleFx(`+${res.healAmount}`, 0.28, 0.60, '#55B874', 'crit');
-      }
-      if (res.shieldAdded) {
-        spawnBattleParticles('star', 0.28, 0.72, 6);
-        spawnBattleFx('🛡️ 高溫護體！', 0.28, 0.50, '#FF9F68', 'combo');
-      }
-      const parts = [];
-      if (res.healAmount > 0) parts.push(`回復了 ${res.healAmount} 點體力`);
-      if (res.cleared) parts.push('淨化異常狀態');
-      if (res.shieldAdded) parts.push('展開減傷護盾');
-      setBattleLog(`${playerPig.name} 的「${skill.name}」${parts.join('並')}！`);
-      renderBattleUI();
-      setTimeout(() => runEnemyTurn(), 950);
-      return;
-    }
-
-    battle.enemyFlash = 1.0;
-    const isSuperOrCrit = res.isCrit || res.effectivenessMsg === '效果絕佳！';
-
-    if (res.comboTriggered === 'shock') {
-      SoundFX.combo();
-      triggerHaptic([35, 25, 60]);
-      triggerBattleShake(9, 0.36);
-      spawnBattleParticles('spark', 0.72, 0.44, 10);
-      spawnBattleFx('⚡ 感電麻痺！！', 0.72, 0.22, '#FFD166', 'combo');
-      spawnBattleFx(`-${res.damage}`, 0.72, 0.36, '#FFD166', 'crit');
-      setBattleLog(`⚡ 連鎖反應【感電麻痺】！對 ${enemyPig.name} 造成 ${res.damage} 傷害並使其麻痺！`);
-    } else if (res.comboTriggered === 'blast') {
-      SoundFX.combo();
-      triggerHaptic([35, 25, 60]);
-      triggerBattleShake(10, 0.38);
-      spawnBattleParticles('spark', 0.72, 0.44, 12);
-      spawnBattleFx('🔥 爆燃引爆！！', 0.72, 0.22, '#FF7B47', 'combo');
-      spawnBattleFx(`-${res.damage}`, 0.72, 0.36, '#FFD166', 'crit');
-      setBattleLog(`🔥 連鎖反應【爆燃】！引爆易燃狀態造成 ${res.damage} 巨額傷害！`);
-    } else {
-      if (isSuperOrCrit) {
-        SoundFX.superHit();
-        triggerHaptic(35);
-        triggerBattleShake(6.5, 0.24);
-        spawnBattleParticles('star', 0.72, 0.44, 6);
-      } else {
-        SoundFX.hit();
-        spawnBattleParticles('spark', 0.72, 0.44, 4);
-      }
-      spawnBattleFx(
-        `-${res.damage}${res.isCrit ? '!' : ''}`,
-        0.72, 0.34,
-        isSuperOrCrit ? '#FFD166' : '#E56343',
-        isSuperOrCrit ? 'crit' : 'normal'
-      );
-      if (res.isCrit) {
-        spawnBattleFx('💥 暴擊！', 0.72, 0.20, '#FFD166', 'crit');
-      } else if (res.effectivenessMsg) {
-        spawnBattleFx(res.effectivenessMsg, 0.72, 0.20, res.effectivenessMsg === '效果絕佳！' ? '#FFD166' : '#B8A89E', res.effectivenessMsg === '效果絕佳！' ? 'crit' : 'normal');
-      }
-      let msg = `${playerPig.name} 的「${skill.name}」造成 ${res.damage} 傷害！`;
-      if (res.shieldBlocked) msg += '（護盾減傷）';
-      if (res.isCrit) msg += ' 💥 暴擊命中！';
-      if (res.effectivenessMsg) msg += ` ${res.effectivenessMsg}`;
-      if (res.statusApplied) msg += ` 敵人陷入了【${STATUS_INFO[res.statusApplied].label}】！`;
-      setBattleLog(msg);
-    }
-
-    renderBattleUI();
-    setTimeout(() => {
-      if (enemyPig.hp <= 0) handleBattleVictory();
-      else runEnemyTurn();
-    }, 950);
-  }, 240);
+  return {
+    isSupport: false,
+    damage,
+    isCrit,
+    effectivenessMsg,
+    comboTriggered,
+    statusApplied,
+    shieldBlocked,
+    shieldAdded,
+    thickFatTriggered,
+    reflectDamage
+  };
 }
 
 function pickBossSkill(enemyPig, playerPig) {
@@ -3581,30 +4537,136 @@ function pickBossSkill(enemyPig, playerPig) {
     const statusSkill = candidates.find(s => s.inflictStatus);
     if (statusSkill) return statusSkill;
   }
-  const superMove = candidates.find(s => s.power > 0 && TYPE_ADVANTAGE[s.element]?.includes(playerPig.element));
+  const superMove = candidates.find(s => s.power > 0 && getTypeEffectiveness(s.element, playerPig) > 1.05);
   if (superMove && Math.random() < 0.75) return superMove;
   const dmgMoves = candidates.filter(s => s.power > 0);
   const pool = dmgMoves.length > 0 && Math.random() < 0.8 ? dmgMoves : candidates;
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
-function runEnemyTurn() {
+function pickEnemySkill(enemyPig, playerPig) {
+  if (battle.isBoss) return pickBossSkill(enemyPig, playerPig);
+  const candidates = enemyPig.skills.map(id => SKILLS_DB[id]).filter(Boolean);
+  return candidates[Math.floor(Math.random() * candidates.length)];
+}
+
+function performPlayerAction(skill, onDone) {
   const playerPig = getLeadPiggy();
   const enemyPig = battle.enemy;
-  const bossOwner = battle.bossNpc === 'amei' ? '阿梅的' : '波比的';
+
+  if (playerPig.status?.type === 'paralyzed') {
+    setBattleLog(`⚡ ${playerPig.name} 因感電麻痺而動彈不得！`);
+    playerPig.status = null;
+    SoundFX.hit();
+    renderBattleUI();
+    setTimeout(onDone, 900);
+    return;
+  }
+
+  setBattleLog(`${playerPig.name} 使出了「${skill.name}」！`);
+  if (skill.power > 0) battle.playerOffset = { x: 26, y: -12 };
+
+  setTimeout(() => {
+    battle.playerOffset = { x: 0, y: 0 };
+    const res = computeAttack(playerPig, enemyPig, skill);
+
+    if (res.isSupport) {
+      SoundFX.heal();
+      if (res.healAmount > 0) {
+        spawnBattleParticles('heart', 0.28, 0.72, 8);
+        spawnBattleFx(`+${res.healAmount}${res.healBoosted ? ' 🐿️' : ''}`, 0.28, 0.60, '#55B874', 'crit');
+      }
+      if (res.shieldAdded) {
+        spawnBattleParticles('star', 0.28, 0.72, 6);
+        spawnBattleFx('🛡️ 護盾展開！', 0.28, 0.50, '#FF9F68', 'combo');
+      }
+      const parts = [];
+      if (res.healAmount > 0) parts.push(`回復了 ${res.healAmount} 點體力${res.healBoosted ? '（貪吃頰囊+30%）' : ''}`);
+      if (res.cleared) parts.push('淨化異常狀態');
+      if (res.shieldAdded) parts.push('展開減傷護盾');
+      setBattleLog(`${playerPig.name} 的「${skill.name}」${parts.join('並')}！`);
+      renderBattleUI();
+      setTimeout(onDone, 950);
+      return;
+    }
+
+    battle.enemyFlash = 1.0;
+    const isSuperOrCrit = res.isCrit || res.effectivenessMsg.includes('絕佳');
+
+    if (res.comboTriggered === 'shock') {
+      SoundFX.combo();
+      triggerHaptic([35, 25, 60]);
+      triggerBattleShake(9, 0.36);
+      spawnBattleParticles('spark', 0.72, 0.44, 10);
+      spawnBattleFx('⚡ 感電麻痺！！', 0.72, 0.22, '#FFD166', 'combo');
+      spawnBattleFx(`-${res.damage}`, 0.72, 0.36, '#FFD166', 'crit');
+      setBattleLog(`⚡ 連鎖反應【感電麻痺】！對 ${enemyPig.name} 造成 ${res.damage} 傷害並使其麻痺！${res.reflectDamage ? `（🦔 尖刺反彈 ${res.reflectDamage}）` : ''}`);
+    } else if (res.comboTriggered === 'blast') {
+      SoundFX.combo();
+      triggerHaptic([35, 25, 60]);
+      triggerBattleShake(10, 0.38);
+      spawnBattleParticles('spark', 0.72, 0.44, 12);
+      spawnBattleFx('🔥 爆燃引爆！！', 0.72, 0.22, '#FF7B47', 'combo');
+      spawnBattleFx(`-${res.damage}`, 0.72, 0.36, '#FFD166', 'crit');
+      setBattleLog(`🔥 連鎖反應【爆燃】！引爆易燃狀態造成 ${res.damage} 巨額傷害！${res.reflectDamage ? `（🦔 尖刺反彈 ${res.reflectDamage}）` : ''}`);
+    } else {
+      if (isSuperOrCrit) {
+        SoundFX.superHit();
+        triggerHaptic(35);
+        triggerBattleShake(6.5, 0.24);
+        spawnBattleParticles('star', 0.72, 0.44, 6);
+      } else {
+        SoundFX.hit();
+        spawnBattleParticles('spark', 0.72, 0.44, 4);
+      }
+      spawnBattleFx(
+        `-${res.damage}${res.isCrit ? '!' : ''}`,
+        0.72, 0.34,
+        isSuperOrCrit ? '#FFD166' : '#E56343',
+        isSuperOrCrit ? 'crit' : 'normal'
+      );
+      if (res.isCrit) {
+        spawnBattleFx('💥 暴擊！', 0.72, 0.20, '#FFD166', 'crit');
+      } else if (res.effectivenessMsg) {
+        spawnBattleFx(res.effectivenessMsg, 0.72, 0.20, res.effectivenessMsg.includes('絕佳') ? '#FFD166' : '#B8A89E', res.effectivenessMsg.includes('絕佳') ? 'crit' : 'normal');
+      }
+      let msg = `${playerPig.name} 的「${skill.name}」造成 ${res.damage} 傷害！`;
+      if (res.thickFatTriggered) msg += '（🐷 厚脂肪減傷）';
+      if (res.shieldBlocked) msg += '（護盾減傷）';
+      if (res.shieldAdded) {
+        spawnBattleFx('🛡️ 鐵壁！', 0.28, 0.50, '#9C6B3B', 'crit');
+        msg += ' 🛡️ 展開鐵壁！';
+      }
+      if (res.isCrit) msg += ' 💥 暴擊命中！';
+      if (res.effectivenessMsg) msg += ` ${res.effectivenessMsg}`;
+      if (res.statusApplied) msg += ` 敵人陷入了【${STATUS_INFO[res.statusApplied].label}】！`;
+      if (res.reflectDamage > 0) msg += ` 🦔 敵方尖刺外皮反彈了 ${res.reflectDamage} 傷害！`;
+      setBattleLog(msg);
+    }
+
+    if (res.reflectDamage > 0) {
+      battle.playerFlash = 0.85;
+      spawnBattleFx(`🦔 -${res.reflectDamage}`, 0.28, 0.58, '#8D6E63', 'crit');
+    }
+
+    renderBattleUI();
+    setTimeout(onDone, 950);
+  }, 240);
+}
+
+function performEnemyAction(sk, onDone) {
+  const playerPig = getLeadPiggy();
+  const enemyPig = battle.enemy;
+  const bossOwner = battle.bossNpc === 'leo' ? '里歐的' : battle.bossNpc === 'amei' ? '阿梅的' : '波比的';
   const enemyTitle = battle.isBoss ? `${bossOwner} ${enemyPig.name}` : `野生${enemyPig.name}`;
 
   if (enemyPig.status?.type === 'paralyzed') {
     setBattleLog(`⚡ ${enemyTitle} 因感電麻痺，這回合無法行動！`);
     enemyPig.status = null;
     renderBattleUI();
-    setTimeout(() => finishTurnCycle(), 900);
+    setTimeout(onDone, 900);
     return;
   }
-
-  const sk = battle.isBoss
-    ? pickBossSkill(enemyPig, playerPig)
-    : SKILLS_DB[enemyPig.skills[Math.floor(Math.random() * enemyPig.skills.length)]];
 
   setBattleLog(`${enemyTitle} 使出了「${sk.name}」！`);
   if (sk.power > 0) battle.enemyOffset = { x: -26, y: 12 };
@@ -3617,20 +4679,20 @@ function runEnemyTurn() {
       SoundFX.heal();
       if (res.healAmount > 0) {
         spawnBattleParticles('heart', 0.72, 0.44, 7);
-        spawnBattleFx(`+${res.healAmount}`, 0.72, 0.32, '#55B874', 'crit');
+        spawnBattleFx(`+${res.healAmount}${res.healBoosted ? ' 🐿️' : ''}`, 0.72, 0.32, '#55B874', 'crit');
       }
       if (res.shieldAdded) {
         spawnBattleParticles('star', 0.72, 0.44, 6);
-        spawnBattleFx('🛡️ 高溫護體！', 0.72, 0.22, '#FF9F68', 'combo');
+        spawnBattleFx('🛡️ 護盾展開！', 0.72, 0.22, '#FF9F68', 'combo');
       }
       setBattleLog(`${enemyTitle} 使用「${sk.name}」強化了自身！`);
       renderBattleUI();
-      setTimeout(() => finishTurnCycle(), 900);
+      setTimeout(onDone, 900);
       return;
     }
 
     battle.playerFlash = 1.0;
-    const isSuperOrCrit = res.isCrit || res.effectivenessMsg === '效果絕佳！';
+    const isSuperOrCrit = res.isCrit || res.effectivenessMsg.includes('絕佳');
 
     if (res.comboTriggered) {
       SoundFX.combo();
@@ -3653,19 +4715,84 @@ function runEnemyTurn() {
       isSuperOrCrit ? 'crit' : 'normal'
     );
 
-    let msg = `${enemyTitle} 造成 ${res.damage} 傷害！`;
+    let msg = `${enemyTitle} 的「${sk.name}」造成 ${res.damage} 傷害！`;
+    if (res.thickFatTriggered) msg += '（🐷 厚脂肪減傷！）';
     if (res.shieldBlocked) msg += '（護盾減傷！）';
+    if (res.shieldAdded) {
+      spawnBattleFx('🛡️ 鐵壁！', 0.72, 0.22, '#9C6B3B', 'crit');
+      msg += ' 🛡️ 張開鐵壁！';
+    }
     if (res.isCrit) msg += ' 💥 暴擊！';
     if (res.effectivenessMsg) msg += ` ${res.effectivenessMsg}`;
     if (res.statusApplied) msg += ` 我方陷入了【${STATUS_INFO[res.statusApplied].label}】！`;
+    if (res.reflectDamage > 0) {
+      battle.enemyFlash = 0.85;
+      spawnBattleFx(`🦔 -${res.reflectDamage}`, 0.72, 0.26, '#8D6E63', 'crit');
+      msg += ` 🦔 尖刺外皮反彈 ${res.reflectDamage} 傷害！`;
+    }
     setBattleLog(msg);
     renderBattleUI();
-
-    setTimeout(() => {
-      if (playerPig.hp <= 0) handlePlayerFainted();
-      else finishTurnCycle();
-    }, 900);
+    setTimeout(onDone, 900);
   }, 240);
+}
+
+function executePlayerSkill(skill) {
+  if (battle.phase !== 'PLAYER_INPUT') return;
+  battle.phase = 'ANIMATING';
+  renderBattleUI();
+
+  const playerPig = getLeadPiggy();
+  const enemyPig = battle.enemy;
+  const enemySk = pickEnemySkill(enemyPig, playerPig);
+
+  const playerSpd = getEffectiveSpeed(playerPig, skill, battle.turnNumber);
+  const enemySpd = getEffectiveSpeed(enemyPig, enemySk, battle.turnNumber);
+  const enemyFirst = enemySpd > playerSpd;
+
+  if (battle.turnNumber === 1) {
+    if (!enemyFirst && getSpeciesTrait(playerPig).firstTurnSpdMult) {
+      spawnBattleFx('🐰 飛毛腿先制！', 0.28, 0.48, '#73BA65', 'crit');
+    } else if (enemyFirst && getSpeciesTrait(enemyPig).firstTurnSpdMult) {
+      spawnBattleFx('🐰 飛毛腿搶攻！', 0.72, 0.18, '#73BA65', 'crit');
+    }
+  }
+
+  if (enemyFirst) {
+    performEnemyAction(enemySk, () => {
+      if (playerPig.hp <= 0) handlePlayerFainted();
+      else if (enemyPig.hp <= 0) handleBattleVictory();
+      else {
+        performPlayerAction(skill, () => {
+          if (enemyPig.hp <= 0) handleBattleVictory();
+          else if (playerPig.hp <= 0) handlePlayerFainted();
+          else finishTurnCycle();
+        });
+      }
+    });
+  } else {
+    performPlayerAction(skill, () => {
+      if (enemyPig.hp <= 0) handleBattleVictory();
+      else if (playerPig.hp <= 0) handlePlayerFainted();
+      else {
+        performEnemyAction(enemySk, () => {
+          if (playerPig.hp <= 0) handlePlayerFainted();
+          else if (enemyPig.hp <= 0) handleBattleVictory();
+          else finishTurnCycle();
+        });
+      }
+    });
+  }
+}
+
+function runEnemyTurn() {
+  const playerPig = getLeadPiggy();
+  const enemyPig = battle.enemy;
+  const sk = pickEnemySkill(enemyPig, playerPig);
+  performEnemyAction(sk, () => {
+    if (playerPig.hp <= 0) handlePlayerFainted();
+    else if (enemyPig.hp <= 0) handleBattleVictory();
+    else finishTurnCycle();
+  });
 }
 
 function finishTurnCycle() {
@@ -3695,6 +4822,7 @@ function finishTurnCycle() {
     if ((p.shieldTurns || 0) > 0) p.shieldTurns -= 1;
   });
 
+  battle.turnNumber += 1;
   renderBattleUI();
 
   if (poisonEvents.length > 0) {
@@ -3749,12 +4877,13 @@ function handleBattleVictory() {
   }
 
   if (battle.isBoss) {
-    const npcName = battle.bossNpc === 'amei' ? '阿梅' : '波比';
+    const npcName = battle.bossNpc === 'leo' ? '里歐' : battle.bossNpc === 'amei' ? '阿梅' : '波比';
     if (battle.bossIndex < battle.bossQueue.length - 1) {
       setBattleLog(`打敗了${npcName}的【${battle.enemy.name}】！獲得 ${gainedXp} 經驗值！${lvMsg}${dropStr}`);
       setTimeout(() => {
         battle.bossIndex += 1;
         battle.enemy = battle.bossQueue[battle.bossIndex];
+        battle.turnNumber = 1;
         state.dexSeen.add(battle.enemy.speciesId);
         battle.phase = 'PLAYER_INPUT';
         SoundFX.oink();
@@ -3765,7 +4894,9 @@ function handleBattleVictory() {
       return;
     }
 
-    if (battle.bossNpc === 'amei') {
+    if (battle.bossNpc === 'leo') {
+      state.chapter3Badge = true;
+    } else if (battle.bossNpc === 'amei') {
       state.chapter2Badge = true;
     } else {
       state.chapter1Badge = true;
@@ -3782,14 +4913,24 @@ function handleBattleVictory() {
 function handlePlayerFainted() {
   const aliveIdx = state.party.findIndex(p => p.hp > 0);
   if (aliveIdx >= 0) {
-    setBattleLog(`${getLeadPiggy().name} 累倒了！請從「切換 / 回復」派出下一隻豬豬！`);
+    setBattleLog(`${getLeadPiggy().name} 累倒了！請從「切換 / 回復」派出下一隻夥伴！`);
     battle.phase = 'PLAYER_INPUT';
     renderBattleUI();
     openPartyModal(true);
   } else {
-    setBattleLog(state.currentMap === 'lava_spa' ? '所有豬豬都累倒了，趕快回到奇蹟溫泉湯池休息！' : '所有豬豬都沒體力了，趕快回到治癒泉水休息！');
+    setBattleLog(
+      state.currentMap === 'acorn_woods'
+        ? '所有夥伴都累倒了，趕快回到林間治癒湧泉休息！'
+        : state.currentMap === 'lava_spa'
+        ? '所有夥伴都累倒了，趕快回到奇蹟溫泉湯池休息！'
+        : '所有夥伴都沒體力了，趕快回到治癒泉水休息！'
+    );
     setTimeout(() => {
-      if (state.currentMap === 'lava_spa') {
+      if (state.currentMap === 'acorn_woods') {
+        player.x = FOREST_HEAL_POS.tx * TILE_SIZE + TILE_SIZE / 2;
+        player.y = (FOREST_HEAL_POS.ty + 1) * TILE_SIZE + TILE_SIZE / 2;
+        triggerForestHealingSpring();
+      } else if (state.currentMap === 'lava_spa') {
         player.x = 10 * TILE_SIZE + TILE_SIZE / 2;
         player.y = 10 * TILE_SIZE + TILE_SIZE / 2;
         triggerSpaHealingPool();
@@ -3862,15 +5003,20 @@ function showChapterClearModal(bossNpc) {
   const descEl = document.getElementById('chapter-clear-desc');
   const badgeCvs = document.getElementById('master-badge-canvas');
 
-  if (bossNpc === 'amei') {
+  if (bossNpc === 'leo') {
+    titleEl.textContent = '🌲 第三章通關！橡果大師！';
+    badgeTitleEl.textContent = '獲得榮譽徽章【橡果大師徽章】';
+    descEl.textContent = '你成功擊敗了森林管理員・里歐與他的三隻 Lv.14 森之王牌小動物！三大章節榮耀已全數寫入存檔，繼續在三大地圖收集全部 20 隻奇幻夥伴圖鑑吧！';
+    drawMasterBadge(badgeCvs, 'acorn');
+  } else if (bossNpc === 'amei') {
     titleEl.textContent = '♨️ 第二章通關！溫泉大師！';
     badgeTitleEl.textContent = '獲得榮譽徽章【溫泉大師徽章】';
-    descEl.textContent = '你成功擊敗了熔岩溫泉鄉的老闆娘阿梅與她的三隻王牌豬豬！雙章節榮耀已寫入存檔，繼續自由培養完美配招的夢幻豬豬隊伍吧！';
+    descEl.textContent = '你成功擊敗了熔岩溫泉鄉的老闆娘阿梅與她的三隻王牌豬豬！接著可前往新手村西側的第三章【迷霧橡果森林】，收集全部 20 隻奇幻夥伴圖鑑！';
     drawMasterBadge(badgeCvs, 'spa');
   } else {
     titleEl.textContent = '🎉 第一章通關！恭喜！';
     badgeTitleEl.textContent = '獲得榮譽徽章【松露大師徽章】';
-    descEl.textContent = '你成功擊敗了果園守護者・老農波比的三隻王牌進化豬豬！接下來還可以往新手村東南出口前往第二章【熔岩溫泉鄉】，收集全部 14 隻豬豬圖鑑！';
+    descEl.textContent = '你成功擊敗了果園守護者・老農波比的三隻王牌進化豬豬！接下來還可以前往第二章【熔岩溫泉鄉】與第三章【迷霧橡果森林】，收集全部 20 隻奇幻夥伴圖鑑！';
     drawMasterBadge(badgeCvs, 'truffle');
   }
   modal.classList.remove('hidden');
@@ -3920,6 +5066,7 @@ function updateAndDrawBattle(dt, time) {
   const h = rect.height || 360;
   const nightNow = isNightMode();
   const isSpaBattle = state.currentMap === 'lava_spa';
+  const isForestBattle = state.currentMap === 'acorn_woods';
 
   ctx.clearRect(0, 0, w, h);
 
@@ -3948,6 +5095,18 @@ function updateAndDrawBattle(dt, time) {
       sky.addColorStop(0.56, '#F2AE78');
       sky.addColorStop(1, '#D8864D');
     }
+  } else if (isForestBattle) {
+    if (nightNow) {
+      sky.addColorStop(0, '#16243D');
+      sky.addColorStop(0.55, '#2E4C4A');
+      sky.addColorStop(0.56, '#48764E');
+      sky.addColorStop(1, '#33593B');
+    } else {
+      sky.addColorStop(0, '#C4EBC9');
+      sky.addColorStop(0.55, '#EEF8DB');
+      sky.addColorStop(0.56, '#8AC576');
+      sky.addColorStop(1, '#68A458');
+    }
   } else if (nightNow) {
     sky.addColorStop(0, '#1B204A');
     sky.addColorStop(0.55, '#373B74');
@@ -3973,6 +5132,20 @@ function updateAndDrawBattle(dt, time) {
     ctx.beginPath();
     ctx.ellipse(w * 0.5, h * 0.62, w * 0.36, 16, 0, 0, Math.PI * 2);
     ctx.fill();
+  } else if (isForestBattle) {
+    // 迷霧橡果森林樹冠山丘與柔和光束
+    ctx.fillStyle = nightNow ? '#365C41' : '#589650';
+    ctx.beginPath();
+    ctx.ellipse(w * 0.22, h * 0.56, w * 0.44, 42, 0, Math.PI, 0);
+    ctx.ellipse(w * 0.80, h * 0.56, w * 0.42, 36, 0, Math.PI, 0);
+    ctx.fill();
+    if (!nightNow) {
+      ctx.fillStyle = 'rgba(255, 249, 196, 0.28)';
+      ctx.beginPath();
+      ctx.moveTo(w * 0.18, 0); ctx.lineTo(w * 0.36, 0); ctx.lineTo(w * 0.54, h * 0.65); ctx.lineTo(w * 0.30, h * 0.65);
+      ctx.closePath();
+      ctx.fill();
+    }
   } else {
     ctx.fillStyle = nightNow ? '#507D58' : '#99CE89';
     ctx.beginPath();
@@ -4143,7 +5316,7 @@ function updateExploreHud() {
   document.getElementById('hud-lead-name').textContent = (lead.isShiny ? '✨' : '') + lead.name;
 
   const badgeEl = document.getElementById('hud-master-badge');
-  const badges = (state.chapter1Badge ? '🏅' : '') + (state.chapter2Badge ? '♨️' : '');
+  const badges = (state.chapter1Badge ? '🏅' : '') + (state.chapter2Badge ? '♨️' : '') + (state.chapter3Badge ? '🌰' : '');
   badgeEl.textContent = badges;
   badgeEl.classList.toggle('hidden', badges.length === 0);
 
@@ -4164,9 +5337,11 @@ function updateExploreHud() {
 
   const hintEl = document.getElementById('explore-hint');
   if (hintEl) {
-    hintEl.innerHTML = state.currentMap === 'lava_spa'
+    hintEl.innerHTML = state.currentMap === 'acorn_woods'
+      ? '🌲 迷霧橡果森林 · 中央治癒湧泉<br>北方挑戰管理員里歐 · 東側回新手村'
+      : state.currentMap === 'lava_spa'
       ? '🌋 熔岩溫泉鄉 · 中央治癒泉<br>北方大湯屋挑戰阿梅 · 西側回新手村'
-      : '點地圖移動 · 村北治癒泉/道場<br>村西牧場 · 村東果園/溫泉鄉';
+      : '點地圖移動 · 村北治癒泉/道場<br>村西牧場/橡果森林 · 村東果園/溫泉';
   }
 }
 
@@ -4184,14 +5359,17 @@ function buildStarterPicker() {
   grid.innerHTML = '';
   STARTER_SPECIES.forEach(spId => {
     const sp = SPECIES_DB[spId];
-    const el = ELEMENT_INFO[sp.element];
+    const spTrait = getSpeciesTrait(spId);
     const card = document.createElement('button');
     card.type = 'button';
     card.className = 'starter-card';
     card.innerHTML = `
       <canvas width="72" height="72" style="width:72px;height:72px;"></canvas>
       <div style="font-size:15px;font-weight:800;">${sp.name}</div>
-      <span class="skill-type-label ${el.badgeClass}">${el.label}屬性</span>
+      <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:center;">
+        ${formatElementBadgesHtml(sp)}
+        <span class="species-trait-pill">${spTrait.icon} ${spTrait.traitName}</span>
+      </div>
       <div style="font-size:11px;color:var(--ink-muted);line-height:1.3;">${sp.habitat}</div>
     `;
     renderPiggyPortrait(card.querySelector('canvas'), spId, 72);
@@ -4230,8 +5408,8 @@ function openPartyModal(forceSwitch = false) {
 
   state.party.forEach((pig, idx) => {
     const isLead = idx === state.activeIndex;
-    const el = ELEMENT_INFO[pig.element];
     const trait = TRAITS_DB[pig.trait] || TRAITS_DB.jolly;
+    const spTrait = getSpeciesTrait(pig);
     const acc = pig.accessory ? ACCESSORIES_DB[pig.accessory] : null;
     const row = document.createElement('div');
     row.className = 'party-row' + (isLead ? ' active' : '');
@@ -4242,7 +5420,8 @@ function openPartyModal(forceSwitch = false) {
         <div class="party-name-line" style="flex-wrap:wrap;">
           <span>${pig.name}</span>
           ${pig.isShiny ? '<span class="shiny-pill">✨ 閃光</span>' : ''}
-          <span class="skill-type-label ${el.badgeClass}">${el.label}</span>
+          ${formatElementBadgesHtml(pig)}
+          <span class="species-trait-pill" title="${spTrait.desc}">${spTrait.icon} ${spTrait.traitName}</span>
           <span class="trait-pill" title="${trait.desc}">${trait.icon} ${trait.name}</span>
           ${acc ? `<span class="accessory-pill">${acc.icon} ${acc.name}</span>` : ''}
           <span class="tabular-nums" style="font-size:12px;color:var(--ink-muted);">Lv.${pig.level}</span>
@@ -4289,7 +5468,7 @@ function openPartyModal(forceSwitch = false) {
         if (res.evolvedToName) {
           SoundFX.evolve();
           triggerHaptic([40, 30, 40, 30, 80]);
-          showToast(`✨ 餵食奇蹟果實！豬豬進化成了【${res.evolvedToName}】(Lv.${pig.level}) 並回復滿血！`);
+          showToast(`✨ 餵食奇蹟果實！夥伴進化成了【${res.evolvedToName}】(Lv.${pig.level}) 並回復滿血！`);
         } else {
           SoundFX.evolve();
           triggerHaptic([25, 30, 45]);
@@ -4307,18 +5486,19 @@ function openPartyModal(forceSwitch = false) {
     healBtn.disabled = state.bag.apples <= 0 || pig.hp >= pig.maxHp || pig.hp <= 0;
     healBtn.addEventListener('click', () => {
       state.bag.apples -= 1;
-      pig.hp = Math.min(pig.maxHp, pig.hp + 28);
+      const hRes = applyHealingWithTrait(pig, 28);
       pig.status = null;
       SoundFX.heal();
       updateExploreHud();
       saveGameState(true);
       if (state.mode === 'BATTLE') {
         renderBattleUI();
-        setBattleLog(`🍯 使用蜂蜜蘋果！${pig.name} 恢復了體力！`);
+        setBattleLog(`🍯 使用蜂蜜蘋果！${pig.name} 回復了 ${hRes.healAmount} 點體力${hRes.boosted ? '（🐿️ 貪吃頰囊+30%）' : ''}！`);
         modal.classList.add('hidden');
         battle.phase = 'ANIMATING';
         setTimeout(() => runEnemyTurn(), 850);
       } else {
+        if (hRes.boosted) showToast(`🐿️ 貪吃頰囊發動！${pig.name} 額外多回復了體力（共 +${hRes.healAmount}）！`);
         openPartyModal(false);
       }
     });
@@ -4548,8 +5728,8 @@ function updateAndDrawRanch(dt, time) {
 
 function buildRanchPigCard(pig, inParty, idx) {
   const isLead = inParty && idx === state.activeIndex;
-  const el = ELEMENT_INFO[pig.element];
   const trait = TRAITS_DB[pig.trait] || TRAITS_DB.jolly;
+  const spTrait = getSpeciesTrait(pig);
   const acc = pig.accessory ? ACCESSORIES_DB[pig.accessory] : null;
   const card = document.createElement('div');
   card.className = 'ranch-card' + (isLead ? ' active' : '');
@@ -4568,7 +5748,8 @@ function buildRanchPigCard(pig, inParty, idx) {
         <div class="party-name-line" style="flex-wrap:wrap;">
           <span>${pig.name}</span>
           ${pig.isShiny ? '<span class="shiny-pill">✨ 閃光</span>' : ''}
-          <span class="skill-type-label ${el.badgeClass}">${el.label}</span>
+          ${formatElementBadgesHtml(pig)}
+          <span class="species-trait-pill">${spTrait.icon} ${spTrait.traitName}</span>
           <span class="trait-pill">${trait.icon} ${trait.name}</span>
           ${acc ? `<span class="accessory-pill">${acc.icon} ${acc.name}</span>` : ''}
           <span class="tabular-nums" style="font-size:12px;color:var(--ink-muted);">Lv.${pig.level}</span>
@@ -4580,7 +5761,8 @@ function buildRanchPigCard(pig, inParty, idx) {
     </div>
     <div class="ranch-card-actions"></div>
     <div class="ranch-detail-panel ${expanded ? '' : 'hidden'}">
-      <div style="font-weight:800;color:var(--ink-main);">性格加成：${trait.icon} ${trait.name}（${trait.desc}）</div>
+      <div style="font-weight:800;color:var(--ink-main);">種族特性：${spTrait.icon} ${spTrait.raceName}【${spTrait.traitName}】（${spTrait.desc}）</div>
+      <div style="font-weight:800;color:var(--ink-main);margin-top:2px;">性格加成：${trait.icon} ${trait.name}（${trait.desc}）</div>
       <div class="ranch-skills-grid">${skillChips}</div>
     </div>
   `;
@@ -4748,11 +5930,14 @@ function renderKitchenModal() {
   );
 
   const trait = TRAITS_DB[targetPig.trait] || TRAITS_DB.jolly;
+  const spTrait = getSpeciesTrait(targetPig);
   const acc = targetPig.accessory ? ACCESSORIES_DB[targetPig.accessory] : null;
   document.getElementById('kitchen-preview-info').innerHTML = `
     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
       <strong style="font-size:15px;">${targetPig.isShiny ? '✨' : ''}${targetPig.name}</strong>
       <span style="font-size:12px;font-weight:800;color:var(--ink-muted);">Lv.${targetPig.level}</span>
+      ${formatElementBadgesHtml(targetPig)}
+      <span class="species-trait-pill">${spTrait.icon} ${spTrait.traitName}</span>
       <span class="trait-pill">${trait.icon} ${trait.name}</span>
       ${acc ? `<span class="accessory-pill">${acc.icon} ${acc.name}</span>` : ''}
     </div>
@@ -4901,11 +6086,12 @@ function renderDojoModal() {
   });
 
   renderPiggyPortrait(document.getElementById('dojo-preview-canvas'), pig.speciesId, 68, pig.isShiny, pig.accessory);
-  const el = ELEMENT_INFO[pig.element];
+  const spTrait = getSpeciesTrait(pig);
   document.getElementById('dojo-preview-info').innerHTML = `
     <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
       <strong style="font-size:15px;">${pig.isShiny ? '✨' : ''}${pig.name}</strong>
-      <span class="skill-type-label ${el.badgeClass}">${el.label}</span>
+      ${formatElementBadgesHtml(pig)}
+      <span class="species-trait-pill">${spTrait.icon} ${spTrait.traitName}</span>
       <span style="font-size:12px;font-weight:800;color:var(--ink-muted);">Lv.${pig.level}</span>
     </div>
     <div style="font-size:11.5px;font-weight:700;color:var(--ink-muted);">
@@ -5060,7 +6246,7 @@ document.getElementById('btn-skill-forget-skip').addEventListener('click', () =>
 });
 
 /* -------------------------------------------------------------------------
-   9.4 圖鑑抽屜 (/14) 與日夜切換
+   9.4 圖鑑抽屜 (/20) 與日夜切換
    ------------------------------------------------------------------------- */
 function openDexModal() {
   const modal = document.getElementById('dex-modal');
@@ -5082,12 +6268,19 @@ function openDexModal() {
     : '<span style="font-size:20px;">🔒</span><div><div>第二章目標：前往熔岩溫泉鄉挑戰「阿梅」</div><div style="font-size:11px;font-weight:700;">勝出即可獲得榮譽【溫泉大師徽章】</div></div>';
   list.appendChild(badge2);
 
+  const badge3 = document.createElement('div');
+  badge3.className = 'master-badge-banner' + (state.chapter3Badge ? '' : ' locked');
+  badge3.innerHTML = state.chapter3Badge
+    ? '<span style="font-size:22px;">🌰</span><div><div>已獲得【橡果大師徽章】</div><div style="font-size:11px;font-weight:700;opacity:0.85;">第三章通關榮耀 · 已擊敗森林管理員里歐</div></div>'
+    : '<span style="font-size:20px;">🔒</span><div><div>第三章目標：前往迷霧橡果森林挑戰「里歐」</div><div style="font-size:11px;font-weight:700;">勝出即可獲得榮譽【橡果大師徽章】</div></div>';
+  list.appendChild(badge3);
+
   SPECIES_ORDER.forEach((spId) => {
     const sp = SPECIES_DB[spId];
     const caught = state.dexCaught.has(spId);
     const seen = state.dexSeen.has(spId);
     const hasShiny = state.dexShiny.has(spId);
-    const el = ELEMENT_INFO[sp.element];
+    const spTrait = getSpeciesTrait(spId);
 
     const card = document.createElement('div');
     card.className = 'dex-card' + (!caught && !seen ? ' locked' : '');
@@ -5097,7 +6290,8 @@ function openDexModal() {
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px;">
           <span style="font-size:12px;font-weight:800;color:var(--ink-muted);" class="tabular-nums">${sp.dexNo}</span>
           <span style="font-size:15px;font-weight:800;">${caught || seen ? sp.name : '？？？'}</span>
-          <span class="skill-type-label ${el.badgeClass}">${el.label}</span>
+          ${formatElementBadgesHtml(sp)}
+          <span class="species-trait-pill">${spTrait.icon} ${spTrait.traitName}</span>
           ${hasShiny ? '<span class="shiny-pill">✨ 閃光</span>' : ''}
           <span style="margin-left:auto;font-size:11px;font-weight:800;color:${caught ? '#2D7A47' : 'var(--ink-muted)'};">
             ${caught ? '★ 已收服' : seen ? '已遇見' : '未發現'}
@@ -5135,8 +6329,8 @@ function toggleDayNight() {
   refreshWildEcologyForTime();
   saveGameState(true);
   showToast(isNightMode()
-    ? '🌙 已切換為夜晚模式！螢火蟲飛舞，稀有水晶豬與 ✨閃光異色豬出沒！'
-    : '☀️ 已切換為白天模式！陽光暖暖灑落新手村與溫泉鄉！');
+    ? '🌙 已切換為夜晚模式！螢火蟲飛舞，稀有水晶豬與 ✨閃光異色夥伴出沒！'
+    : '☀️ 已切換為白天模式！陽光暖暖灑落新手村、溫泉鄉與橡果森林！');
 }
 
 // UI 按鈕綁定
@@ -5268,6 +6462,7 @@ function refreshTitleScreen() {
   const badgeParts = [];
   if (state.chapter1Badge) badgeParts.push('🏅 松露大師徽章');
   if (state.chapter2Badge) badgeParts.push('♨️ 溫泉大師徽章');
+  if (state.chapter3Badge) badgeParts.push('🌰 橡果大師徽章');
   badgeEl.classList.toggle('hidden', badgeParts.length === 0);
   if (badgeParts.length > 0) {
     badgeEl.textContent = badgeParts.join(' · ');
@@ -5277,11 +6472,11 @@ function refreshTitleScreen() {
     const lead = getLeadPiggy();
     startBtn.textContent = '繼續遊戲';
     resetBtn.classList.remove('hidden');
-    saveInfo.textContent = `冒險紀錄：${lead.name} Lv.${lead.level} · 已收服 ${state.dexCaught.size}/14 種`;
+    saveInfo.textContent = `冒險紀錄：${lead.name} Lv.${lead.level} · 已收服 ${state.dexCaught.size}/20 種`;
   } else {
     startBtn.textContent = '點擊開始冒險';
     resetBtn.classList.add('hidden');
-    saveInfo.textContent = '帶著可愛奇幻小豬探索新手村與熔岩溫泉鄉';
+    saveInfo.textContent = '帶著奇幻小豬、松鼠、兔兔與刺蝟探索三大地圖';
   }
 }
 

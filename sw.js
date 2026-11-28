@@ -3,7 +3,7 @@
    註：所有路徑皆採用相對路徑 (./)，確保可順利部署於 GitHub Pages 子路徑
    ========================================================================= */
 
-const CACHE_NAME = 'oinklings-v1.6';
+const CACHE_NAME = 'oinklings-v2.2';
 
 // 需要預先快取的核心靜態檔案清單
 const PRECACHE_URLS = [
@@ -14,13 +14,20 @@ const PRECACHE_URLS = [
   './game.js'
 ];
 
-// 安裝階段：下載並快取核心檔案，並立即啟用新版本
+// 安裝階段：下載並快取核心檔案，等待主畫面確認後再接管（避免戰鬥中突然重整）
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
       return cache.addAll(PRECACHE_URLS);
-    }).then(() => self.skipWaiting())
+    })
   );
+});
+
+// 監聽來自主畫面的手動更新指令，收到 SKIP_WAITING 才立即接管頁面
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 // 啟用階段：清除舊版快取並立即接管所有開啟的頁面
