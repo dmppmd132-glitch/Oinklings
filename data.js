@@ -1,23 +1,28 @@
 /* =========================================================================
-   Oinklings 遊戲資料庫與地圖定義 (data.js) - v2.1 世界觀擴充版
-   包含：20 種完整連續奇幻夥伴圖鑑（#001-#020）、4 大種族被動特性、
-         39 種技能與雙屬性支援、性格、飾品料理、新手村、熔岩溫泉鄉與第三章「迷霧橡果森林」
+   Oinklings 遊戲資料庫與地圖定義 (data.js) - v2.9 終極完整版（50 隻圖鑑）
+   包含：50 種完整連續奇幻夥伴圖鑑（#001-#050）、14 大種族被動特性、
+         8 種戰鬥攜帶道具、4 種元素進化石、76+ 種技能（含冰屬性與寒霜/絕對零度連鎖）、
+         性格、飾品料理、七大冒險區域＋冠軍神殿、四大季節神獸祭壇與冠軍聯盟陣容
    ========================================================================= */
 
 const ELEMENT_INFO = {
-  grass:    { label: '草', badgeClass: 'badge-grass',    color: '#4CA66B' },
-  fire:     { label: '火', badgeClass: 'badge-fire',     color: '#E56343' },
-  water:    { label: '水', badgeClass: 'badge-water',    color: '#3B98C6' },
-  electric: { label: '電', badgeClass: 'badge-electric', color: '#D69A15' },
-  earth:    { label: '土', badgeClass: 'badge-earth',    color: '#9C6B3B' }
+  grass:    { label: '草',   badgeClass: 'badge-grass',    color: '#4CA66B' },
+  fire:     { label: '火',   badgeClass: 'badge-fire',     color: '#E56343' },
+  water:    { label: '水',   badgeClass: 'badge-water',    color: '#3B98C6' },
+  electric: { label: '電',   badgeClass: 'badge-electric', color: '#D69A15' },
+  earth:    { label: '土',   badgeClass: 'badge-earth',    color: '#9C6B3B' },
+  psychic:  { label: '超能', badgeClass: 'badge-psychic',  color: '#8E5CC9' },
+  ice:      { label: '冰',   badgeClass: 'badge-ice',      color: '#45B8D9' }
 };
 
 const TYPE_ADVANTAGE = {
   grass:    ['water', 'earth'],
   water:    ['fire'],
-  fire:     ['grass'],
+  fire:     ['grass', 'psychic', 'ice'],
   electric: ['water'],
-  earth:    ['electric', 'fire']
+  earth:    ['electric', 'fire'],
+  psychic:  ['earth', 'water'],
+  ice:      ['grass', 'earth']
 };
 
 const STATUS_INFO = {
@@ -25,10 +30,13 @@ const STATUS_INFO = {
   flammable: { label: '🌿 易燃', className: 'status-flammable', turns: 3 },
   paralyzed: { label: '⚡ 麻痺', className: 'status-paralyzed', turns: 1 },
   poison:    { label: '☠️ 中毒', className: 'status-poison',    turns: 3 },
-  slowed:    { label: '🍃 減速', className: 'status-slowed',    turns: 3 }
+  slowed:    { label: '🍃 減速', className: 'status-slowed',    turns: 3 },
+  sleep:     { label: '💤 沉睡', className: 'status-sleep',     turns: 1 },
+  frost:     { label: '❄️ 寒霜', className: 'status-frost',     turns: 3, spdMult: 0.70 },
+  frozen:    { label: '🧊 冰封', className: 'status-frozen',    turns: 1 }
 };
 
-// v2.0 種族專屬被動特性系統（依據 SPECIES_DB[id].speciesGroup 套用）
+// v2.0 + v2.2 + v2.7 種族專屬被動特性系統（依據 SPECIES_DB[id].speciesGroup 套用）
 const SPECIES_TRAITS_DB = {
   pig: {
     id: 'pig',
@@ -65,65 +73,333 @@ const SPECIES_TRAITS_DB = {
     color: '#8D6E63',
     desc: '受到近距離物理接觸攻擊時，自動反彈 15% 傷害給攻擊者',
     contactReflectRatio: 0.15
+  },
+  otter: {
+    id: 'otter',
+    raceName: '水獺族',
+    traitName: '貝殼磨刀',
+    icon: '🦦',
+    color: '#4D9FC7',
+    desc: '水系、冰系與近身物理斬擊造成的傷害提升 15%',
+    waterContactMult: 1.15
+  },
+  frog: {
+    id: 'frog',
+    raceName: '蛙蟾族',
+    traitName: '濕滑聲囊',
+    icon: '🐸',
+    color: '#52B36A',
+    desc: '使用附帶異常狀態或電水共鳴的招式時，威力提升 15%',
+    statusSkillMult: 1.15
+  },
+  owl: {
+    id: 'owl',
+    raceName: '夜梟族',
+    traitName: '星辰夜視',
+    icon: '🦉',
+    color: '#4F67BA',
+    desc: '夜晚或地底洞窟內傷害 +15%，且自帶溫和星光擴大洞窟照明半徑',
+    nightPowerMult: 1.15,
+    glowing: true
+  },
+  bat: {
+    id: 'bat',
+    raceName: '翼蝠族',
+    traitName: '超音波雷達',
+    icon: '🦇',
+    color: '#9568C9',
+    desc: '電系與音波遠程招式威力 +15%，且提升閃避/暴擊直覺',
+    electricRangedMult: 1.15
+  },
+  mole: {
+    id: 'mole',
+    raceName: '鼴鼠族',
+    traitName: '鑽頭掘進',
+    icon: '⛏️',
+    color: '#9C6B3B',
+    desc: '物理接觸突襲無視目標 20% 防禦力，鑽穿厚實護甲',
+    armorPierceRatio: 0.20
+  },
+  snail: {
+    id: 'snail',
+    raceName: '晶螺族',
+    traitName: '結晶護殼',
+    icon: '🐌',
+    color: '#34B89B',
+    desc: '受到的直接攻擊傷害減少 12%，自帶螢光螺殼照亮幽暗洞窟',
+    allDamageMult: 0.88,
+    glowing: true
+  },
+  fox: {
+    id: 'fox',
+    raceName: '靈狐族',
+    traitName: '極光靈覺',
+    icon: '🦊',
+    color: '#73C7E8',
+    desc: '戰鬥暴擊率 +12%，夜晚或雪原極光下招式傷害提升 12%',
+    auroraCritBonus: 0.12,
+    auroraPowerMult: 1.12,
+    glowing: true
+  },
+  penguin: {
+    id: 'penguin',
+    raceName: '企鵝族',
+    traitName: '滑冰節奏',
+    icon: '🐧',
+    color: '#4B8EC2',
+    desc: '冰系與水系招式威力 +15%，且完全免疫【寒霜】減速影響',
+    iceWaterMult: 1.15,
+    immuneFrost: true
+  },
+  bear: {
+    id: 'bear',
+    raceName: '熊熊族',
+    traitName: '冬眠儲能',
+    icon: '🐻',
+    color: '#A46D42',
+    desc: '受到的直接傷害減少 10%，且使用回復招式／蘋果時回血量 +25%',
+    allDamageMult: 0.90,
+    healBoostMult: 1.25
+  },
+  mythic: {
+    id: 'mythic',
+    raceName: '聖獸族',
+    traitName: '神佑領域',
+    icon: '🌟',
+    color: '#E5A93B',
+    desc: '神話氣場全招式威力 +12%、所受傷害減少 10%，並散發神聖微光',
+    mythicAtkMult: 1.12,
+    allDamageMult: 0.90,
+    glowing: true
   }
 };
 
+// v2.3 戰鬥攜帶道具表（Held Items，共 8 種）
+const HELD_ITEMS_DB = {
+  gold_truffle: {
+    id: 'gold_truffle',
+    name: '黃金松露',
+    icon: '🍄',
+    color: '#E5A93B',
+    desc: '每回合結束回復 10% 最大體力（豬豬族攜帶提升至 15%）',
+    regenPct: 0.10,
+    pigRegenPct: 0.15
+  },
+  ancient_acorn: {
+    id: 'ancient_acorn',
+    name: '千年橡果',
+    icon: '🌰',
+    color: '#A96B33',
+    desc: '所有攻擊招式威力 +15%（松鼠族攜帶提升至 +22%）',
+    atkMult: 1.15,
+    squirrelAtkMult: 1.22
+  },
+  lucky_carrot: {
+    id: 'lucky_carrot',
+    name: '幸運胡蘿蔔',
+    icon: '🥕',
+    color: '#F27D35',
+    desc: '大幅提升戰鬥暴擊率 +28%（兔子族攜帶提升至 +38%）',
+    critBonus: 0.28,
+    rabbitCritBonus: 0.38
+  },
+  lightning_rod: {
+    id: 'lightning_rod',
+    name: '避雷針徽章',
+    icon: '⚡',
+    color: '#E0A81E',
+    desc: '完全免疫敵方電系招式造成的傷害',
+    immuneElement: 'electric'
+  },
+  heavy_rock: {
+    id: 'heavy_rock',
+    name: '厚重岩石',
+    icon: '🪨',
+    color: '#7E7570',
+    desc: '防禦力 +20%，有效減輕受到的攻擊傷害',
+    defMult: 1.20
+  },
+  quick_claw: {
+    id: 'quick_claw',
+    name: '先制之爪',
+    icon: '🐾',
+    color: '#D65A68',
+    desc: '每回合有 35% 機率觸發「先制奇襲」，無視速度搶先出招！',
+    firstChance: 0.35
+  },
+  shell_bell: {
+    id: 'shell_bell',
+    name: '貝殼鈴鐺',
+    icon: '🐚',
+    color: '#4CA2CC',
+    desc: '命中敵人造成傷害時，吸取 10% 傷害值回復自身體力',
+    lifestealRatio: 0.10
+  },
+  glow_ore: {
+    id: 'glow_ore',
+    name: '發光礦石',
+    icon: '💎',
+    color: '#5CE1E6',
+    desc: '水晶洞窟照明視野大幅擴大，且全招式傷害微幅 +5%',
+    caveLightBonus: 95,
+    atkMult: 1.05
+  }
+};
+const HELD_ITEM_ORDER = [
+  'gold_truffle', 'ancient_acorn', 'lucky_carrot', 'lightning_rod',
+  'heavy_rock', 'quick_claw', 'shell_bell', 'glow_ore'
+];
+
+// v2.6 元素進化石道具表（共 4 種）
+const EVO_STONES_DB = {
+  light_stone: {
+    id: 'light_stone',
+    name: '光之石',
+    icon: '☀️',
+    color: '#F5C442',
+    targetSpeciesId: 'lunabun',
+    resultSpeciesId: 'jadebun',
+    desc: '散發潔白月華與仙氣的光之結晶，可讓【月光疾風兔】進化為【玉兔仙子】！'
+  },
+  thunder_stone: {
+    id: 'thunder_stone',
+    name: '雷之石',
+    icon: '⚡',
+    color: '#E5A918',
+    targetSpeciesId: 'acornrel',
+    resultSpeciesId: 'glidehog',
+    desc: '蘊含音速雷電的金色原石，可讓【橡果松鼠】進化為【飛鼠滑翔俠】！'
+  },
+  ice_stone: {
+    id: 'ice_stone',
+    name: '冰之石',
+    icon: '❄️',
+    color: '#56CFE1',
+    targetSpeciesId: 'shellotter',
+    resultSpeciesId: 'frostseal',
+    desc: '冰涼剔透的極光晶石，可讓【貝殼小獺】進化為【冰晶海豹】！'
+  },
+  dark_stone: {
+    id: 'dark_stone',
+    name: '暗之石',
+    icon: '🔮',
+    color: '#8E5CC9',
+    targetSpeciesId: 'mushroom',
+    resultSpeciesId: 'magepig',
+    desc: '閃爍魔幻紫光的神秘暗晶，可讓【蘑菇豬】進化為【幻夢巫師豬】！'
+  }
+};
+const EVO_STONE_ORDER = ['light_stone', 'thunder_stone', 'ice_stone', 'dark_stone'];
+
 const SKILLS_DB = {
   // --- 草系技能 ---
-  spore_powder:      { id: 'spore_powder',      name: '孢子粉',     element: 'grass',    power: 10, contact: false, inflictStatus: 'flammable', statusChance: 1.0,  desc: '威力10 · 必附【易燃】' },
-  mushroom_bonk:     { id: 'mushroom_bonk',     name: '香菇頭槌',   element: 'grass',    power: 18, contact: true,  desc: '威力18 · 近身草系撞擊' },
-  vine_tickle:       { id: 'vine_tickle',       name: '藤蔓撓癢',   element: 'grass',    power: 14, contact: true,  inflictStatus: 'flammable', statusChance: 0.5,  desc: '威力14 · 近身 · 50%附【易燃】' },
-  forest_crown_slam: { id: 'forest_crown_slam', name: '森林巨槌',   element: 'grass',    power: 24, contact: true,  desc: '威力24 · 近身 · 菇王專屬重擊' },
-  seed_machine_gun:  { id: 'seed_machine_gun',  name: '種子機關槍', element: 'grass',    power: 19, contact: false, desc: '威力19 · 遠程高速連射橡果籽' },
-  cheek_hoard:       { id: 'cheek_hoard',       name: '頰囊囤積',   element: 'grass',    power: 0,  contact: false, healPct: 0.35, desc: '咀嚼囤積樹果 · 回復 35% 體力' },
-  timber_smash:      { id: 'timber_smash',      name: '巨木重擊',   element: 'grass',    power: 27, contact: true,  desc: '威力27 · 近身 · 揮動巨尾轟擊' },
-  cotton_spore:      { id: 'cotton_spore',      name: '綿孢子',     element: 'grass',    power: 10, contact: false, inflictStatus: 'slowed', statusChance: 1.0, spdDebuffTurns: 3, desc: '威力10 · 必附【減速】降低對手速度' },
-  hyper_combo:       { id: 'hyper_combo',       name: '極速連擊',   element: 'grass',    power: 24, contact: true,  priority: 1, desc: '威力24 · 近身 · 先制高速連打' },
+  spore_powder:        { id: 'spore_powder',        name: '孢子粉',       element: 'grass',    power: 10, contact: false, inflictStatus: 'flammable', statusChance: 1.0,  desc: '威力10 · 必附【易燃】' },
+  mushroom_bonk:       { id: 'mushroom_bonk',       name: '香菇頭槌',     element: 'grass',    power: 18, contact: true,  desc: '威力18 · 近身草系撞擊' },
+  vine_tickle:         { id: 'vine_tickle',         name: '藤蔓撓癢',     element: 'grass',    power: 14, contact: true,  inflictStatus: 'flammable', statusChance: 0.5,  desc: '威力14 · 近身 · 50%附【易燃】' },
+  forest_crown_slam:   { id: 'forest_crown_slam',   name: '森林巨槌',     element: 'grass',    power: 24, contact: true,  desc: '威力24 · 近身 · 菇王專屬重擊' },
+  seed_machine_gun:    { id: 'seed_machine_gun',    name: '種子機關槍',   element: 'grass',    power: 19, contact: false, desc: '威力19 · 遠程高速連射橡果籽' },
+  cheek_hoard:         { id: 'cheek_hoard',         name: '頰囊囤積',     element: 'grass',    power: 0,  contact: false, healPct: 0.35, desc: '咀嚼囤積樹果 · 回復 35% 體力' },
+  timber_smash:        { id: 'timber_smash',        name: '巨木重擊',     element: 'grass',    power: 27, contact: true,  desc: '威力27 · 近身 · 揮動巨尾轟擊' },
+  cotton_spore:        { id: 'cotton_spore',        name: '綿孢子',       element: 'grass',    power: 10, contact: false, inflictStatus: 'slowed',    statusChance: 1.0, spdDebuffTurns: 3, desc: '威力10 · 必附【減速】降低對手速度' },
+  hyper_combo:         { id: 'hyper_combo',         name: '極速連擊',     element: 'grass',    power: 24, contact: true,  priority: 1, desc: '威力24 · 近身 · 先制高速連打' },
+  glow_slime:          { id: 'glow_slime',          name: '發光黏液',     element: 'grass',    power: 13, contact: false, inflictStatus: 'slowed',    statusChance: 1.0, spdDebuffTurns: 3, desc: '威力13 · 必附【減速】降低對手速度' },
+  healing_light:       { id: 'healing_light',       name: '治癒之光',     element: 'grass',    power: 0,  contact: false, healPct: 0.40, clearStatus: true, desc: '溫柔青光 · 回復 40% 體力並淨化異常' },
+  shadow_spore:        { id: 'shadow_spore',        name: '暗影孢子',     element: 'grass',    power: 22, contact: false, inflictStatus: 'flammable', statusChance: 0.85, desc: '威力22 · 魔幻暗影孢子 · 85%附【易燃】' },
+  emerald_shell_wave:  { id: 'emerald_shell_wave',  name: '翡翠聖波',     element: 'grass',    power: 28, contact: false, healPct: 0.14, desc: '威力28 · 聖龜蒼翠震波並微幅回血' },
+  spring_blossom_storm:{ id: 'spring_blossom_storm',name: '百花春嵐',     element: 'grass',    power: 32, contact: false, inflictStatus: 'flammable', statusChance: 0.75, desc: '威力32 · 神獸級花嵐 · 75%附【易燃】' },
 
   // --- 火系技能 ---
-  chili_spark:       { id: 'chili_spark',       name: '辣椒火花',   element: 'fire',     power: 15, contact: false, desc: '威力15 · 引爆【易燃】' },
-  pepper_dash:       { id: 'pepper_dash',       name: '噴火衝撞',   element: 'fire',     power: 20, contact: true,  desc: '威力20 · 近身 · 強力火系衝刺' },
-  warm_sneeze:       { id: 'warm_sneeze',       name: '鼻孔噴嚏',   element: 'fire',     power: 12, contact: false, desc: '威力12 · 快速火苗連彈' },
-  magma_charge:      { id: 'magma_charge',      name: '熔岩爆衝',   element: 'fire',     power: 25, contact: true,  desc: '威力25 · 近身 · 引爆【易燃】猛擊' },
-  lava_jet:          { id: 'lava_jet',          name: '熔岩噴射',   element: 'fire',     power: 22, contact: false, desc: '威力22 · 引爆【易燃】火柱' },
-  heat_shield:       { id: 'heat_shield',       name: '高溫護體',   element: 'fire',     power: 0,  contact: false, shieldTurns: 2, healPct: 0.16, desc: '減傷護盾 2 回合＋小幅回血' },
+  chili_spark:         { id: 'chili_spark',         name: '辣椒火花',     element: 'fire',     power: 15, contact: false, desc: '威力15 · 引爆【易燃】' },
+  pepper_dash:         { id: 'pepper_dash',         name: '噴火衝撞',     element: 'fire',     power: 20, contact: true,  desc: '威力20 · 近身 · 強力火系衝刺' },
+  warm_sneeze:         { id: 'warm_sneeze',         name: '鼻孔噴嚏',     element: 'fire',     power: 12, contact: false, desc: '威力12 · 快速火苗連彈' },
+  magma_charge:        { id: 'magma_charge',        name: '熔岩爆衝',     element: 'fire',     power: 25, contact: true,  desc: '威力25 · 近身 · 引爆【易燃】猛擊' },
+  lava_jet:            { id: 'lava_jet',            name: '熔岩噴射',     element: 'fire',     power: 22, contact: false, desc: '威力22 · 引爆【易燃】火柱' },
+  heat_shield:         { id: 'heat_shield',         name: '高溫護體',     element: 'fire',     power: 0,  contact: false, shieldTurns: 2, healPct: 0.16, desc: '減傷護盾 2 回合＋小幅回血' },
+  crystal_burn:        { id: 'crystal_burn',        name: '晶體爆燃',     element: 'fire',     power: 28, contact: false, desc: '威力28 · 對【易燃】目標引爆超高傷害' },
+  griffin_flare:       { id: 'griffin_flare',       name: '烈焰疾撲',     element: 'fire',     power: 28, contact: true,  priority: 1, desc: '威力28 · 近身 · 先制烈焰俯衝' },
+  solar_roar:          { id: 'solar_roar',          name: '烈陽王哮',     element: 'fire',     power: 33, contact: false, desc: '威力33 · 神獸熾陽咆哮，徹底引爆【易燃】' },
 
   // --- 水系技能 ---
-  mud_splash:        { id: 'mud_splash',        name: '泥巴水花',   element: 'water',    power: 11, contact: false, inflictStatus: 'wet',       statusChance: 1.0,  desc: '威力11 · 必附【潮濕】' },
-  bubble_pop:        { id: 'bubble_pop',        name: '七彩泡泡',   element: 'water',    power: 17, contact: false, desc: '威力17 · 水系彈跳攻擊' },
-  aqua_crown:        { id: 'aqua_crown',        name: '水冠波紋',   element: 'water',    power: 14, contact: false, inflictStatus: 'wet',       statusChance: 0.6,  desc: '威力14 · 60%附【潮濕】' },
-  tidal_surge:       { id: 'tidal_surge',       name: '巨浪衝擊',   element: 'water',    power: 24, contact: true,  inflictStatus: 'wet',       statusChance: 0.4,  desc: '威力24 · 近身 · 40%附【潮濕】' },
-  hot_splash:        { id: 'hot_splash',        name: '熱水潑濺',   element: 'water',    power: 15, contact: false, inflictStatus: 'wet',       statusChance: 1.0,  desc: '威力15 · 必附【潮濕】' },
-  onsen_heal:        { id: 'onsen_heal',        name: '溫泉療癒',   element: 'water',    power: 0,  contact: false, healPct: 0.38, clearStatus: true, desc: '回復 38% 體力並淨化狀態' },
-  steam_cannon:      { id: 'steam_cannon',      name: '高壓蒸氣砲', element: 'water',    power: 27, contact: false, inflictStatus: 'wet',       statusChance: 0.75, desc: '威力27 · 75%附【潮濕】' },
+  mud_splash:          { id: 'mud_splash',          name: '泥巴水花',     element: 'water',    power: 11, contact: false, inflictStatus: 'wet',       statusChance: 1.0,  desc: '威力11 · 必附【潮濕】' },
+  bubble_pop:          { id: 'bubble_pop',          name: '七彩泡泡',     element: 'water',    power: 17, contact: false, desc: '威力17 · 水系彈跳攻擊' },
+  aqua_crown:          { id: 'aqua_crown',          name: '水冠波紋',     element: 'water',    power: 14, contact: false, inflictStatus: 'wet',       statusChance: 0.6,  desc: '威力14 · 60%附【潮濕】' },
+  tidal_surge:         { id: 'tidal_surge',         name: '巨浪衝擊',     element: 'water',    power: 24, contact: true,  inflictStatus: 'wet',       statusChance: 0.4,  desc: '威力24 · 近身 · 40%附【潮濕】' },
+  hot_splash:          { id: 'hot_splash',          name: '熱水潑濺',     element: 'water',    power: 15, contact: false, inflictStatus: 'wet',       statusChance: 1.0,  desc: '威力15 · 必附【潮濕】' },
+  onsen_heal:          { id: 'onsen_heal',          name: '溫泉療癒',     element: 'water',    power: 0,  contact: false, healPct: 0.38, clearStatus: true, desc: '回復 38% 體力並淨化狀態' },
+  steam_cannon:        { id: 'steam_cannon',        name: '高壓蒸氣砲',   element: 'water',    power: 27, contact: false, inflictStatus: 'wet',       statusChance: 0.75, desc: '威力27 · 75%附【潮濕】' },
+  shell_slash:         { id: 'shell_slash',         name: '貝殼斬',       element: 'water',    power: 19, contact: true,  desc: '威力19 · 近身 · 俐落扇貝刃斬擊' },
+  aqua_veil:           { id: 'aqua_veil',           name: '水幕守護',     element: 'water',    power: 0,  contact: false, shieldTurns: 2, healPct: 0.22, desc: '水幕減傷護盾 2 回合＋回復 22% 體力' },
+  iaido_torrent:       { id: 'iaido_torrent',       name: '居合激流',     element: 'water',    power: 28, contact: true,  inflictStatus: 'wet',       statusChance: 0.5,  desc: '威力28 · 近身 · 雙貝殼劍激流必殺' },
+  rapid_slash:         { id: 'rapid_slash',         name: '高速連斬',     element: 'water',    power: 22, contact: true,  priority: 1, desc: '威力22 · 近身 · 先制高速水刃連擊' },
+  croak_disrupt:       { id: 'croak_disrupt',       name: '鳴叫干擾',     element: 'water',    power: 12, contact: false, inflictStatus: 'slowed',    statusChance: 1.0, spdDebuffTurns: 3, desc: '威力12 · 聲囊音波干擾，必附【減速】' },
+  thunder_hydro:       { id: 'thunder_hydro',       name: '雷鳴水砲',     element: 'water',    power: 27, contact: false, paralyzeIfWet: true, desc: '威力27 · 對【潮濕】目標必中感電【麻痺】' },
+
+  // --- 冰系技能 (v2.6 ~ v2.8) ---
+  powder_snow:          { id: 'powder_snow',          name: '細雪',         element: 'ice',      power: 16, contact: false, inflictStatus: 'frost',    statusChance: 0.90, desc: '威力16 · 90%附【寒霜】降低速度 · 對【潮濕】觸發絕對零度！' },
+  aurora_breath:        { id: 'aurora_breath',        name: '極光冰息',     element: 'ice',      power: 23, contact: false, inflictStatus: 'frost',    statusChance: 0.85, desc: '威力23 · 85%附【寒霜】 · 對【潮濕】觸發絕對零度！' },
+  ice_crystal_shield:   { id: 'ice_crystal_shield',   name: '冰晶護盾',     element: 'ice',      power: 0,  contact: false, shieldTurns: 2, healPct: 0.24, desc: '晶瑩冰盾減傷 2 回合＋回復 24% 體力' },
+  aurora_storm:         { id: 'aurora_storm',         name: '極光風暴',     element: 'ice',      power: 29, contact: false, inflictStatus: 'frost',    statusChance: 0.70, desc: '威力29 · 70%附【寒霜】 · 引爆【潮濕】絕對零度！' },
+  ice_skate_dash:       { id: 'ice_skate_dash',       name: '滑冰衝撞',     element: 'ice',      power: 20, contact: true,  priority: 1, desc: '威力20 · 近身 · 冰面先制滑行撞擊' },
+  absolute_zero_cannon: { id: 'absolute_zero_cannon', name: '絕對零度砲',   element: 'ice',      power: 28, contact: false, inflictStatus: 'frost',    statusChance: 0.80, desc: '威力28 · 對【潮濕】目標必觸發【絕對零度】冰封！' },
+  gentleman_grace:      { id: 'gentleman_grace',      name: '紳士禮儀',     element: 'ice',      power: 0,  contact: false, shieldTurns: 2, healPct: 0.25, clearStatus: true, desc: '優雅冰晶禮盾 2 回合＋回復 25% 體力與淨化' },
+  glacier_crush:        { id: 'glacier_crush',        name: '冰川重壓',     element: 'ice',      power: 29, contact: true,  inflictStatus: 'frost',    statusChance: 0.65, desc: '威力29 · 近身 · 冰鎧千斤重壓 · 65%附【寒霜】' },
+  genesis_world_tree:   { id: 'genesis_world_tree',   name: '創世冰樹降臨', element: 'ice',      power: 34, contact: false, inflictStatus: 'frost',    statusChance: 1.0,  desc: '威力34 · 創世神獸絕技 · 必附【寒霜】／對【潮濕】觸發絕對零度！' },
 
   // --- 電系技能 ---
-  cloud_zap:         { id: 'cloud_zap',         name: '綿雲電擊',   element: 'electric', power: 15, contact: false, desc: '威力15 · 連鎖【潮濕】麻痺' },
-  thunder_wag:       { id: 'thunder_wag',       name: '閃電搖尾',   element: 'electric', power: 19, contact: true,  desc: '威力19 · 近身 · 強勁電流' },
-  static_nuzzle:     { id: 'static_nuzzle',     name: '靜電蹭蹭',   element: 'electric', power: 11, contact: true,  inflictStatus: 'paralyzed', statusChance: 0.35, desc: '威力11 · 近身 · 35%直接【麻痺】' },
-  storm_bolt:        { id: 'storm_bolt',        name: '轟雷落擊',   element: 'electric', power: 24, contact: false, desc: '威力24 · 連鎖【潮濕】麻痺' },
-  quick_flash:       { id: 'quick_flash',       name: '電光一閃',   element: 'electric', power: 16, contact: true,  priority: 1, desc: '威力16 · 近身 · 疾風先制突襲' },
-  moonlight_bolt:    { id: 'moonlight_bolt',    name: '月光閃電',   element: 'electric', power: 25, contact: false, desc: '威力25 · 月華電弧連鎖【潮濕】' },
+  cloud_zap:           { id: 'cloud_zap',           name: '綿雲電擊',     element: 'electric', power: 15, contact: false, desc: '威力15 · 連鎖【潮濕】麻痺' },
+  thunder_wag:         { id: 'thunder_wag',         name: '閃電搖尾',     element: 'electric', power: 19, contact: true,  desc: '威力19 · 近身 · 強勁電流' },
+  static_nuzzle:       { id: 'static_nuzzle',       name: '靜電蹭蹭',     element: 'electric', power: 11, contact: true,  inflictStatus: 'paralyzed', statusChance: 0.35, desc: '威力11 · 近身 · 35%直接【麻痺】' },
+  storm_bolt:          { id: 'storm_bolt',          name: '轟雷落擊',     element: 'electric', power: 24, contact: false, desc: '威力24 · 連鎖【潮濕】麻痺' },
+  quick_flash:         { id: 'quick_flash',         name: '電光一閃',     element: 'electric', power: 16, contact: true,  priority: 1, desc: '威力16 · 近身 · 疾風先制突襲' },
+  moonlight_bolt:      { id: 'moonlight_bolt',      name: '月光閃電',     element: 'electric', power: 25, contact: false, desc: '威力25 · 月華電弧連鎖【潮濕】' },
+  supersonic_wave:     { id: 'supersonic_wave',     name: '超音波',       element: 'electric', power: 14, contact: false, inflictStatus: 'slowed',    statusChance: 0.85, spdDebuffTurns: 3, desc: '威力14 · 高頻聲波干擾，85%附【減速】' },
+  thunderbolt_100k:    { id: 'thunderbolt_100k',    name: '十萬伏特',     element: 'electric', power: 29, contact: false, inflictStatus: 'paralyzed', statusChance: 0.25, desc: '威力29 · 強力電擊連鎖【潮濕】＋25%【麻痺】' },
+  sonic_thunder:       { id: 'sonic_thunder',       name: '音速雷擊',     element: 'electric', power: 27, contact: false, priority: 1, desc: '威力27 · 滑翔先制雷光連發' },
+  volt_dive:           { id: 'volt_dive',           name: '電光俯衝',     element: 'electric', power: 29, contact: true,  desc: '威力29 · 近身 · 高空電網猛撲' },
+  sky_thunder_dive:    { id: 'sky_thunder_dive',    name: '蒼穹雷翼',     element: 'electric', power: 27, contact: true,  desc: '威力27 · 近身 · 伴隨雷暴的雙翼衝撞' },
+  unicorn_horn_bolt:   { id: 'unicorn_horn_bolt',   name: '聖角雷槍',     element: 'electric', power: 30, contact: true,  desc: '威力30 · 近身 · 雷霆聖角貫穿打擊' },
+  gale_tempest:        { id: 'gale_tempest',        name: '秋風神嵐',     element: 'electric', power: 32, contact: false, priority: 1, desc: '威力32 · 神獸級疾風落雷，必搶先手！' },
+
+  // --- 超能系技能 ---
+  starlight_ray:       { id: 'starlight_ray',       name: '星光射線',     element: 'psychic',  power: 19, contact: false, desc: '威力19 · 閃耀金色星芒念力射線' },
+  lullaby_song:        { id: 'lullaby_song',        name: '催眠曲',       element: 'psychic',  power: 0,  contact: false, inflictStatus: 'sleep',     statusChance: 0.85, desc: '溫柔星夜歌聲 · 85%令對手進入【沉睡】' },
+  future_sight:        { id: 'future_sight',        name: '預知未來',     element: 'psychic',  power: 24, contact: false, priority: 1, desc: '威力24 · 先制洞察對手破綻精準打擊' },
+  meteor_impact:       { id: 'meteor_impact',       name: '星殞衝擊',     element: 'psychic',  power: 29, contact: false, desc: '威力29 · 召喚墜落流星重創敵陣' },
+  moon_heal:           { id: 'moon_heal',           name: '月華治癒',     element: 'psychic',  power: 0,  contact: false, healPct: 0.45, clearStatus: true, desc: '仙子月華洗禮 · 回復 45% 體力並淨化異常' },
+  fairy_beam:          { id: 'fairy_beam',          name: '仙靈光束',     element: 'psychic',  power: 28, contact: false, desc: '威力28 · 璀璨月光仙靈能量光束' },
+  psychic_storm:       { id: 'psychic_storm',       name: '心靈風暴',     element: 'psychic',  power: 29, contact: false, inflictStatus: 'slowed',    statusChance: 0.6, spdDebuffTurns: 3, desc: '威力29 · 秘法漩渦 · 60%附【減速】' },
+  charm_eyes:          { id: 'charm_eyes',          name: '媚惑之眼',     element: 'psychic',  power: 12, contact: false, inflictStatus: 'slowed',    statusChance: 1.0, spdDebuffTurns: 3, desc: '威力12 · 可愛凝視使對手心跳亂拍【減速】' },
+  psybeam_ray:         { id: 'psybeam_ray',         name: '幻象光線',     element: 'psychic',  power: 26, contact: false, desc: '威力26 · 七彩極光幻象射線' },
+  astral_claw:         { id: 'astral_claw',         name: '星影幻爪',     element: 'psychic',  power: 27, contact: true,  priority: 1, desc: '威力27 · 近身 · 先制幻影利爪奇襲' },
 
   // --- 土系技能 ---
-  truffle_dig:       { id: 'truffle_dig',       name: '松露突進',   element: 'earth',    power: 18, contact: true,  desc: '威力18 · 近身 · 土系紮實衝撞' },
-  stone_slam:        { id: 'stone_slam',        name: '大地重踏',   element: 'earth',    power: 22, contact: true,  desc: '威力22 · 近身 · 震撼地面重擊' },
-  crystal_prism:     { id: 'crystal_prism',     name: '水晶稜光',   element: 'earth',    power: 20, contact: false, inflictStatus: 'flammable', statusChance: 0.5,  desc: '威力20 · 50%附【易燃】' },
-  amber_dust:        { id: 'amber_dust',        name: '琥珀粉塵',   element: 'earth',    power: 13, contact: false, inflictStatus: 'flammable', statusChance: 0.85, desc: '威力13 · 85%附【易燃】' },
-  mud_throw:         { id: 'mud_throw',         name: '泥漿投擲',   element: 'earth',    power: 20, contact: false, desc: '威力20 · 滾燙火山泥重擊' },
-  toxic_fumes:       { id: 'toxic_fumes',       name: '毒氣煙霧',   element: 'earth',    power: 11, contact: false, inflictStatus: 'poison',    statusChance: 1.0,  desc: '威力11 · 必附【中毒】扣血' },
-  earth_guard:       { id: 'earth_guard',       name: '大地守護',   element: 'earth',    power: 0,  contact: false, shieldTurns: 2, healPct: 0.22, desc: '岩木護盾 2 回合＋回復 22% 體力' },
-  roll_tackle:       { id: 'roll_tackle',       name: '滾動衝撞',   element: 'earth',    power: 18, contact: true,  desc: '威力18 · 近身 · 縮成栗子球滾撞' },
-  spike_defense:     { id: 'spike_defense',     name: '尖刺防禦',   element: 'earth',    power: 0,  contact: false, shieldTurns: 2, healPct: 0.14, desc: '架起尖刺護盾 2 回合＋小幅回血' },
-  thousand_needles:  { id: 'thousand_needles',  name: '千針齊發',   element: 'earth',    power: 26, contact: false, desc: '威力26 · 漫天鋼針齊射穿透防線' },
-  iron_counter:      { id: 'iron_counter',      name: '鐵壁反擊',   element: 'earth',    power: 22, contact: true,  shieldTurns: 1, desc: '威力22 · 近身 · 撞擊並張開 1 回合鐵壁' }
+  truffle_dig:         { id: 'truffle_dig',         name: '松露突進',     element: 'earth',    power: 18, contact: true,  desc: '威力18 · 近身 · 土系紮實衝撞' },
+  stone_slam:          { id: 'stone_slam',          name: '大地重踏',     element: 'earth',    power: 22, contact: true,  desc: '威力22 · 近身 · 震撼地面重擊' },
+  crystal_prism:       { id: 'crystal_prism',       name: '水晶稜光',     element: 'earth',    power: 20, contact: false, inflictStatus: 'flammable', statusChance: 0.5,  desc: '威力20 · 50%附【易燃】' },
+  amber_dust:          { id: 'amber_dust',          name: '琥珀粉塵',     element: 'earth',    power: 13, contact: false, inflictStatus: 'flammable', statusChance: 0.85, desc: '威力13 · 85%附【易燃】' },
+  mud_throw:           { id: 'mud_throw',           name: '泥漿投擲',     element: 'earth',    power: 20, contact: false, desc: '威力20 · 滾燙火山泥重擊' },
+  toxic_fumes:         { id: 'toxic_fumes',         name: '毒氣煙霧',     element: 'earth',    power: 11, contact: false, inflictStatus: 'poison',    statusChance: 1.0,  desc: '威力11 · 必附【中毒】扣血' },
+  earth_guard:         { id: 'earth_guard',         name: '大地守護',     element: 'earth',    power: 0,  contact: false, shieldTurns: 2, healPct: 0.22, desc: '岩木護盾 2 回合＋回復 22% 體力' },
+  roll_tackle:         { id: 'roll_tackle',         name: '滾動衝撞',     element: 'earth',    power: 18, contact: true,  desc: '威力18 · 近身 · 縮成栗子球滾撞' },
+  spike_defense:       { id: 'spike_defense',       name: '尖刺防禦',     element: 'earth',    power: 0,  contact: false, shieldTurns: 2, healPct: 0.14, desc: '架起尖刺護盾 2 回合＋小幅回血' },
+  thousand_needles:    { id: 'thousand_needles',    name: '千針齊發',     element: 'earth',    power: 26, contact: false, desc: '威力26 · 漫天鋼針齊射穿透防線' },
+  iron_counter:        { id: 'iron_counter',        name: '鐵壁反擊',     element: 'earth',    power: 22, contact: true,  shieldTurns: 1, desc: '威力22 · 近身 · 撞擊並張開 1 回合鐵壁' },
+  crystal_resonance:   { id: 'crystal_resonance',   name: '水晶共鳴',     element: 'earth',    power: 25, contact: false, inflictStatus: 'flammable', statusChance: 0.6, desc: '威力25 · 紫晶振動波 · 60%附【易燃】' },
+  dig_ambush:          { id: 'dig_ambush',          name: '挖洞突襲',     element: 'earth',    power: 20, contact: true,  priority: 1, desc: '威力20 · 近身 · 鑽地先制突襲' },
+  sand_toss:           { id: 'sand_toss',           name: '砂礫投擲',     element: 'earth',    power: 13, contact: false, inflictStatus: 'slowed',    statusChance: 0.85, spdDebuffTurns: 3, desc: '威力13 · 砂霧遮眼 · 85%附【減速】' },
+  gem_smash:           { id: 'gem_smash',           name: '寶石重擊',     element: 'earth',    power: 28, contact: true,  desc: '威力28 · 近身 · 鑽爪聚能重槌' },
+  earth_barrier:       { id: 'earth_barrier',       name: '大地防護',     element: 'earth',    power: 0,  contact: false, shieldTurns: 2, healPct: 0.25, desc: '堅岩防護盾 2 回合＋回復 25% 體力' },
+  sweet_honey_heal:    { id: 'sweet_honey_heal',    name: '甜蜜治癒',     element: 'earth',    power: 0,  contact: false, healPct: 0.42, clearStatus: true, desc: '品嚐發光蜂蜜 · 回復 42% 體力並淨化狀態' },
+  bear_paw_slap:       { id: 'bear_paw_slap',       name: '熊掌拍擊',     element: 'earth',    power: 21, contact: true,  desc: '威力21 · 近身 · 厚實熊掌重拍' },
+  grand_earthquake:    { id: 'grand_earthquake',    name: '大地地震',     element: 'earth',    power: 30, contact: false, desc: '威力30 · 撼動地層的強力大地衝擊波' }
 };
 
 const SPECIES_DB = {
   mushroom: {
     id: 'mushroom', dexNo: '#001', name: '蘑菇豬', speciesGroup: 'pig', element: 'grass', baseHp: 44, atk: 11, def: 10, spd: 11,
     evolveTo: 'mushroom_king', evolveLevel: 7,
-    habitat: '常出沒於森林樹蔭旁（Lv.7 進化）',
+    stoneEvolutions: { dark_stone: 'magepig' },
+    habitat: '常出沒於森林樹蔭旁（Lv.7 進化；使用【暗之石】可分支進化）',
     lore: '頭頂的紅白小蘑菇會在夜晚發出暖光，打噴嚏時會飄出讓物品變得容易點燃的奇幻孢子。',
     skills: ['spore_powder', 'mushroom_bonk', 'vine_tickle', 'mud_splash']
   },
@@ -180,8 +456,9 @@ const SPECIES_DB = {
   },
   crystal: {
     id: 'crystal', dexNo: '#010', name: '水晶豬', speciesGroup: 'pig', element: 'earth', baseHp: 50, atk: 15, def: 14, spd: 14,
-    habitat: '秘密果園／夜晚草叢限定・稀有土系豬豬',
-    lore: '體表閃耀著夢幻紫水晶簇的神秘生物，日光穿過晶體時會折射出如風鈴般清脆的共鳴聲。',
+    glowing: true,
+    habitat: '秘密果園／洞窟／夜晚草叢限定・稀有發光土系豬豬',
+    lore: '體表閃耀著夢幻紫水晶簇的神秘生物，在夜晚與地底洞窟會自動散發柔和水晶光芒。',
     skills: ['crystal_prism', 'stone_slam', 'amber_dust', 'cloud_zap']
   },
   onsenpig: {
@@ -210,12 +487,13 @@ const SPECIES_DB = {
     skills: ['steam_cannon', 'onsen_heal', 'hot_splash', 'cloud_zap']
   },
 
-  // === v2.0 打破全豬陣容：6 隻全新 Q 版奇幻小動物（連續編號 #015 ～ #020）===
+  // === v2.0 迷霧橡果森林：6 隻奇幻小動物（#015 ～ #020）===
   acornrel: {
     id: 'acornrel', dexNo: '#015', name: '橡果松鼠', enName: 'Acornrel', speciesGroup: 'squirrel',
     element: 'grass', baseHp: 46, atk: 13, def: 10, spd: 15,
     evolveTo: 'flufflord', evolveLevel: 14,
-    habitat: '迷霧橡果森林限定（Lv.14 進化為蓬尾大將軍）',
+    stoneEvolutions: { thunder_stone: 'glidehog' },
+    habitat: '迷霧橡果森林限定（Lv.14 進化；使用【雷之石】可分支進化）',
     lore: '有著比身體還大的捲曲蓬鬆大尾巴與可愛小門牙，總是緊緊抱著剛撿到的香甜橡果，把吃不完的果實塞在鼓鼓的頰囊裡。',
     skills: ['seed_machine_gun', 'cheek_hoard', 'vine_tickle', 'truffle_dig']
   },
@@ -237,7 +515,8 @@ const SPECIES_DB = {
   lunabun: {
     id: 'lunabun', dexNo: '#018', name: '月光疾風兔', enName: 'Lunabun', speciesGroup: 'rabbit',
     element: 'grass', subElement: 'electric', baseHp: 66, atk: 19, def: 14, spd: 24,
-    habitat: '由蒲公英兔於 Lv.14 進化而成（草／電雙屬性）',
+    stoneEvolutions: { light_stone: 'jadebun' },
+    habitat: '由蒲公英兔於 Lv.14 進化（使用【光之石】可分支進化為玉兔仙子）',
     lore: '優雅的長豎耳與額間閃耀著金色月牙印記，周身環繞青金色微風光環，奔跑時會劃出一道如月光般迅疾的閃電。',
     skills: ['moonlight_bolt', 'hyper_combo', 'quick_flash', 'cotton_spore']
   },
@@ -255,6 +534,254 @@ const SPECIES_DB = {
     habitat: '由栗子刺蝟於 Lv.14 進化而成',
     lore: '背脊覆滿閃亮金屬光澤的鋼針，頭頂戴著一頂小巧威風的黃金王冠，憑藉銅牆鐵壁般的尖刺防線守護著橡果森林。',
     skills: ['thousand_needles', 'iron_counter', 'roll_tackle', 'stone_slam']
+  },
+
+  // === v2.2 第五章「星光靜謐湖畔」：6 隻水/夜行系動物（#021 ～ #026）===
+  shellotter: {
+    id: 'shellotter', dexNo: '#021', name: '貝殼小獺', enName: 'Shellotter', speciesGroup: 'otter',
+    element: 'water', baseHp: 48, atk: 14, def: 12, spd: 15,
+    evolveTo: 'bladeotter', evolveLevel: 15,
+    stoneEvolutions: { ice_stone: 'frostseal' },
+    habitat: '星光靜謐湖畔限定（Lv.15 進化；使用【冰之石】可分支進化）',
+    lore: '淺棕色圓臉小水獺，肚子上總是珍愛地抱著一顆粉紅扇貝，危急時會把扇貝當成小盾牌與利刃使用。',
+    skills: ['shell_slash', 'aqua_veil', 'mud_splash', 'bubble_pop']
+  },
+  bladeotter: {
+    id: 'bladeotter', dexNo: '#022', name: '浪花劍客獺', enName: 'Bladeotter', speciesGroup: 'otter',
+    element: 'water', baseHp: 72, atk: 22, def: 16, spd: 20,
+    habitat: '由貝殼小獺於 Lv.15 進化而成',
+    lore: '額前綁著藍色浪花頭帶、雙手緊握一對銳利貝殼劍的水上劍豪，居合揮斬時能劈開整片湖面的倒影！',
+    skills: ['iaido_torrent', 'rapid_slash', 'shell_slash', 'aqua_veil']
+  },
+  bubbfrog: {
+    id: 'bubbfrog', dexNo: '#023', name: '泡泡小蛙', enName: 'Bubbfrog', speciesGroup: 'frog',
+    element: 'water', baseHp: 50, atk: 12, def: 12, spd: 13,
+    evolveTo: 'thundtoad', evolveLevel: 15,
+    habitat: '星光靜謐湖畔限定（Lv.15 進化為雷鳴大蟾蜍）',
+    lore: '翠綠色大眼睛小青蛙，雙頰鼓起透亮藍色水泡，呱呱鳴叫的音波會讓對手節奏大亂。',
+    skills: ['mud_splash', 'croak_disrupt', 'bubble_pop', 'aqua_crown']
+  },
+  thundtoad: {
+    id: 'thundtoad', dexNo: '#024', name: '雷鳴大蟾蜍', enName: 'Thundtoad', speciesGroup: 'frog',
+    element: 'water', subElement: 'electric', baseHp: 78, atk: 20, def: 18, spd: 15,
+    habitat: '由泡泡小蛙於 Lv.15 進化而成（水／電雙屬性）',
+    lore: '背脊佈滿閃耀金色閃電紋路的大聲囊蟾蜍，先潑濕敵人再轟出「雷鳴水砲」，幾乎百發百中令對手麻痺！',
+    skills: ['thunder_hydro', 'mud_splash', 'storm_bolt', 'croak_disrupt']
+  },
+  starowl: {
+    id: 'starowl', dexNo: '#025', name: '星星夜梟', enName: 'Starowl', speciesGroup: 'owl',
+    element: 'electric', subElement: 'psychic', baseHp: 46, atk: 15, def: 11, spd: 17,
+    glowing: true,
+    evolveTo: 'mystowl', evolveLevel: 15,
+    habitat: '星光靜謐湖畔【僅限夜晚出現】（Lv.15 進化為占卜大貓頭鷹）',
+    lore: '深藍色圓潤蛋型小貓頭鷹，金色星星狀的大眼睛會在夜空中閃爍星光，輕哼催眠曲便能讓對手沉沉入夢。',
+    skills: ['starlight_ray', 'lullaby_song', 'cloud_zap', 'quick_flash']
+  },
+  mystowl: {
+    id: 'mystowl', dexNo: '#026', name: '占卜大貓頭鷹', enName: 'Mystowl', speciesGroup: 'owl',
+    element: 'electric', subElement: 'psychic', baseHp: 70, atk: 22, def: 16, spd: 21,
+    glowing: true,
+    habitat: '由星星夜梟於 Lv.15 進化而成（電／超能雙屬性·發光系）',
+    lore: '頭戴星紋小巫師帽、胸前羽毛閃耀金色彎月圖騰的夜空智者，能預知戰局未來並召喚燦爛星殞衝擊！',
+    skills: ['future_sight', 'meteor_impact', 'starlight_ray', 'lullaby_song']
+  },
+
+  // === v2.2 第六章「水晶地底洞窟」：6 隻地底/發光系動物（#027 ～ #032）===
+  echobat: {
+    id: 'echobat', dexNo: '#027', name: '音波小蝠', enName: 'Echobat', speciesGroup: 'bat',
+    element: 'electric', baseHp: 45, atk: 14, def: 10, spd: 19,
+    evolveTo: 'amethybat', evolveLevel: 16,
+    habitat: '水晶地底洞窟限定（Lv.16 進化為紫晶翼蝠）',
+    lore: '淡紫色絨毛小蝙蝠，有著比臉還大的招風耳與兩顆小虎牙，靠高頻超音波在伸手不見五指的洞窟穿梭自如。',
+    skills: ['supersonic_wave', 'quick_flash', 'cloud_zap', 'static_nuzzle']
+  },
+  amethybat: {
+    id: 'amethybat', dexNo: '#028', name: '紫晶翼蝠', enName: 'Amethybat', speciesGroup: 'bat',
+    element: 'electric', subElement: 'earth', baseHp: 68, atk: 21, def: 15, spd: 25,
+    glowing: true,
+    habitat: '由音波小蝠於 Lv.16 進化而成（電／土雙屬性·發光系）',
+    lore: '雙翼邊緣鑲嵌著會發光的夢幻紫水晶，振翅時能敲響地底結晶共鳴，並釋放十萬伏特璀璨雷網。',
+    skills: ['crystal_resonance', 'thunderbolt_100k', 'supersonic_wave', 'crystal_prism']
+  },
+  drillmole: {
+    id: 'drillmole', dexNo: '#029', name: '鑽頭小鼴', enName: 'Drillmole', speciesGroup: 'mole',
+    element: 'earth', baseHp: 52, atk: 16, def: 14, spd: 13,
+    evolveTo: 'gemmole', evolveLevel: 16,
+    habitat: '水晶地底洞窟限定（Lv.16 進化為寶石礦工鼴）',
+    lore: '圓滾滾的灰棕色小鼴鼠，鼻尖長著一顆閃亮銀色螺旋小鑽頭，能瞬間鑽入地底從對手腳下突襲！',
+    skills: ['dig_ambush', 'sand_toss', 'truffle_dig', 'roll_tackle']
+  },
+  gemmole: {
+    id: 'gemmole', dexNo: '#030', name: '寶石礦工鼴', enName: 'Gemmole', speciesGroup: 'mole',
+    element: 'earth', baseHp: 80, atk: 23, def: 21, spd: 15,
+    glowing: true,
+    habitat: '由鑽頭小鼴於 Lv.16 進化而成（發光系）',
+    lore: '戴著自帶探照燈的黃色礦工安全帽、雙爪閃耀鑽石光輝的地底專家，既能張開大地防護也能揮出寶石重擊！',
+    skills: ['gem_smash', 'earth_barrier', 'dig_ambush', 'stone_slam']
+  },
+  glowsnail: {
+    id: 'glowsnail', dexNo: '#031', name: '螢光蝸牛', enName: 'Glowsnail', speciesGroup: 'snail',
+    element: 'grass', subElement: 'water', baseHp: 55, atk: 12, def: 16, spd: 10,
+    glowing: true,
+    evolveTo: 'magmasnail', evolveLevel: 16,
+    habitat: '水晶地底洞窟限定（草／水雙屬性·自帶發光）',
+    lore: '背著半透明青綠色螢光螺旋殼的溫柔小蝸牛，在黑暗洞窟裡會化身天然小夜燈，用治癒之光照顧夥伴。',
+    skills: ['glow_slime', 'healing_light', 'mud_splash', 'spore_powder']
+  },
+  magmasnail: {
+    id: 'magmasnail', dexNo: '#032', name: '熔岩晶螺', enName: 'Magmasnail', speciesGroup: 'snail',
+    element: 'fire', subElement: 'earth', baseHp: 82, atk: 22, def: 22, spd: 12,
+    glowing: true,
+    habitat: '由螢光蝸牛於 Lv.16 進化而成（火／土雙屬性·發光系）',
+    lore: '螺殼蛻變成噴發暖光的紅寶石火山，每次蓄力都能以「晶體爆燃」引爆易燃目標，是照亮深層晶洞的赤紅燈塔！',
+    skills: ['crystal_burn', 'lava_jet', 'amber_dust', 'earth_guard']
+  },
+
+  // === v2.6 元素進化石分支進化形態（#033 ～ #036）===
+  jadebun: {
+    id: 'jadebun', dexNo: '#033', name: '玉兔仙子', enName: 'Jadebun', speciesGroup: 'rabbit',
+    element: 'grass', subElement: 'psychic', baseHp: 74, atk: 22, def: 18, spd: 26,
+    glowing: true,
+    habitat: '由【月光疾風兔】使用【光之石】分支進化（草／超能雙屬性）',
+    lore: '潔白如玉的長耳繫著金色絲帶，背後飄浮著神聖月華仙環，舉手投足間能灑下令人心神安寧的月光治癒能量。',
+    skills: ['moon_heal', 'fairy_beam', 'moonlight_bolt', 'starlight_ray']
+  },
+  glidehog: {
+    id: 'glidehog', dexNo: '#034', name: '飛鼠滑翔俠', enName: 'Glidehog', speciesGroup: 'squirrel',
+    element: 'grass', subElement: 'electric', baseHp: 70, atk: 22, def: 15, spd: 25,
+    habitat: '由【橡果松鼠】使用【雷之石】分支進化（草／電雙屬性）',
+    lore: '展開帥氣流線滑翔翼膜、戴上護目防風鏡的空戰俠客！乘著森林氣流俯衝時，周身會迸發音速般的金黃電弧。',
+    skills: ['sonic_thunder', 'volt_dive', 'seed_machine_gun', 'cheek_hoard']
+  },
+  frostseal: {
+    id: 'frostseal', dexNo: '#035', name: '冰晶海豹', enName: 'Frostseal', speciesGroup: 'otter',
+    element: 'water', subElement: 'ice', baseHp: 80, atk: 20, def: 21, spd: 18,
+    glowing: true,
+    habitat: '由【貝殼小獺】使用【冰之石】分支進化（水／冰雙屬性）',
+    lore: '頭頂戴著透亮剔透的結晶冰冠、頸間圍著雪花絨圍巾，吐出的極光冰息能瞬間凝結萬物並展開堅實冰晶護盾。',
+    skills: ['aurora_breath', 'ice_crystal_shield', 'mud_splash', 'iaido_torrent']
+  },
+  magepig: {
+    id: 'magepig', dexNo: '#036', name: '幻夢巫師豬', enName: 'Magepig', speciesGroup: 'pig',
+    element: 'grass', subElement: 'psychic', baseHp: 72, atk: 23, def: 17, spd: 19,
+    glowing: true,
+    habitat: '由【蘑菇豬】使用【暗之石】分支進化（草／超能雙屬性）',
+    lore: '戴著紫黑色尖頂星辰巫師帽、手持發光松露魔法杖的夢境法師，揮舞法杖便能召喚暗影孢子與心靈風暴！',
+    skills: ['shadow_spore', 'psychic_storm', 'lullaby_song', 'healing_light']
+  },
+
+  // === v2.7 第七章「極光冰晶雪原」：6 隻雪原奇幻動物（#037 ～ #042）===
+  snowfox: {
+    id: 'snowfox', dexNo: '#037', name: '雪球小狐', enName: 'Snowfox', speciesGroup: 'fox',
+    element: 'ice', baseHp: 48, atk: 15, def: 12, spd: 19,
+    glowing: true,
+    evolveTo: 'aurofox', evolveLevel: 17,
+    habitat: '極光冰晶雪原限定（Lv.17 進化為九尾極光狐）',
+    lore: '純白毛茸茸的小狐狸，身後蓬鬆柔軟的大尾巴像一顆大雪球，眨起媚惑大眼時總能讓對手失神慢下腳步。',
+    skills: ['powder_snow', 'charm_eyes', 'quick_flash', 'aurora_breath']
+  },
+  aurofox: {
+    id: 'aurofox', dexNo: '#038', name: '九尾極光狐', enName: 'Aurofox', speciesGroup: 'fox',
+    element: 'ice', subElement: 'psychic', baseHp: 76, atk: 24, def: 18, spd: 25,
+    glowing: true,
+    habitat: '由雪球小狐於 Lv.17 進化而成（冰／超能雙屬性）',
+    lore: '華麗綻放九條如夢似幻的發光綠紫極光長尾，在雪原夜空下舞動時能引來極光風暴與七彩幻象光線！',
+    skills: ['aurora_storm', 'psybeam_ray', 'powder_snow', 'future_sight']
+  },
+  scarfpeng: {
+    id: 'scarfpeng', dexNo: '#039', name: '圍巾小企鵝', enName: 'Scarfpeng', speciesGroup: 'penguin',
+    element: 'water', subElement: 'ice', baseHp: 52, atk: 14, def: 14, spd: 16,
+    evolveTo: 'glaciopeng', evolveLevel: 17,
+    habitat: '極光冰晶雪原限定（Lv.17 進化為冰川紳士企鵝）',
+    lore: '圓滾滾的藍白小企鵝，脖子上圍著暖呼呼的紅色毛線圍巾，最喜歡先潑濕地板再滑冰衝撞！',
+    skills: ['ice_skate_dash', 'mud_splash', 'powder_snow', 'aqua_veil']
+  },
+  glaciopeng: {
+    id: 'glaciopeng', dexNo: '#040', name: '冰川紳士企鵝', enName: 'Glaciopeng', speciesGroup: 'penguin',
+    element: 'water', subElement: 'ice', baseHp: 82, atk: 23, def: 20, spd: 20,
+    habitat: '由圍巾小企鵝於 Lv.17 進化而成（水／冰雙屬性）',
+    lore: '頭戴優雅黑色小禮帽、胸前配戴晶亮冰晶領結的雪原紳士，面對濕漉漉的對手會禮貌鞠躬後發射絕對零度砲！',
+    skills: ['absolute_zero_cannon', 'gentleman_grace', 'mud_splash', 'ice_skate_dash']
+  },
+  honeybear: {
+    id: 'honeybear', dexNo: '#041', name: '蜂蜜小熊', enName: 'Honeybear', speciesGroup: 'bear',
+    element: 'earth', baseHp: 58, atk: 16, def: 16, spd: 12,
+    evolveTo: 'frostbear', evolveLevel: 17,
+    habitat: '極光冰晶雪原／橡果邊境限定（Lv.17 進化為霜甲巨熊）',
+    lore: '暖棕色圓耳小熊，懷裡緊緊抱著一罐會發光的金黃奇蹟蜂蜜，肚子餓了就會舔一口立刻充滿幹勁。',
+    skills: ['sweet_honey_heal', 'bear_paw_slap', 'roll_tackle', 'amber_dust']
+  },
+  frostbear: {
+    id: 'frostbear', dexNo: '#042', name: '霜甲巨熊', enName: 'Frostbear', speciesGroup: 'bear',
+    element: 'ice', subElement: 'earth', baseHp: 90, atk: 25, def: 25, spd: 14,
+    habitat: '由蜂蜜小熊於 Lv.17 進化而成（冰／土雙屬性）',
+    lore: '雙肩與厚實背部覆蓋著永不融化的極地冰晶鎧甲，重掌拍落時兼備冰川崩落與大地地震般的雙重震撼力！',
+    skills: ['glacier_crush', 'grand_earthquake', 'sweet_honey_heal', 'earth_barrier']
+  },
+
+  // === v2.8 菁英奇幻獸與四大季節傳說神獸（#043 ～ #050）===
+  flamegriff: {
+    id: 'flamegriff', dexNo: '#043', name: '烈焰獅鷲獸', enName: 'Flamegriff', speciesGroup: 'mythic',
+    element: 'fire', subElement: 'electric', baseHp: 78, atk: 25, def: 18, spd: 24,
+    glowing: true,
+    habitat: '熔岩溫泉深處／冠軍神殿限定・菁英奇幻獸',
+    lore: '金色羽毛與火焰雄獅身軀結合的傲氣空中騎士，雙翼拍擊便能掀起帶著雷電的灼熱氣流。',
+    skills: ['griffin_flare', 'sky_thunder_dive', 'lava_jet', 'heat_shield']
+  },
+  volticorn: {
+    id: 'volticorn', dexNo: '#044', name: '雷霆獨角獸', enName: 'Volticorn', speciesGroup: 'mythic',
+    element: 'electric', subElement: 'psychic', baseHp: 76, atk: 24, def: 18, spd: 26,
+    glowing: true,
+    habitat: '星光湖畔深處／冠軍神殿限定・菁英奇幻獸',
+    lore: '銀白駿馬額前閃耀著結晶雷霆獨角，奔馳踏出的電光軌跡能洞察一切未來攻勢。',
+    skills: ['unicorn_horn_bolt', 'future_sight', 'thunderbolt_100k', 'healing_light']
+  },
+  jadeturtle: {
+    id: 'jadeturtle', dexNo: '#045', name: '翡翠聖靈龜', enName: 'Jadeturtle', speciesGroup: 'mythic',
+    element: 'grass', subElement: 'water', baseHp: 92, atk: 20, def: 27, spd: 13,
+    habitat: '迷霧橡果森林／星光湖畔限定・菁英奇幻獸',
+    lore: '背殼上長滿翠玉苔蘚與迷你清泉的長壽守護龜，在激戰中依然能優雅地用聖波替自己與隊友護航。',
+    skills: ['emerald_shell_wave', 'mud_splash', 'earth_barrier', 'healing_light']
+  },
+  starcat: {
+    id: 'starcat', dexNo: '#046', name: '星辰幻影貓', enName: 'Starcat', speciesGroup: 'fox',
+    element: 'psychic', subElement: 'ice', baseHp: 74, atk: 24, def: 17, spd: 26,
+    glowing: true,
+    habitat: '水晶洞窟／極光雪原夜晚限定・菁英奇幻獸',
+    lore: '宛如夜空銀河化身的神秘雙尾貓咪，無聲踏過雪地時會留下冰藍星塵，揮爪便能引動流星墜落。',
+    skills: ['astral_claw', 'aurora_breath', 'lullaby_song', 'meteor_impact']
+  },
+  floradeer: {
+    id: 'floradeer', dexNo: '#047', name: '春之花鹿神', enName: 'Floradeer', speciesGroup: 'mythic',
+    element: 'grass', subElement: 'psychic', baseHp: 90, atk: 25, def: 22, spd: 24,
+    isLegendary: true, glowing: true,
+    habitat: '集齊 7 枚徽章後現身於【迷霧橡果森林深處祭壇】・傳說神獸',
+    lore: '頭頂盤踞著綻放粉白櫻花與翡翠嫩芽的神聖鹿角，所踏之處萬物復甦，是掌管春暖花開的四季守護神！',
+    skills: ['spring_blossom_storm', 'moon_heal', 'fairy_beam', 'spore_powder']
+  },
+  solaleo: {
+    id: 'solaleo', dexNo: '#048', name: '夏之炎獅王', enName: 'Solaleo', speciesGroup: 'mythic',
+    element: 'fire', subElement: 'electric', baseHp: 92, atk: 28, def: 21, spd: 23,
+    isLegendary: true, glowing: true,
+    habitat: '集齊 7 枚徽章後現身於【熔岩溫泉火山頂祭壇】・傳說神獸',
+    lore: '鬃毛宛如燃燒烈日與金黃閃電的盛夏百獸之王，一聲「烈陽王哮」足以令整座火山沸騰共鳴！',
+    skills: ['solar_roar', 'thunderbolt_100k', 'magma_charge', 'heat_shield']
+  },
+  zephyhawk: {
+    id: 'zephyhawk', dexNo: '#049', name: '秋之風神鷹', enName: 'Zephyhawk', speciesGroup: 'mythic',
+    element: 'electric', subElement: 'psychic', baseHp: 88, atk: 26, def: 20, spd: 28,
+    isLegendary: true, glowing: true,
+    habitat: '集齊 7 枚徽章後現身於【星光靜謐湖畔高塔】・傳說神獸',
+    lore: '羽翼閃爍琥珀楓紅與星空電紋的蒼穹神鷹，駕馭秋夜疾風穿梭星海，是無可匹敵的空中傳說守護神。',
+    skills: ['gale_tempest', 'meteor_impact', 'sonic_thunder', 'future_sight']
+  },
+  genepig: {
+    id: 'genepig', dexNo: '#050', name: '冬之創世玄武豬', enName: 'Genepig', speciesGroup: 'mythic',
+    element: 'water', subElement: 'earth', baseHp: 105, atk: 26, def: 28, spd: 18,
+    isLegendary: true, glowing: true,
+    habitat: '集齊 7 枚徽章後現身於【極光冰晶雪原冰湖神殿】・終極創世神獸',
+    lore: '背負著閃耀冰晶世界樹與永恆玄武岩甲的傳說創世神豬！看似呆萌可愛卻擁有冰封極地與重塑大地的無窮神力。',
+    skills: ['genesis_world_tree', 'absolute_zero_cannon', 'grand_earthquake', 'mud_splash']
   }
 };
 
@@ -267,32 +794,74 @@ const SPECIES_ORDER = [
   'onsenpig', 'sulfboar', 'magmapig', 'steamhog',
   'acornrel', 'flufflord',
   'dandebun', 'lunabun',
-  'chesthog', 'spikeking'
+  'chesthog', 'spikeking',
+  'shellotter', 'bladeotter',
+  'bubbfrog', 'thundtoad',
+  'starowl', 'mystowl',
+  'echobat', 'amethybat',
+  'drillmole', 'gemmole',
+  'glowsnail', 'magmasnail',
+  'jadebun', 'glidehog', 'frostseal', 'magepig',
+  'snowfox', 'aurofox',
+  'scarfpeng', 'glaciopeng',
+  'honeybear', 'frostbear',
+  'flamegriff', 'volticorn', 'jadeturtle', 'starcat',
+  'floradeer', 'solaleo', 'zephyhawk', 'genepig'
 ];
 const STARTER_SPECIES = ['mushroom', 'chili', 'bubble', 'cloud'];
 
-// v1.4 升級領悟技能對照表（於 Lv.5、Lv.8、Lv.12 自動領悟，超過 4 招可選擇遺忘替換並永久保留於道場池）
+// v1.4 ~ v2.9 升級領悟技能對照表（於 Lv.5、Lv.8、Lv.12 自動領悟，超過 4 招可選擇遺忘替換）
 const LEVEL_LEARN_SKILLS = {
-  mushroom:      { 5: 'toxic_fumes',    8: 'chili_spark',      12: 'onsen_heal' },
-  mushroom_king: { 5: 'toxic_fumes',    8: 'chili_spark',      12: 'onsen_heal' },
-  chili:         { 5: 'heat_shield',    8: 'lava_jet',         12: 'mud_throw' },
-  lava_boar:     { 5: 'heat_shield',    8: 'lava_jet',         12: 'toxic_fumes' },
-  bubble:        { 5: 'onsen_heal',     8: 'hot_splash',       12: 'steam_cannon' },
-  wave_pig:      { 5: 'onsen_heal',     8: 'hot_splash',       12: 'steam_cannon' },
-  cloud:         { 5: 'hot_splash',     8: 'toxic_fumes',      12: 'storm_bolt' },
-  thunder_cloud: { 5: 'hot_splash',     8: 'toxic_fumes',      12: 'heat_shield' },
-  truffle:       { 5: 'toxic_fumes',    8: 'mud_throw',        12: 'onsen_heal' },
-  crystal:       { 5: 'hot_splash',     8: 'heat_shield',      12: 'steam_cannon' },
-  onsenpig:      { 5: 'cloud_zap',      8: 'aqua_crown',       12: 'steam_cannon' },
-  steamhog:      { 5: 'heat_shield',    8: 'lava_jet',         12: 'tidal_surge' },
-  sulfboar:      { 5: 'chili_spark',    8: 'heat_shield',      12: 'lava_jet' },
-  magmapig:      { 5: 'mud_throw',      8: 'toxic_fumes',      12: 'magma_charge' },
-  acornrel:      { 5: 'amber_dust',     8: 'stone_slam',       12: 'timber_smash' },
-  flufflord:     { 5: 'amber_dust',     8: 'stone_slam',       12: 'toxic_fumes' },
-  dandebun:      { 5: 'spore_powder',   8: 'thunder_wag',      12: 'moonlight_bolt' },
-  lunabun:       { 5: 'spore_powder',   8: 'storm_bolt',       12: 'onsen_heal' },
-  chesthog:      { 5: 'toxic_fumes',    8: 'stone_slam',       12: 'thousand_needles' },
-  spikeking:     { 5: 'toxic_fumes',    8: 'earth_guard',      12: 'mud_throw' }
+  mushroom:      { 5: 'toxic_fumes',          8: 'chili_spark',      12: 'onsen_heal' },
+  mushroom_king: { 5: 'toxic_fumes',          8: 'chili_spark',      12: 'onsen_heal' },
+  chili:         { 5: 'heat_shield',          8: 'lava_jet',         12: 'mud_throw' },
+  lava_boar:     { 5: 'heat_shield',          8: 'lava_jet',         12: 'toxic_fumes' },
+  bubble:        { 5: 'onsen_heal',           8: 'hot_splash',       12: 'steam_cannon' },
+  wave_pig:      { 5: 'onsen_heal',           8: 'hot_splash',       12: 'steam_cannon' },
+  cloud:         { 5: 'hot_splash',           8: 'toxic_fumes',      12: 'storm_bolt' },
+  thunder_cloud: { 5: 'hot_splash',           8: 'toxic_fumes',      12: 'heat_shield' },
+  truffle:       { 5: 'toxic_fumes',          8: 'mud_throw',        12: 'onsen_heal' },
+  crystal:       { 5: 'hot_splash',           8: 'heat_shield',      12: 'steam_cannon' },
+  onsenpig:      { 5: 'cloud_zap',            8: 'aqua_crown',       12: 'steam_cannon' },
+  steamhog:      { 5: 'heat_shield',          8: 'lava_jet',         12: 'tidal_surge' },
+  sulfboar:      { 5: 'chili_spark',          8: 'heat_shield',      12: 'lava_jet' },
+  magmapig:      { 5: 'mud_throw',            8: 'toxic_fumes',      12: 'magma_charge' },
+  acornrel:      { 5: 'amber_dust',           8: 'stone_slam',       12: 'timber_smash' },
+  flufflord:     { 5: 'amber_dust',           8: 'stone_slam',       12: 'toxic_fumes' },
+  dandebun:      { 5: 'spore_powder',         8: 'thunder_wag',      12: 'moonlight_bolt' },
+  lunabun:       { 5: 'spore_powder',         8: 'storm_bolt',       12: 'onsen_heal' },
+  chesthog:      { 5: 'toxic_fumes',          8: 'stone_slam',       12: 'thousand_needles' },
+  spikeking:     { 5: 'toxic_fumes',          8: 'earth_guard',      12: 'mud_throw' },
+  shellotter:    { 5: 'croak_disrupt',        8: 'rapid_slash',      12: 'iaido_torrent' },
+  bladeotter:    { 5: 'croak_disrupt',        8: 'thunder_wag',      12: 'earth_guard' },
+  bubbfrog:      { 5: 'static_nuzzle',        8: 'onsen_heal',       12: 'thunder_hydro' },
+  thundtoad:     { 5: 'onsen_heal',           8: 'steam_cannon',     12: 'thunderbolt_100k' },
+  starowl:       { 5: 'supersonic_wave',      8: 'future_sight',     12: 'meteor_impact' },
+  mystowl:       { 5: 'supersonic_wave',      8: 'thunderbolt_100k', 12: 'healing_light' },
+  echobat:       { 5: 'amber_dust',           8: 'crystal_prism',    12: 'thunderbolt_100k' },
+  amethybat:     { 5: 'amber_dust',           8: 'dig_ambush',       12: 'meteor_impact' },
+  drillmole:     { 5: 'amber_dust',           8: 'stone_slam',       12: 'gem_smash' },
+  gemmole:       { 5: 'crystal_prism',        8: 'iron_counter',     12: 'crystal_resonance' },
+  glowsnail:     { 5: 'aqua_veil',            8: 'amber_dust',       12: 'crystal_burn' },
+  magmasnail:    { 5: 'glow_slime',           8: 'healing_light',    12: 'gem_smash' },
+  jadebun:       { 5: 'spore_powder',         8: 'future_sight',     12: 'meteor_impact' },
+  glidehog:      { 5: 'amber_dust',           8: 'thunderbolt_100k', 12: 'timber_smash' },
+  frostseal:     { 5: 'powder_snow',          8: 'rapid_slash',      12: 'absolute_zero_cannon' },
+  magepig:       { 5: 'crystal_prism',        8: 'future_sight',     12: 'meteor_impact' },
+  snowfox:       { 5: 'lullaby_song',         8: 'psybeam_ray',      12: 'aurora_storm' },
+  aurofox:       { 5: 'lullaby_song',         8: 'meteor_impact',    12: 'absolute_zero_cannon' },
+  scarfpeng:     { 5: 'aurora_breath',        8: 'rapid_slash',      12: 'absolute_zero_cannon' },
+  glaciopeng:    { 5: 'aurora_breath',        8: 'steam_cannon',     12: 'aurora_storm' },
+  honeybear:     { 5: 'powder_snow',          8: 'earth_barrier',    12: 'grand_earthquake' },
+  frostbear:     { 5: 'powder_snow',          8: 'iron_counter',     12: 'absolute_zero_cannon' },
+  flamegriff:    { 5: 'amber_dust',           8: 'thunderbolt_100k', 12: 'solar_roar' },
+  volticorn:     { 5: 'starlight_ray',        8: 'moon_heal',        12: 'gale_tempest' },
+  jadeturtle:    { 5: 'aqua_veil',            8: 'grand_earthquake', 12: 'onsen_heal' },
+  starcat:       { 5: 'powder_snow',          8: 'future_sight',     12: 'aurora_storm' },
+  floradeer:     { 5: 'healing_light',        8: 'future_sight',     12: 'meteor_impact' },
+  solaleo:       { 5: 'amber_dust',           8: 'griffin_flare',    12: 'lava_jet' },
+  zephyhawk:     { 5: 'lullaby_song',         8: 'thunderbolt_100k', 12: 'unicorn_horn_bolt' },
+  genepig:       { 5: 'earth_barrier',        8: 'steam_cannon',     12: 'aurora_storm' }
 };
 
 // v1.2 個體性格系統（5 種可愛性格與能力修正）
@@ -360,7 +929,7 @@ const RECIPES_DB = [
 ];
 
 /* =========================================================================
-   地圖矩陣與場景設定（新手村 + 秘密果園 + 技能道場 + 熔岩溫泉鄉 + 第三章「迷霧橡果森林」）
+   地圖矩陣與場景設定（新手村 + 秘密果園 + 溫泉鄉 + 橡果森林 + 星光湖畔 + 水晶洞窟 + 極光雪原 + 冠軍神殿）
    ========================================================================= */
 const TILE_SIZE = 44;
 const MAP_COLS = 22;
@@ -369,10 +938,12 @@ const MAP_ROWS = 21;
 // 新手村代碼：
 // 0草地, 1石板路, 2水池, 3森林樹木, 4治癒泉水, 5花叢草地, 6果樹, 7秘密奇異樹,
 // 8果園豐收籃, 9果園花瓣草地, 10發光奇蹟果樹, 11牧場木柵欄草地, 12牧場入口拱門,
-// 13技能道場小屋本體, 14技能道場門口地墊, 15溫泉山道出口（前往第二章熔岩溫泉鄉）,
-// 22森林小徑入口（位於左側西邊，前往第三章「迷霧橡果森林」）
+// 13技能道場小屋本體, 14技能道場門口地墊, 15溫泉山道出口（前往熔岩溫泉鄉）,
+// 22森林小徑入口（位於左側西邊，前往迷霧橡果森林）,
+// 29星光湖畔出口（位於下方南側水池旁，前往第五章星光靜謐湖畔）,
+// 48冠軍神殿金色階梯（位於最北端治癒泉正上方，集齊7枚徽章可前往最終章冠軍神殿）
 const VILLAGE_MAP = [
-  [3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3],
+  [3,3,3,3,3,3,3,48,3,3,3,3,3,3,3,3,3,3,3,3,3,3],
   [3,0,5,0,0,0,1,1,1,0,0,5,0,0,3,3,3,3,3,3,3,3],
   [3,0,13,13,13,0,1,4,1,0,0,0,0,3,3,3,6,6,6,6,3,3],
   [3,5,13,13,13,0,1,1,1,0,0,0,5,0,3,6,9,9,6,9,6,3],
@@ -391,13 +962,14 @@ const VILLAGE_MAP = [
   [3,0,0,5,0,0,0,0,1,1,0,0,0,3,3,3,3,3,3,3,3,3],
   [3,3,0,0,0,0,5,0,0,1,1,1,1,1,1,1,1,1,1,1,1,15],
   [3,0,0,0,0,0,0,0,0,1,1,0,5,0,0,0,3,3,3,3,3,3],
-  [3,0,5,0,0,3,0,0,0,0,0,0,0,0,3,3,3,3,3,3,3,3],
-  [3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3]
+  [3,0,5,0,0,3,0,0,0,0,1,2,2,0,3,3,3,3,3,3,3,3],
+  [3,3,3,3,3,3,3,3,3,3,29,3,3,3,3,3,3,3,3,3,3,3]
 ];
 
 // 第二章「熔岩溫泉鄉 (Lava Spa)」地圖代碼：
 // 1石板湯道, 16火山岩壁, 17冒氣藍色溫泉池, 18暖橘火山沙岩草地(可遇敵),
-// 19返回新手村入口, 20奇蹟溫泉治癒池, 21奇蹟大湯屋本體
+// 19返回新手村入口, 20奇蹟溫泉治癒池, 21奇蹟大湯屋本體,
+// 30水晶洞窟入口（位於下方南側，前往第六章水晶地底洞窟）
 const LAVA_SPA_MAP = [
   [16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16],
   [16,18,18,16,18,18,18,16,21,21,21,21,21,16,18,18,18,18,16,18,18,16],
@@ -418,8 +990,8 @@ const LAVA_SPA_MAP = [
   [16,16,18,18,18,1, 1, 1, 1, 1, 18,18,18,18,18,18,18,1, 17,17,18,16],
   [19,1, 1, 1, 1, 1, 18,18,18,18,18,16,18,18,18,18,1, 1, 17,17,18,16],
   [16,16,18,18,18,18,18,16,18,18,18,18,18,18,18,18,1, 18,18,18,18,16],
-  [16,18,18,18,16,18,18,18,18,18,18,18,16,18,18,18,18,18,18,18,18,16],
-  [16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16]
+  [16,18,18,18,16,18,18,18,18,18,18,18,16,18,18,18,1, 18,18,18,18,16],
+  [16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,16,30,16,16,16,16,16]
 ];
 
 // 第三章「迷霧橡果森林 (Acorn Woods)」地圖代碼：
@@ -449,6 +1021,115 @@ const ACORN_WOODS_MAP = [
   [24,24,24,24,24,24,24,24,24,24,24,24,24,24,24,24,24,24,24,24,24,24]
 ];
 
+// 第五章「星光靜謐湖畔 (Starlight Lake)」地圖代碼：
+// 1湖畔木棧道, 31靜謐深湖水(不可通行), 32螢火蘆葦草叢(可遇敵),
+// 33夜光花草地(可遇敵), 34星光許願泉治癒點, 35返回新手村北側入口,
+// 41極光冰晶雪原北側入口（位於上方北邊，前往第七章極光冰晶雪原）
+const STARLIGHT_LAKE_MAP = [
+  [31,31,31,31,31,31,31,31,31,31,35,31,31,31,31,31,31,41,31,31,31,31],
+  [31,33,33,32,32,33,33,1, 1, 1, 1, 1, 1, 33,33,32,32,1, 33,32,33,31],
+  [31,33,32,32,32,33,1, 1, 31,31,1, 31,1, 1, 33,32,32,1, 33,32,33,31],
+  [31,32,32,33,33,1, 1, 32,31,31,1, 31,31,1, 1, 33,32,1, 33,33,32,31],
+  [31,32,33,33,1, 1, 32,32,31,31,1, 31,31,32,1, 1, 33,33,32,32,33,31],
+  [31,33,33,1, 1, 32,32,31,31,31,1, 31,31,31,32,1, 1, 32,32,33,33,31],
+  [31,33,32,1, 32,32,31,31,31,31,1, 31,31,31,31,32,1, 1, 32,33,33,31],
+  [31,32,32,1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 32,32,33,32,31],
+  [31,32,33,33,1, 33,32,31,31,31,1, 31,31,31,32,33,1, 33,32,32,32,31],
+  [31,33,33,32,1, 1, 1, 31,31,31,1, 31,31,31,32,33,1, 33,33,32,33,31],
+  [31,33,32,32,1, 34,1, 31,31,31,1, 31,31,31,31,32,1, 1, 33,33,33,31],
+  [31,32,32,33,1, 1, 1, 1, 31,31,1, 31,31,31,32,32,32,1, 32,32,33,31],
+  [31,32,33,33,32,32,33,1, 31,31,1, 31,31,32,32,33,33,1, 1, 32,33,31],
+  [31,33,33,32,32,33,33,1, 1, 1, 1, 1, 1, 1, 33,33,32,32,1, 33,33,31],
+  [31,33,32,32,33,33,32,32,31,31,1, 31,31,1, 33,32,32,33,1, 33,32,31],
+  [31,32,32,33,33,32,32,31,31,1, 1, 1, 31,1, 1, 32,32,33,1, 32,32,31],
+  [31,32,33,33,32,32,31,31,31,1, 1, 1, 31,31,1, 1, 33,33,1, 32,33,31],
+  [31,33,33,32,32,33,33,32,31,1, 1, 1, 31,32,32,1, 1, 33,33,33,33,31],
+  [31,33,32,32,33,33,32,32,32,1, 1, 1, 32,32,33,33,1, 1, 32,32,33,31],
+  [31,32,33,33,32,32,33,33,32,32,1, 32,32,33,33,32,32,33,33,32,32,31],
+  [31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31]
+];
+
+// 第六章「水晶地底洞窟 (Crystal Cavern)」地圖代碼：
+// 1礦石石道, 36幽暗結晶岩壁(不可通行), 37紫晶碎石地(可遇敵),
+// 38地底螢光苔蘚區(可遇敵), 39地底靈泉回復點, 40返回熔岩溫泉鄉北側入口
+const CRYSTAL_CAVERN_MAP = [
+  [36,36,36,36,36,36,36,36,36,36,36,36,36,36,36,36,40,36,36,36,36,36],
+  [36,37,37,38,38,36,38,38,37,37,36,37,37,38,38,1, 1, 1, 37,37,38,36],
+  [36,37,38,38,37,36,38,37,37,38,36,37,38,38,1, 1, 37,1, 37,38,38,36],
+  [36,38,38,37,37,37,37,37,38,38,38,37,38,1, 1, 37,37,1, 1, 38,37,36],
+  [36,38,37,37,36,36,37,38,38,36,38,37,1, 1, 38,38,37,37,1, 37,37,36],
+  [36,37,37,36,36,38,38,38,36,36,37,1, 1, 38,38,37,36,37,1, 38,38,36],
+  [36,37,38,38,37,37,36,37,37,38,1, 1, 37,37,36,36,36,38,1, 38,37,36],
+  [36,38,38,37,37,38,37,37,38,1, 1, 37,37,38,38,37,37,38,1, 37,37,36],
+  [36,38,37,37,36,38,38,38,1, 1, 39,1, 38,38,37,37,36,37,1, 37,38,36],
+  [36,37,37,36,36,37,37,1, 1, 1, 1, 1, 1, 1, 1, 37,37,38,1, 38,38,36],
+  [36,37,38,38,37,37,1, 1, 38,38,1, 37,37,38,1, 1, 38,38,1, 38,37,36],
+  [36,38,38,37,37,1, 1, 37,37,38,1, 37,38,38,38,1, 1, 37,1, 37,37,36],
+  [36,38,37,37,1, 1, 37,37,36,37,1, 38,38,36,37,37,1, 1, 1, 37,38,36],
+  [36,37,37,38,1, 38,38,36,36,37,1, 1, 1, 36,37,38,38,37,37,38,38,36],
+  [36,37,38,38,1, 1, 1, 1, 37,37,38,38,1, 1, 1, 38,38,37,37,38,37,36],
+  [36,38,38,37,37,1, 1, 1, 37,38,38,37,37,38,1, 1, 37,37,38,38,37,36],
+  [36,38,37,37,38,1, 1, 1, 38,38,37,37,38,38,38,1, 1, 38,38,37,37,36],
+  [36,37,37,38,38,1, 1, 1, 38,37,37,38,38,37,37,37,1, 37,37,38,38,36],
+  [36,37,38,38,37,37,1, 37,37,38,38,37,37,38,38,37,37,37,38,38,37,36],
+  [36,38,38,37,37,38,38,38,37,37,38,38,37,37,38,38,37,37,38,37,37,36],
+  [36,36,36,36,36,36,36,36,36,36,36,36,36,36,36,36,36,36,36,36,36,36]
+];
+
+// 第七章「極光冰晶雪原 (Aurora Snowfield)」地圖代碼：
+// 1雪地石徑, 42冰晶樹／雪松壁(不可通行), 43純白深雪叢(可遇敵),
+// 44極光晶雪地(可遇敵), 45極光冰晶治癒湧泉, 46返回星光靜謐湖畔南側入口,
+// 47雪原圓頂冰屋(不可通行，門前為第7道館頭目雪莉)
+const AURORA_SNOWFIELD_MAP = [
+  [42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42],
+  [42,43,43,44,44,42,44,44,47,47,47,47,47,44,44,42,43,43,44,44,43,42],
+  [42,43,44,44,43,42,44,1, 47,47,47,47,47,1, 44,44,43,44,44,43,43,42],
+  [42,44,44,43,43,43,1, 1, 47,47,47,47,47,1, 1, 44,44,43,44,44,44,42],
+  [42,44,43,43,42,44,1, 1, 1, 1, 1, 1, 1, 1, 44,44,43,1, 44,43,43,42],
+  [42,43,43,42,42,44,44,43,1, 43,1, 43,44,1, 43,43,42,1, 43,43,44,42],
+  [42,43,44,44,43,43,42,44,1, 43,1, 43,44,1, 43,44,44,1, 44,44,43,42],
+  [42,44,44,43,43,44,44,1, 1, 44,1, 44,1, 1, 44,44,43,1, 43,43,43,42],
+  [42,44,43,43,42,43,1, 1, 43,44,1, 44,43,1, 1, 43,42,1, 43,44,44,42],
+  [42,43,43,42,42,43,1, 44,44,1, 45,1, 44,44,1, 43,43,1, 44,44,43,42],
+  [42,43,44,44,43,1, 1, 44,43,1, 1, 1, 43,44,1, 1, 44,1, 44,43,43,42],
+  [42,44,44,43,43,1, 43,43,42,1, 43,1, 42,43,43,1, 1, 1, 43,43,44,42],
+  [42,44,43,43,1, 1, 43,44,44,1, 1, 1, 44,44,43,43,44,1, 44,44,43,42],
+  [42,43,43,44,1, 44,44,42,43,43,1, 43,43,42,44,44,43,1, 43,43,43,42],
+  [42,43,44,44,1, 1, 1, 43,43,44,1, 44,43,43,1, 1, 1, 1, 43,44,44,42],
+  [42,44,44,43,43,44,1, 44,44,1, 1, 1, 44,44,1, 43,43,1, 44,44,43,42],
+  [42,44,43,43,44,44,1, 1, 1, 1, 43,1, 1, 1, 1, 43,44,1, 44,43,43,42],
+  [42,43,43,44,44,43,43,44,44,1, 44,44,43,43,44,44,43,1, 43,43,44,42],
+  [42,43,44,44,43,43,44,44,43,1, 1, 1, 43,44,44,43,43,1, 43,44,44,42],
+  [42,44,44,43,43,44,44,43,43,44,44,43,43,44,44,43,43,1, 44,44,43,42],
+  [42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,46,42,42,42,42]
+];
+
+// v2.9 最終殿堂「Oinklings 冠軍神殿 (Champion Hall)」地圖代碼：
+// 1金色紅毯大道, 50大理石金磚地板(可通行), 51聖殿黃金石柱(不可通行), 49返回新手村南側金梯
+const CHAMPION_HALL_MAP = [
+  [51,51,51,51,51,51,51,51,51,51,51,51,51,51,51,51,51,51,51,51,51,51],
+  [51,50,50,50,50,50,50,50,50,50,50,50,50,50,50,50,50,50,50,50,50,51],
+  [51,50,51,50,50,50,50,50,50,50,50,50,50,50,50,50,50,50,50,51,50,51],
+  [51,50,50,50,50,50,50,50,50,1, 1, 1, 50,50,50,50,50,50,50,50,50,51],
+  [51,50,50,50,51,50,50,50,1, 1, 1, 1, 1, 50,50,50,50,51,50,50,50,51],
+  [51,50,50,50,50,50,50,50,1, 1, 1, 1, 1, 50,50,50,50,50,50,50,50,51],
+  [51,50,50,50,50,50,50,50,50,1, 1, 1, 50,50,50,50,50,50,50,50,50,51],
+  [51,50,51,50,50,50,50,50,50,1, 1, 1, 50,50,50,50,50,50,50,51,50,51],
+  [51,50,50,50,50,50,50,50,50,1, 1, 1, 50,50,50,50,50,50,50,50,50,51],
+  [51,50,50,50,51,50,50,50,50,1, 1, 1, 50,50,50,50,50,51,50,50,50,51],
+  [51,50,50,50,50,50,50,50,50,1, 1, 1, 50,50,50,50,50,50,50,50,50,51],
+  [51,50,50,50,50,50,50,50,50,1, 1, 1, 50,50,50,50,50,50,50,50,50,51],
+  [51,50,51,50,50,50,50,50,50,1, 1, 1, 50,50,50,50,50,50,50,51,50,51],
+  [51,50,50,50,50,50,50,50,50,1, 1, 1, 50,50,50,50,50,50,50,50,50,51],
+  [51,50,50,50,51,50,50,50,50,1, 1, 1, 50,50,50,50,50,51,50,50,50,51],
+  [51,50,50,50,50,50,50,50,50,1, 1, 1, 50,50,50,50,50,50,50,50,50,51],
+  [51,50,50,50,50,50,50,50,50,1, 1, 1, 50,50,50,50,50,50,50,50,50,51],
+  [51,50,51,50,50,50,50,50,50,1, 1, 1, 50,50,50,50,50,50,50,51,50,51],
+  [51,50,50,50,50,50,50,50,50,1, 1, 1, 50,50,50,50,50,50,50,50,50,51],
+  [51,50,50,50,50,50,50,50,50,50,1, 50,50,50,50,50,50,50,50,50,50,51],
+  [51,51,51,51,51,51,51,51,51,51,49,51,51,51,51,51,51,51,51,51,51,51]
+];
+
 const RANCH_BOUNDS = { minTx: 1, maxTx: 4, minTy: 9, maxTy: 11 };
 const RANCH_GATE_POS = { tx: 4, ty: 11 };
 const DOJO_BOUNDS = { minTx: 2, maxTx: 4, minTy: 2, maxTy: 3 };
@@ -459,16 +1140,170 @@ const SPA_HEAL_POS = { tx: 9, ty: 10 };
 const VILLAGE_FOREST_EXIT = { tx: 0, ty: 15 };
 const FOREST_VILLAGE_EXIT = { tx: 21, ty: 15 };
 const FOREST_HEAL_POS = { tx: 12, ty: 9 };
+const VILLAGE_LAKE_EXIT = { tx: 10, ty: 20 };
+const LAKE_VILLAGE_EXIT = { tx: 10, ty: 0 };
+const LAKE_HEAL_POS = { tx: 5, ty: 10 };
+const SPA_CAVERN_EXIT = { tx: 16, ty: 20 };
+const CAVERN_SPA_EXIT = { tx: 16, ty: 0 };
+const CAVERN_HEAL_POS = { tx: 10, ty: 8 };
+const LAKE_SNOW_EXIT = { tx: 17, ty: 0 };
+const SNOW_LAKE_EXIT = { tx: 17, ty: 20 };
+const SNOW_HEAL_POS = { tx: 10, ty: 9 };
+const VILLAGE_CHAMPION_EXIT = { tx: 7, ty: 0 };
+const CHAMPION_VILLAGE_EXIT = { tx: 10, ty: 20 };
+
 const BOBBI_POS = { tx: 19, ty: 4 };
 const AMEI_POS = { tx: 11, ty: 4 };
 const LEO_POS = { tx: 5, ty: 4 };
+const AHAI_POS = { tx: 10, ty: 15 };
+const PROF_POS = { tx: 6, ty: 15 };
+const SHERRY_POS = { tx: 10, ty: 4 };
+const CHAMPION_THRONE_POS = { tx: 10, ty: 5 };
 const BATHHOUSE_BOUNDS = { minTx: 8, maxTx: 12, minTy: 1, maxTy: 3 };
+const IGLOO_BOUNDS = { minTx: 8, maxTx: 12, minTy: 1, maxTy: 3 };
 
 // 第 3 位道館頭目「森林管理員・里歐」王牌陣容（Lv.14 三打三）
 const LEO_BOSS_TEAM = [
   { speciesId: 'flufflord', level: 14 },
   { speciesId: 'lunabun',   level: 14 },
   { speciesId: 'spikeking', level: 14 }
+];
+
+// 第 5 位道館頭目「湖畔釣客・阿海」王牌陣容（Lv.15 三打三）
+const AHAI_BOSS_TEAM = [
+  { speciesId: 'bladeotter', level: 15 },
+  { speciesId: 'thundtoad',  level: 15 },
+  { speciesId: 'mystowl',    level: 15 }
+];
+
+// 第 6 位道館頭目「地底考古學家・博士」王牌陣容（Lv.16 三打三）
+const PROF_BOSS_TEAM = [
+  { speciesId: 'amethybat',  level: 16 },
+  { speciesId: 'gemmole',    level: 16 },
+  { speciesId: 'magmasnail', level: 16 }
+];
+
+// 第 7 位道館頭目「極光守護者・雪莉」王牌陣容（Lv.18 三打三）
+const SHERRY_BOSS_TEAM = [
+  { speciesId: 'aurofox',    level: 18 },
+  { speciesId: 'glaciopeng', level: 18 },
+  { speciesId: 'frostbear',  level: 18 }
+];
+
+// v2.8 四大季節傳說神獸祭壇（集齊 7 枚徽章後於各地隱藏祭壇現身）
+const LEGENDARY_ALTARS = [
+  {
+    key: 'spring',
+    season: '春',
+    speciesId: 'floradeer',
+    map: 'acorn_woods',
+    tx: 2,
+    ty: 18,
+    level: 20,
+    altarName: '春之花神祭壇',
+    color: '#FF9EBB',
+    desc: '迷霧橡果森林深處的花瓣祭壇正散發著春日神聖微光！'
+  },
+  {
+    key: 'summer',
+    season: '夏',
+    speciesId: 'solaleo',
+    map: 'lava_spa',
+    tx: 19,
+    ty: 2,
+    level: 20,
+    altarName: '夏之火山頂祭壇',
+    color: '#FF7B47',
+    desc: '熔岩溫泉火山頂祭壇燃起金色太陽聖火，傳說炎獅王在此守候！'
+  },
+  {
+    key: 'autumn',
+    season: '秋',
+    speciesId: 'zephyhawk',
+    map: 'starlight_lake',
+    tx: 2,
+    ty: 18,
+    level: 20,
+    altarName: '秋之星光高塔',
+    color: '#FFD166',
+    desc: '星光湖畔的古老高塔迴盪著秋風長鳴，神鷹的雙眼閃耀金光！'
+  },
+  {
+    key: 'winter',
+    season: '冬',
+    speciesId: 'genepig',
+    map: 'aurora_snowfield',
+    tx: 18,
+    ty: 4,
+    level: 20,
+    altarName: '冬之冰湖神殿',
+    color: '#7CE0F4',
+    desc: '極光雪原冰湖神殿的晶瑩世界樹發出共鳴，冬之創世玄武豬現身了！'
+  }
+];
+
+// v2.9 「Oinklings 冠軍聯盟」連續挑戰（4 位屬性天王 + 神秘總冠軍，無中途免費補血）
+const CHAMPION_LEAGUE_STAGES = [
+  {
+    id: 'e4_1',
+    title: '第一天王・森羅導師 芙蘿拉',
+    subtitle: '草與水翠綠之試煉',
+    npcKind: 'leo',
+    intro: '能集齊七枚大師徽章踏入冠軍神殿，實力不容小覷！先接下我森羅翠綠之陣的洗禮吧！',
+    team: [
+      { speciesId: 'jadebun',    level: 19 },
+      { speciesId: 'flufflord',  level: 19 },
+      { speciesId: 'jadeturtle', level: 19 }
+    ]
+  },
+  {
+    id: 'e4_2',
+    title: '第二天王・熾雷武將 凱炎',
+    subtitle: '烈焰與雷霆之試煉',
+    npcKind: 'amei',
+    intro: '哈哈！熱血沸騰起來了嗎？面對烈焰獅鷲與雷霆獨角獸的猛攻，千萬別眨眼喔！',
+    team: [
+      { speciesId: 'steamhog',   level: 19 },
+      { speciesId: 'flamegriff', level: 19 },
+      { speciesId: 'volticorn',  level: 19 }
+    ]
+  },
+  {
+    id: 'e4_3',
+    title: '第三天王・星夢占卜師 露娜',
+    subtitle: '超能與幻夢之試煉',
+    npcKind: 'prof',
+    intro: '命運的星盤早已映照出你的到來……讓我看看你的夥伴能否看破星辰幻夢的陷阱吧。',
+    team: [
+      { speciesId: 'magepig', level: 19 },
+      { speciesId: 'mystowl', level: 19 },
+      { speciesId: 'starcat', level: 19 }
+    ]
+  },
+  {
+    id: 'e4_4',
+    title: '第四天王・極光劍豪 雷恩',
+    subtitle: '極寒與結晶之試煉',
+    npcKind: 'sherry',
+    intro: '我是最後一道防線！唯有突破極光風暴與絕對零度的考驗，才有資格站到總冠軍面前！',
+    team: [
+      { speciesId: 'frostseal',  level: 19 },
+      { speciesId: 'magmasnail', level: 19 },
+      { speciesId: 'frostbear',  level: 19 }
+    ]
+  },
+  {
+    id: 'champion',
+    title: '👑 神秘總冠軍・阿爾法大師',
+    subtitle: '四季神獸與創世巔峰戰',
+    npcKind: 'champion',
+    intro: '恭喜你連破四大天王！我便是《Oinklings》聯盟神秘總冠軍！就讓傳說中的四季神獸見證你與夥伴之間真正的羈絆吧！！',
+    team: [
+      { speciesId: 'floradeer', level: 20 },
+      { speciesId: 'solaleo',   level: 20 },
+      { speciesId: 'genepig',   level: 20 }
+    ]
+  }
 ];
 
 const MIRACLE_TREES = [
@@ -494,6 +1329,31 @@ const SPA_LAMPS = [
   { x: 5 * TILE_SIZE + 6,   y: 12 * TILE_SIZE - 4 },
   { x: 15 * TILE_SIZE + 36, y: 12 * TILE_SIZE - 4 },
   { x: 2 * TILE_SIZE + 12,  y: 17 * TILE_SIZE - 4 }
+];
+
+const LAKE_LANTERNS = [
+  { x: 10 * TILE_SIZE + 22, y: 1 * TILE_SIZE + 6 },
+  { x: 10 * TILE_SIZE + 22, y: 7 * TILE_SIZE + 8 },
+  { x: 4 * TILE_SIZE + 14,  y: 10 * TILE_SIZE + 6 },
+  { x: 10 * TILE_SIZE + 22, y: 13 * TILE_SIZE + 8 },
+  { x: 9 * TILE_SIZE + 6,   y: 15 * TILE_SIZE + 10 },
+  { x: 11 * TILE_SIZE + 36, y: 15 * TILE_SIZE + 10 }
+];
+
+const SNOW_LANTERNS = [
+  { x: 7 * TILE_SIZE + 16,  y: 4 * TILE_SIZE + 12 },
+  { x: 13 * TILE_SIZE + 28, y: 4 * TILE_SIZE + 12 },
+  { x: 10 * TILE_SIZE + 22, y: 8 * TILE_SIZE + 10 },
+  { x: 17 * TILE_SIZE + 22, y: 12 * TILE_SIZE + 10 },
+  { x: 17 * TILE_SIZE + 22, y: 18 * TILE_SIZE + 10 }
+];
+
+const CAVERN_CRYSTAL_NODES = [
+  { x: 16 * TILE_SIZE + 22, y: 1 * TILE_SIZE + 12,  color: '#D58BFF', r: 58 },
+  { x: 10 * TILE_SIZE + 22, y: 8 * TILE_SIZE + 22,  color: '#6CF2FF', r: 78 },
+  { x: 5 * TILE_SIZE + 18,  y: 11 * TILE_SIZE + 18, color: '#D58BFF', r: 64 },
+  { x: 15 * TILE_SIZE + 22, y: 13 * TILE_SIZE + 18, color: '#7CFFCB', r: 62 },
+  { x: 6 * TILE_SIZE + 22,  y: 15 * TILE_SIZE + 22, color: '#FFB870', r: 84 }
 ];
 
 const FOREST_SUNBEAMS = [
@@ -546,6 +1406,46 @@ const FOREST_MOTES = Array.from({ length: 26 }, (_, i) => {
   };
 });
 
+const LAKE_STARLIGHTS = Array.from({ length: 26 }, (_, i) => {
+  const tx = 1 + (i * 5) % 20;
+  const ty = 1 + (i * 7) % 19;
+  return {
+    baseX: tx * TILE_SIZE + 22,
+    baseY: ty * TILE_SIZE + 22,
+    phase: i * 0.95,
+    speed: 0.6 + (i % 4) * 0.18,
+    ampX: 14 + (i % 3) * 5,
+    ampY: 10 + (i % 4) * 4
+  };
+});
+
+const CAVERN_SPARKLES = Array.from({ length: 28 }, (_, i) => {
+  const tx = 1 + (i * 5) % 20;
+  const ty = 1 + (i * 7) % 19;
+  return {
+    baseX: tx * TILE_SIZE + 22,
+    baseY: ty * TILE_SIZE + 22,
+    phase: i * 1.05,
+    speed: 0.75 + (i % 5) * 0.15,
+    ampX: 12 + (i % 3) * 5,
+    ampY: 12 + (i % 4) * 4
+  };
+});
+
+const SNOW_FLAKES = Array.from({ length: 34 }, (_, i) => {
+  const tx = 1 + (i * 5) % 20;
+  const ty = 1 + (i * 7) % 19;
+  return {
+    baseX: tx * TILE_SIZE + 22,
+    baseY: ty * TILE_SIZE + 22,
+    phase: i * 0.75,
+    speed: 0.7 + (i % 4) * 0.22,
+    ampX: 18 + (i % 4) * 5,
+    ampY: 14 + (i % 3) * 6,
+    size: 1.8 + (i % 3) * 0.8
+  };
+});
+
 const WILD_SPAWN_ZONES = [
   { speciesId: 'mushroom', homeTx: 2,  homeTy: 6,  level: 2 },
   { speciesId: 'chili',    homeTx: 12, homeTy: 6,  level: 3 },
@@ -559,21 +1459,55 @@ const WILD_SPAWN_ZONES = [
 ];
 
 const SPA_WILD_SPAWN_ZONES = [
-  { speciesId: 'onsenpig',  homeTx: 3,  homeTy: 5,  level: 9 },
-  { speciesId: 'sulfboar',  homeTx: 16, homeTy: 4,  level: 10 },
-  { speciesId: 'magmapig',  homeTx: 14, homeTy: 8,  level: 10 },
-  { speciesId: 'onsenpig',  homeTx: 17, homeTy: 14, level: 10 },
-  { speciesId: 'lava_boar', homeTx: 6,  homeTy: 15, level: 11 },
-  { speciesId: 'magmapig',  homeTx: 13, homeTy: 17, level: 11 },
-  { speciesId: 'crystal',   homeTx: 19, homeTy: 9,  level: 10, nightOnly: true }
+  { speciesId: 'onsenpig',   homeTx: 3,  homeTy: 5,  level: 9 },
+  { speciesId: 'sulfboar',   homeTx: 16, homeTy: 4,  level: 10 },
+  { speciesId: 'magmapig',   homeTx: 14, homeTy: 8,  level: 10 },
+  { speciesId: 'onsenpig',   homeTx: 17, homeTy: 14, level: 10 },
+  { speciesId: 'lava_boar',  homeTx: 6,  homeTy: 15, level: 11 },
+  { speciesId: 'magmapig',   homeTx: 13, homeTy: 17, level: 11 },
+  { speciesId: 'flamegriff', homeTx: 18, homeTy: 19, level: 14 },
+  { speciesId: 'crystal',    homeTx: 19, homeTy: 9,  level: 10, nightOnly: true }
 ];
 
 const FOREST_WILD_SPAWN_ZONES = [
-  { speciesId: 'acornrel', homeTx: 15, homeTy: 4,  level: 11 },
-  { speciesId: 'dandebun', homeTx: 18, homeTy: 7,  level: 12 },
-  { speciesId: 'chesthog', homeTx: 14, homeTy: 12, level: 12 },
-  { speciesId: 'acornrel', homeTx: 4,  homeTy: 10, level: 12 },
-  { speciesId: 'dandebun', homeTx: 5,  homeTy: 15, level: 13 },
-  { speciesId: 'chesthog', homeTx: 17, homeTy: 17, level: 13 },
-  { speciesId: 'truffle',  homeTx: 10, homeTy: 2,  level: 12 }
+  { speciesId: 'acornrel',   homeTx: 15, homeTy: 4,  level: 11 },
+  { speciesId: 'dandebun',   homeTx: 18, homeTy: 7,  level: 12 },
+  { speciesId: 'chesthog',   homeTx: 14, homeTy: 12, level: 12 },
+  { speciesId: 'acornrel',   homeTx: 4,  homeTy: 10, level: 12 },
+  { speciesId: 'dandebun',   homeTx: 5,  homeTy: 15, level: 13 },
+  { speciesId: 'chesthog',   homeTx: 17, homeTy: 17, level: 13 },
+  { speciesId: 'jadeturtle', homeTx: 4,  homeTy: 18, level: 15 },
+  { speciesId: 'truffle',    homeTx: 10, homeTy: 2,  level: 12 }
+];
+
+const LAKE_WILD_SPAWN_ZONES = [
+  { speciesId: 'shellotter', homeTx: 5,  homeTy: 3,  level: 13 },
+  { speciesId: 'bubbfrog',   homeTx: 16, homeTy: 4,  level: 13 },
+  { speciesId: 'shellotter', homeTx: 4,  homeTy: 13, level: 14 },
+  { speciesId: 'bubbfrog',   homeTx: 16, homeTy: 13, level: 14 },
+  { speciesId: 'starowl',    homeTx: 3,  homeTy: 7,  level: 14, nightOnly: true },
+  { speciesId: 'starowl',    homeTx: 18, homeTy: 9,  level: 14, nightOnly: true },
+  { speciesId: 'starowl',    homeTx: 6,  homeTy: 18, level: 15, nightOnly: true },
+  { speciesId: 'volticorn',  homeTx: 15, homeTy: 18, level: 16 }
+];
+
+const CAVERN_WILD_SPAWN_ZONES = [
+  { speciesId: 'echobat',   homeTx: 14, homeTy: 3,  level: 14 },
+  { speciesId: 'drillmole', homeTx: 7,  homeTy: 5,  level: 14 },
+  { speciesId: 'glowsnail', homeTx: 4,  homeTy: 10, level: 14 },
+  { speciesId: 'echobat',   homeTx: 18, homeTy: 10, level: 15 },
+  { speciesId: 'drillmole', homeTx: 13, homeTy: 15, level: 15 },
+  { speciesId: 'glowsnail', homeTx: 11, homeTy: 17, level: 15 },
+  { speciesId: 'starcat',   homeTx: 16, homeTy: 15, level: 16, nightOnly: true },
+  { speciesId: 'crystal',   homeTx: 3,  homeTy: 15, level: 14 }
+];
+
+const SNOW_WILD_SPAWN_ZONES = [
+  { speciesId: 'snowfox',   homeTx: 4,  homeTy: 7,  level: 15 },
+  { speciesId: 'scarfpeng', homeTx: 14, homeTy: 6,  level: 15 },
+  { speciesId: 'honeybear', homeTx: 4,  homeTy: 13, level: 16 },
+  { speciesId: 'snowfox',   homeTx: 15, homeTy: 11, level: 16 },
+  { speciesId: 'scarfpeng', homeTx: 8,  homeTy: 17, level: 16 },
+  { speciesId: 'honeybear', homeTx: 13, homeTy: 17, level: 17 },
+  { speciesId: 'starcat',   homeTx: 3,  homeTy: 18, level: 17, nightOnly: true }
 ];

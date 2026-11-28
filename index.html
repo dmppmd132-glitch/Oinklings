@@ -42,6 +42,10 @@
       --type-electric-bg: #FEF6DE;
       --type-earth: #9C6B3B;
       --type-earth-bg: #F4E9DC;
+      --type-psychic: #8E5CC9;
+      --type-psychic-bg: #F3EBFF;
+      --type-ice: #45B8D9;
+      --type-ice-bg: #E5F9FF;
 
       /* 安全邊距變數（相容 iPhone 動態島與底部 Home 橫條） */
       --safe-top: env(safe-area-inset-top, 0px);
@@ -370,19 +374,59 @@
       pointer-events: none;
     }
 
+    .explore-hint-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+      pointer-events: none;
+      max-width: 56%;
+    }
+
+    .explore-hint-toggle {
+      pointer-events: auto;
+      width: 44px;
+      height: 44px;
+      min-width: 44px;
+      min-height: 44px;
+      border-radius: 50%;
+      background: rgba(255, 253, 248, 0.72);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1.5px solid rgba(59, 46, 42, 0.2);
+      box-shadow: 0 3px 10px rgba(59, 46, 42, 0.12);
+      font-size: 17px;
+      font-weight: 900;
+      color: var(--ink-main);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .explore-hint-toggle.active {
+      background: rgba(255, 245, 224, 0.96);
+      border-color: #E58F4B;
+      color: #8C3B00;
+    }
+
     .explore-hint {
       pointer-events: auto;
       background: rgba(255, 253, 248, 0.92);
       backdrop-filter: blur(8px);
-      border: 1.5px solid rgba(59, 46, 42, 0.12);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1.5px solid rgba(59, 46, 42, 0.14);
       border-radius: 14px;
       padding: 8px 10px;
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 700;
       color: var(--ink-muted);
-      box-shadow: 0 4px 12px rgba(59, 46, 42, 0.08);
-      line-height: 1.35;
-      max-width: 44%;
+      box-shadow: 0 4px 12px rgba(59, 46, 42, 0.1);
+      line-height: 1.38;
+      max-width: 100%;
+    }
+
+    .explore-hint.hidden {
+      display: none;
     }
 
     .footer-right-actions {
@@ -554,6 +598,9 @@
     .status-paralyzed { background: #FEF1C7; color: #9E6800; }
     .status-poison { background: #F1E4FA; color: #6E2F9E; }
     .status-slowed { background: #E3F5E1; color: #2D6B22; }
+    .status-sleep { background: #E9E6FA; color: #4A3E99; }
+    .status-frost { background: #DCF4FC; color: #176A88; }
+    .status-frozen { background: #CBEFFF; color: #0B4B75; border: 1px solid #6BC5E8; }
     .status-shield { background: #FFE6D8; color: #B83D18; }
 
     .battle-controls-wrap {
@@ -958,6 +1005,8 @@
     .badge-water { background: var(--type-water-bg); color: #196287; }
     .badge-electric { background: var(--type-electric-bg); color: #8F6100; }
     .badge-earth { background: var(--type-earth-bg); color: #6E4720; }
+    .badge-psychic { background: var(--type-psychic-bg); color: #5C2E99; }
+    .badge-ice { background: var(--type-ice-bg); color: #196B85; }
 
     .mini-action-btn.miracle {
       background: #FFF3C4;
@@ -1422,6 +1471,207 @@
       color: #1F4788;
     }
 
+    .mini-action-btn.item {
+      background: #FFF3D8;
+      border-color: #D49A2A;
+      color: #6B4400;
+    }
+
+    .mini-action-btn.stone {
+      background: #F1E8FF;
+      border-color: #8E5CC9;
+      color: #54288F;
+    }
+
+    .held-item-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 10.5px;
+      font-weight: 800;
+      background: #FFF2D6;
+      color: #784800;
+      border: 1px solid rgba(212, 154, 42, 0.35);
+      white-space: nowrap;
+    }
+
+    .ranch-tabs {
+      display: flex;
+      gap: 8px;
+      padding: 8px calc(var(--safe-right) + 14px);
+      background: var(--bg-paper);
+      border-bottom: 1.5px solid var(--line-soft);
+      flex-shrink: 0;
+    }
+
+    .ranch-tab-btn {
+      flex: 1;
+      min-height: 44px;
+      border-radius: 12px;
+      background: var(--bg-soft);
+      border: 1.5px solid rgba(59, 46, 42, 0.14);
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--ink-muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .ranch-tab-btn.active {
+      background: linear-gradient(180deg, #FFF5DE 0%, #FFE4B3 100%);
+      border-color: #D98F35;
+      color: #5E3600;
+      box-shadow: 0 2px 8px rgba(217, 143, 53, 0.18);
+    }
+
+    .ranch-tab-pane {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .ranch-tab-pane.hidden {
+      display: none;
+    }
+
+    .dig-container {
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
+      padding: 12px calc(var(--safe-right) + 14px) calc(var(--safe-bottom) + 18px) calc(var(--safe-left) + 14px);
+      background: var(--bg-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .dig-status-card {
+      background: #FFFFFF;
+      border: 1.5px solid rgba(59, 46, 42, 0.14);
+      border-radius: 14px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .dig-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 7px;
+      width: 100%;
+      max-width: 340px;
+      margin: 0 auto;
+    }
+
+    .dig-cell {
+      aspect-ratio: 1 / 1;
+      min-height: 52px;
+      border-radius: 12px;
+      border: 2px solid #7A5438;
+      background: linear-gradient(180deg, #C78E5D 0%, #A96E42 100%);
+      box-shadow: 0 3px 0 #6A442A;
+      color: #FFFDF8;
+      font-size: 18px;
+      font-weight: 900;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      line-height: 1.05;
+    }
+
+    .dig-cell:active:not(:disabled) {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 #6A442A;
+    }
+
+    .dig-cell.dug-empty {
+      background: #EFE4CF;
+      border-color: #C7B293;
+      box-shadow: none;
+      color: #5C4738;
+      font-size: 15px;
+    }
+
+    .dig-cell.dug-treasure {
+      background: linear-gradient(135deg, #FFF7CC 0%, #FFE082 100%);
+      border-color: #D49A15;
+      box-shadow: none;
+      color: #6B4400;
+      font-size: 21px;
+    }
+
+    .dig-cell.dug-rock {
+      background: #7D716C;
+      border-color: #4A3F3B;
+      box-shadow: none;
+      color: #FFFDF8;
+      font-size: 20px;
+    }
+
+    .item-select-card {
+      background: #FFFFFF;
+      border: 1.5px solid rgba(59, 46, 42, 0.14);
+      border-radius: 14px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .item-select-card.equipped {
+      border-color: #D49A2A;
+      background: #FFF9EB;
+    }
+
+    .dojo-challenge-banner {
+      background: linear-gradient(135deg, #FFF4E2 0%, #FFE1B8 100%);
+      border: 2px solid #D97A32;
+      border-radius: 14px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .hardmode-toggle-btn {
+      width: 100%;
+      min-height: 46px;
+      padding: 8px 14px;
+      border-radius: 14px;
+      background: #F4E9DC;
+      border: 2px solid #786760;
+      color: var(--ink-main);
+      font-size: 13.5px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .hardmode-toggle-btn.active {
+      background: linear-gradient(135deg, #FFDFD6 0%, #FFC2B4 100%);
+      border-color: #C93B2B;
+      color: #7D1B12;
+      box-shadow: 0 3px 10px rgba(201, 59, 43, 0.2);
+    }
+
+    .hardmode-toggle-btn.hidden {
+      display: none;
+    }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         transition-duration: 0.01ms !important;
@@ -1450,9 +1700,10 @@
         </div>
 
         <div class="title-actions">
-          <div class="title-save-info" id="title-save-info">帶著可愛奇幻小豬探索蘑菇新手村</div>
+          <div class="title-save-info" id="title-save-info">帶著奇幻小豬與 50 種夥伴探索七大冒險區域</div>
+          <button class="hardmode-toggle-btn hidden" id="btn-title-hardmode" type="button">🔥 二週目困難模式：關閉 (Lv.18-25)</button>
           <button class="title-cta-btn" id="btn-title-start" type="button">點擊開始冒險</button>
-          <button class="title-secondary-btn hidden" id="btn-title-reset" type="button">重新開始新冒險</button>
+          <button class="title-secondary-btn hidden" id="btn-title-reset" type="button">🔄 重置存檔（重新開始新冒險）</button>
         </div>
       </section>
 
@@ -1486,16 +1737,18 @@
         <canvas id="map-canvas"></canvas>
 
         <footer class="explore-footer">
-          <div class="explore-hint" id="explore-hint">
-            點地圖移動 · 村北治癒泉/道場<br>
-            村西牧場/橡果森林 · 村東果園/溫泉
+          <div class="explore-hint-wrap">
+            <div class="explore-hint hidden" id="explore-hint">
+              點地圖移動 · 村北治癒泉/道場<br>
+              村西牧場/橡果森林 · 村東果園/溫泉
+            </div>
+            <button class="explore-hint-toggle" id="btn-toggle-hint" type="button" aria-expanded="false" aria-label="顯示或收起操作說明">?</button>
           </div>
           <div class="footer-right-actions">
             <div class="footer-mini-row">
               <button class="footer-mini-btn kitchen" id="btn-open-kitchen" type="button">🍳 料理</button>
               <button class="footer-mini-btn daynight-toggle-btn" id="btn-toggle-daynight" type="button">☀️ 白天</button>
               <button class="footer-mini-btn install hidden" id="btn-install-pwa" type="button">📲 主畫面</button>
-              <button class="footer-mini-btn" id="btn-open-reset" type="button">🔄 重置</button>
             </div>
             <div class="bag-summary tabular-nums" id="explore-bag-summary">
               🍙×6 🍯×3 🌰×0 🫐×0
@@ -1573,7 +1826,7 @@
           </div>
           <div class="sheet-body">
             <p style="margin:0 0 4px;font-size:13px;color:var(--ink-muted);line-height:1.45;">
-              歡迎來到「蘑菇新手村」！挑一隻喜愛的小豬跟班一起散步探索、觸發屬性連鎖反應並收集全部 20 種奇幻夥伴圖鑑吧。
+              歡迎來到「蘑菇新手村」！挑一隻喜愛的小豬跟班一起散步探索、觸發屬性連鎖反應並收集全部 50 種奇幻夥伴圖鑑吧。
             </p>
             <div class="starter-grid" id="starter-grid"></div>
           </div>
@@ -1598,7 +1851,7 @@
         </div>
       </div>
 
-      <!-- 全螢幕「豬豬牧場（寄放箱與隊伍編成）」介面 -->
+      <!-- 全螢幕「豬豬牧場（寄放箱編成 ＋ 5×5 挖寶探險）」介面 -->
       <section class="ranch-backdrop hidden" id="ranch-modal" aria-label="新手村豬豬牧場">
         <div class="ranch-header">
           <div>
@@ -1610,26 +1863,42 @@
           <button class="sheet-close" id="btn-close-ranch" type="button" aria-label="返回新手村">✕</button>
         </div>
 
-        <div class="ranch-stage-wrap">
-          <canvas id="ranch-canvas"></canvas>
-          <div class="ranch-stage-badge" id="ranch-stage-badge">🐾 點擊牧場小豬會冒愛心哼哼叫喔！</div>
+        <div class="ranch-tabs" role="tablist">
+          <button class="ranch-tab-btn active" id="ranch-tab-btn-team" type="button" role="tab" aria-selected="true">🏡 牧場編成</button>
+          <button class="ranch-tab-btn" id="ranch-tab-btn-dig" type="button" role="tab" aria-selected="false">⛏️ 挖寶探險 <span id="ranch-dig-badge"></span></button>
         </div>
 
-        <div class="ranch-body" id="ranch-body">
-          <div class="ranch-section">
-            <div class="ranch-section-title">
-              <span>⚔️ 隨行出戰隊伍</span>
-              <span class="tabular-nums" id="ranch-party-count" style="color:var(--ink-muted);">1/3</span>
-            </div>
-            <div id="ranch-party-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+        <div class="ranch-tab-pane" id="ranch-tab-team">
+          <div class="ranch-stage-wrap">
+            <canvas id="ranch-canvas"></canvas>
+            <div class="ranch-stage-badge" id="ranch-stage-badge">🐾 點擊牧場小豬會冒愛心哼哼叫喔！</div>
           </div>
 
-          <div class="ranch-section">
-            <div class="ranch-section-title">
-              <span>🌿 牧場夥伴清單（寄放箱）</span>
-              <span class="tabular-nums" id="ranch-box-count" style="color:var(--ink-muted);">0 隻</span>
+          <div class="ranch-body" id="ranch-body">
+            <div class="ranch-section">
+              <div class="ranch-section-title">
+                <span>⚔️ 隨行出戰隊伍</span>
+                <span class="tabular-nums" id="ranch-party-count" style="color:var(--ink-muted);">1/3</span>
+              </div>
+              <div id="ranch-party-list" style="display:flex;flex-direction:column;gap:8px;"></div>
             </div>
-            <div id="ranch-box-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+
+            <div class="ranch-section">
+              <div class="ranch-section-title">
+                <span>🌿 牧場夥伴清單（寄放箱）</span>
+                <span class="tabular-nums" id="ranch-box-count" style="color:var(--ink-muted);">0 隻</span>
+              </div>
+              <div id="ranch-box-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ranch-tab-pane hidden" id="ranch-tab-dig">
+          <div class="dig-container">
+            <div class="dig-status-card" id="dig-status-bar"></div>
+            <div class="kitchen-pantry-bar tabular-nums" id="dig-loot-summary" style="flex-wrap:wrap;"></div>
+            <div class="dig-grid" id="dig-grid"></div>
+            <button class="cook-btn" id="btn-dig-new-board" type="button" style="margin-top:4px;">⛏️ 開啟全新挖寶區域（消耗 1 次機會）</button>
           </div>
         </div>
       </section>
@@ -1638,7 +1907,7 @@
       <div class="modal-backdrop hidden" id="dex-modal">
         <div class="sheet-panel">
           <div class="sheet-header">
-            <h2 class="sheet-title">📖 奇幻夥伴圖鑑 (<span id="dex-count" class="tabular-nums">0</span>/20)</h2>
+            <h2 class="sheet-title">📖 奇幻夥伴圖鑑 (<span id="dex-count" class="tabular-nums">0</span>/50)</h2>
             <button class="sheet-close" id="btn-close-dex" type="button" aria-label="關閉圖鑑視窗">✕</button>
           </div>
           <div class="sheet-body" id="dex-list"></div>
@@ -1685,6 +1954,14 @@
             <button class="sheet-close" id="btn-close-dojo" type="button" aria-label="關閉技能道場視窗">✕</button>
           </div>
           <div class="sheet-body" id="dojo-body">
+            <div class="dojo-challenge-banner" id="dojo-challenge-banner">
+              <div style="min-width:0;flex:1;">
+                <div style="font-size:13px;font-weight:900;color:#6E3800;">🥋 第四徽章試煉・道場館主阿拳</div>
+                <div id="dojo-challenge-status" style="font-size:11px;font-weight:700;color:#8C521B;margin-top:2px;">Lv.13 三打三 · 勝出獲得【道場大師徽章】</div>
+              </div>
+              <button class="mini-action-btn heal" id="btn-dojo-master-challenge" type="button" style="flex-shrink:0;">⚔️ 挑戰館主</button>
+            </div>
+
             <div>
               <div style="font-size:12px;font-weight:800;color:var(--ink-muted);margin-bottom:5px;">👇 選擇要調整配招的豬豬</div>
               <div class="kitchen-pig-strip" id="dojo-pig-strip"></div>
@@ -1708,6 +1985,40 @@
         </div>
       </div>
 
+      <!-- 戰鬥攜帶道具管理視窗 (v2.3) -->
+      <div class="modal-backdrop hidden" id="held-item-modal">
+        <div class="sheet-panel" style="max-height:86%;">
+          <div class="sheet-header" style="background:linear-gradient(135deg,#FFF8E6,#FFE8BD);">
+            <h2 class="sheet-title">🎒 戰鬥攜帶道具</h2>
+            <button class="sheet-close" id="btn-close-held-item" type="button" aria-label="關閉攜帶道具視窗">✕</button>
+          </div>
+          <div class="sheet-body">
+            <div class="kitchen-preview-box" id="held-item-target-box" style="background:linear-gradient(135deg,#FFF9EB,#F6F0E4);">
+              <canvas id="held-item-preview-canvas" width="64" height="64" style="width:64px;height:64px;flex-shrink:0;"></canvas>
+              <div id="held-item-preview-info" style="flex:1;min-width:0;"></div>
+            </div>
+            <div id="held-item-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 元素進化石分支進化視窗 (v2.6) -->
+      <div class="modal-backdrop center hidden" id="evo-stone-modal">
+        <div class="sheet-panel" style="max-width:366px;max-height:86%;">
+          <div class="sheet-header" style="background:linear-gradient(135deg,#F3EBFF,#E3D4FF);">
+            <h2 class="sheet-title">💎 元素進化石・分支進化</h2>
+            <button class="sheet-close" id="btn-close-evo-stone" type="button" aria-label="關閉進化石視窗">✕</button>
+          </div>
+          <div class="sheet-body">
+            <div class="kitchen-preview-box" style="background:linear-gradient(135deg,#F7F2FF,#FFF8EE);">
+              <canvas id="evo-stone-preview-canvas" width="64" height="64" style="width:64px;height:64px;flex-shrink:0;"></canvas>
+              <div id="evo-stone-preview-info" style="flex:1;min-width:0;"></div>
+            </div>
+            <div id="evo-stone-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+          </div>
+        </div>
+      </div>
+
       <!-- 升級領悟新技能（4招已滿時選擇遺忘哪一招） -->
       <div class="modal-backdrop center hidden" id="skill-forget-modal">
         <div class="sheet-panel" style="max-width:360px;">
@@ -1726,9 +2037,9 @@
         </div>
       </div>
 
-      <!-- 道館頭目戰對話彈窗（老農波比 / 溫泉老闆娘阿梅 / 森林管理員里歐共用） -->
+      <!-- 道館頭目／神獸祭壇／冠軍聯盟對話彈窗 -->
       <div class="modal-backdrop center hidden" id="boss-dialog-modal">
-        <div class="sheet-panel" style="max-width:356px;">
+        <div class="sheet-panel" style="max-width:360px;">
           <div class="sheet-header">
             <h2 class="sheet-title" id="boss-dialog-title">👒 果園守護者・老農波比</h2>
           </div>
@@ -1749,9 +2060,9 @@
         </div>
       </div>
 
-      <!-- 章節通關祝賀視窗 -->
+      <!-- 章節／冠軍聯盟通關祝賀視窗 -->
       <div class="modal-backdrop center hidden" id="chapter-clear-modal">
-        <div class="sheet-panel" style="max-width:360px;">
+        <div class="sheet-panel" style="max-width:364px;">
           <div class="sheet-header" style="background:linear-gradient(135deg,#FFF8DC,#FFE7A3);">
             <h2 class="sheet-title" id="chapter-clear-title">🎉 第一章通關！恭喜！</h2>
           </div>
@@ -1759,8 +2070,9 @@
             <canvas id="master-badge-canvas" width="110" height="110" style="width:110px;height:110px;"></canvas>
             <div id="chapter-clear-badge-title" style="font-size:16px;font-weight:900;color:#8F5B00;">獲得榮譽徽章【松露大師徽章】</div>
             <p id="chapter-clear-desc" style="margin:0;font-size:13.5px;color:var(--ink-main);line-height:1.55;">
-              你成功擊敗了果園守護者・老農波比的三隻王牌進化豬豬！你的冒險榮耀已寫入存檔，接下來依然可以自由探索秘密果園、熔岩溫泉鄉與迷霧橡果森林，收集全部 20 隻奇幻夥伴圖鑑！
+              你成功擊敗了果園守護者・老農波比的三隻王牌進化豬豬！你的冒險榮耀已寫入存檔，接下來依然可以自由探索各大地圖，收集全部 50 隻奇幻夥伴圖鑑！
             </p>
+            <button class="hardmode-toggle-btn hidden" id="btn-champion-hardmode-toggle" type="button">🔥 開啟二週目困難模式 (Lv.18-25)</button>
             <button class="title-cta-btn" id="btn-chapter-clear-ok" type="button" style="min-height:50px;font-size:16px;margin-top:4px;">
               🏅 繼續自由冒險
             </button>
