@@ -262,7 +262,210 @@ const SoundFX = (() => {
       [523, 659, 784, 1046, 1318, 1568].forEach((f, i) => {
         tone(f, i === 5 ? 0.34 : 0.11, 'triangle', 0.085, i * 0.09);
       });
+    },
+    purr: (() => {
+      let lastPurrAt = 0;
+      return () => {
+        if (muted) return;
+        const nowMs = Date.now();
+        if (nowMs - lastPurrAt < 180) return;
+        lastPurrAt = nowMs;
+        ensureCtx();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(165 + Math.random() * 25, now);
+        osc.frequency.exponentialRampToValueAtTime(245 + Math.random() * 30, now + 0.09);
+        osc.frequency.exponentialRampToValueAtTime(190, now + 0.18);
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(680, now);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.08, now + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.2);
+      };
+    })(),
+    getContext: () => {
+      ensureCtx();
+      return ctx;
     }
+  };
+})();
+
+/* =========================================================================
+   4.5 純 Web Audio API 動態 Chiptune 背景音樂引擎（無外部音訊檔）
+   ========================================================================= */
+const ChiptuneBGM = (() => {
+  const BGM_STORAGE_KEY = 'oinklings_bgm_muted';
+  let muted = false;
+  try {
+    muted = localStorage.getItem(BGM_STORAGE_KEY) === '1';
+  } catch (_) {}
+
+  let timerId = null;
+  let stepIdx = 0;
+  let currentTrack = 'pastoral';
+  let unlocked = false;
+
+  // 3 組 8-bit 動態循環曲譜（頻率 Hz，0 代表休止符）
+  const TRACKS = {
+    // 治癒田園曲（標題／村莊／牧場／果園／森林／溫泉／湖畔）
+    pastoral: {
+      tempoMs: 240,
+      leadWave: 'triangle',
+      bassWave: 'sine',
+      leadVol: 0.036,
+      bassVol: 0.032,
+      lead: [
+        523.25, 0, 659.25, 783.99, 880.00, 0, 783.99, 659.25,
+        587.33, 659.25, 523.25, 0, 392.00, 0, 440.00, 523.25,
+        659.25, 783.99, 880.00, 1046.50, 880.00, 783.99, 659.25, 0,
+        587.33, 659.25, 587.33, 440.00, 523.25, 0, 523.25, 0
+      ],
+      bass: [
+        261.63, 0, 196.00, 0, 220.00, 0, 196.00, 0,
+        174.61, 0, 196.00, 0, 130.81, 0, 196.00, 0,
+        261.63, 0, 220.00, 0, 174.61, 0, 196.00, 0,
+        196.00, 0, 146.83, 0, 130.81, 0, 196.00, 0
+      ]
+    },
+    // 神秘晶雪曲（水晶洞窟／極光冰晶雪原）
+    mystic: {
+      tempoMs: 265,
+      leadWave: 'sine',
+      bassWave: 'triangle',
+      leadVol: 0.042,
+      bassVol: 0.025,
+      lead: [
+        440.00, 523.25, 659.25, 987.77, 880.00, 0, 659.25, 523.25,
+        587.33, 698.46, 880.00, 0, 783.99, 659.25, 523.25, 0,
+        440.00, 659.25, 783.99, 1046.50, 987.77, 880.00, 783.99, 659.25,
+        698.46, 659.25, 587.33, 523.25, 440.00, 0, 329.63, 0
+      ],
+      bass: [
+        220.00, 0, 0, 220.00, 196.00, 0, 0, 196.00,
+        174.61, 0, 0, 174.61, 164.81, 0, 196.00, 0,
+        220.00, 0, 0, 220.00, 196.00, 0, 0, 196.00,
+        174.61, 0, 164.81, 0, 220.00, 0, 0, 0
+      ]
+    },
+    // 輕快戰鬥曲（野生／頭目／神殿）
+    battle: {
+      tempoMs: 175,
+      leadWave: 'square',
+      bassWave: 'triangle',
+      leadVol: 0.024,
+      bassVol: 0.036,
+      lead: [
+        659.25, 659.25, 783.99, 880.00, 987.77, 0, 880.00, 783.99,
+        659.25, 783.99, 659.25, 587.33, 523.25, 587.33, 659.25, 0,
+        783.99, 783.99, 880.00, 1046.50, 987.77, 880.00, 783.99, 659.25,
+        587.33, 659.25, 783.99, 880.00, 659.25, 0, 523.25, 0
+      ],
+      bass: [
+        164.81, 329.63, 164.81, 329.63, 196.00, 392.00, 196.00, 392.00,
+        130.81, 261.63, 146.83, 293.66, 164.81, 196.00, 220.00, 246.94,
+        196.00, 392.00, 220.00, 440.00, 196.00, 392.00, 164.81, 329.63,
+        146.83, 293.66, 196.00, 392.00, 164.81, 0, 130.81, 0
+      ]
+    }
+  };
+
+  function playNote(freq, durSec, wave, vol) {
+    if (!freq || muted || document.hidden) return;
+    const ctx = SoundFX.getContext();
+    if (!ctx || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+    osc.type = wave;
+    osc.frequency.setValueAtTime(freq, now);
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(wave === 'square' ? 1450 : 2100, now);
+    gain.gain.setValueAtTime(0.0008, now);
+    gain.gain.linearRampToValueAtTime(vol, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + durSec);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + durSec + 0.01);
+  }
+
+  function tick() {
+    if (muted || document.hidden) return;
+    const tr = TRACKS[currentTrack] || TRACKS.pastoral;
+    const idx = stepIdx % tr.lead.length;
+    stepIdx = (stepIdx + 1) % tr.lead.length;
+    const dur = (tr.tempoMs / 1000) * 0.88;
+    playNote(tr.lead[idx], dur, tr.leadWave, tr.leadVol);
+    playNote(tr.bass[idx], dur * 0.95, tr.bassWave, tr.bassVol);
+  }
+
+  function restartLoop() {
+    if (timerId) {
+      clearInterval(timerId);
+      timerId = null;
+    }
+    if (muted || !unlocked) return;
+    const tr = TRACKS[currentTrack] || TRACKS.pastoral;
+    timerId = setInterval(tick, tr.tempoMs);
+  }
+
+  function updateButtonsUI() {
+    document.querySelectorAll('.music-toggle-btn').forEach(btn => {
+      btn.textContent = muted ? '🔇' : '🎵';
+      btn.classList.toggle('muted', muted);
+      btn.setAttribute('aria-label', muted ? '開啟背景音樂' : '關閉背景音樂');
+    });
+  }
+
+  function resolveDesiredTrack() {
+    if (typeof state === 'undefined') return 'pastoral';
+    if (state.mode === 'BATTLE' || state.currentMap === 'champion_hall') return 'battle';
+    if (state.currentMap === 'crystal_cavern' || state.currentMap === 'aurora_snowfield') return 'mystic';
+    return 'pastoral';
+  }
+
+  return {
+    isMuted: () => muted,
+    unlock: () => {
+      unlocked = true;
+      const ctx = SoundFX.getContext();
+      if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+      if (!muted && !timerId) restartLoop();
+    },
+    toggleMute: () => {
+      muted = !muted;
+      try { localStorage.setItem(BGM_STORAGE_KEY, muted ? '1' : '0'); } catch (_) {}
+      updateButtonsUI();
+      if (muted) {
+        if (timerId) { clearInterval(timerId); timerId = null; }
+      } else {
+        unlocked = true;
+        const ctx = SoundFX.getContext();
+        if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+        restartLoop();
+      }
+      return muted;
+    },
+    syncTrack: () => {
+      const next = resolveDesiredTrack();
+      if (next !== currentTrack) {
+        currentTrack = next;
+        stepIdx = 0;
+        restartLoop();
+      }
+    },
+    updateButtonsUI
   };
 })();
 
@@ -292,6 +495,7 @@ const state = {
     miracleFruits: 0,
     wildTruffles: 0,
     sweetBerries: 0,
+    shinyIncense: 1,
     heldItems: { gold_truffle: 1 },
     evoStones: {}
   },
@@ -310,7 +514,26 @@ const state = {
   digStepsProgress: 0,
   digBoard: null,
   timeOverride: null, // null = 自動偵測手機時間 | 'day' | 'night'
-  pendingSkillLearns: []
+  pendingSkillLearns: [],
+  shinyIncenseUntil: 0,
+  bounties: { date: '', tasks: [] },
+  battleSpeed2x: false,
+  battleAuto: false,
+  selectedOutfit: 'default',
+  unlockedOutfits: ['default'],
+  unlockedAchievements: [],
+  ranchFurnitureOwned: [],
+  ranchFurniturePlaced: [],
+  stats: {
+    steps: 0,
+    combos: 0,
+    wins: 0,
+    digs: 0,
+    cooks: 0,
+    pets: 0,
+    bounties: 0,
+    catches: 0
+  }
 };
 
 function getEarnedBadgeCount() {
@@ -432,6 +655,8 @@ function migratePiggyInstance(raw) {
     bonusSpd: typeof raw.bonusSpd === 'number' ? raw.bonusSpd : 0,
     accessory: ACCESSORIES_DB[raw.accessory] ? raw.accessory : null,
     heldItem: HELD_ITEMS_DB[raw.heldItem] ? raw.heldItem : null,
+    affection: typeof raw.affection === 'number' ? Math.max(0, Math.min(5, raw.affection)) : 0,
+    lastPetDate: typeof raw.lastPetDate === 'string' ? raw.lastPetDate : '',
     status: null,
     shieldTurns: 0
   };
@@ -464,6 +689,8 @@ function createPiggyInstance(speciesId, level = 3, isShiny = false, traitId = nu
     bonusSpd: 0,
     accessory: null,
     heldItem: HELD_ITEMS_DB[heldItem] ? heldItem : null,
+    affection: 0,
+    lastPetDate: '',
     status: null,
     shieldTurns: 0,
     skills: [...sp.skills],
@@ -620,6 +847,7 @@ function evolvePiggyByStone(pig, stoneId) {
   state.dexCaught.add(nextSp.id);
   state.dexSeen.add(nextSp.id);
   if (pig.isShiny) state.dexShiny.add(nextSp.id);
+  if (typeof checkAchievements === 'function') checkAchievements();
   return { prevName, nextSp, stone };
 }
 
@@ -663,7 +891,17 @@ function saveGameState(immediate = false) {
         digAttempts: state.digAttempts,
         digStepsProgress: state.digStepsProgress,
         digBoard: state.digBoard,
-        timeOverride: state.timeOverride
+        timeOverride: state.timeOverride,
+        shinyIncenseUntil: state.shinyIncenseUntil || 0,
+        bounties: state.bounties,
+        battleSpeed2x: Boolean(state.battleSpeed2x),
+        battleAuto: Boolean(state.battleAuto),
+        selectedOutfit: state.selectedOutfit || 'default',
+        unlockedOutfits: [...(state.unlockedOutfits || ['default'])],
+        unlockedAchievements: [...(state.unlockedAchievements || [])],
+        ranchFurnitureOwned: [...(state.ranchFurnitureOwned || [])],
+        ranchFurniturePlaced: [...(state.ranchFurniturePlaced || [])],
+        stats: { ...(state.stats || {}) }
       };
       localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
     } catch (_) {}
@@ -723,6 +961,7 @@ function loadGameState() {
       miracleFruits: typeof data.bag?.miracleFruits === 'number' ? data.bag.miracleFruits : 0,
       wildTruffles: typeof data.bag?.wildTruffles === 'number' ? data.bag.wildTruffles : 0,
       sweetBerries: typeof data.bag?.sweetBerries === 'number' ? data.bag.sweetBerries : 0,
+      shinyIncense: typeof data.bag?.shinyIncense === 'number' ? data.bag.shinyIncense : 1,
       heldItems: loadedHeld,
       evoStones: loadedStones
     };
@@ -749,6 +988,31 @@ function loadGameState() {
     state.digStepsProgress = typeof data.digStepsProgress === 'number' ? data.digStepsProgress : 0;
     state.digBoard = data.digBoard && Array.isArray(data.digBoard.cells) ? data.digBoard : null;
     state.timeOverride = data.timeOverride === 'day' || data.timeOverride === 'night' ? data.timeOverride : null;
+    state.shinyIncenseUntil = typeof data.shinyIncenseUntil === 'number' ? data.shinyIncenseUntil : 0;
+    state.bounties = data.bounties && Array.isArray(data.bounties.tasks)
+      ? { date: data.bounties.date || '', tasks: data.bounties.tasks.map(t => ({ ...t })) }
+      : { date: '', tasks: [] };
+    state.battleSpeed2x = Boolean(data.battleSpeed2x);
+    state.battleAuto = Boolean(data.battleAuto);
+    state.unlockedOutfits = Array.isArray(data.unlockedOutfits) && data.unlockedOutfits.length > 0
+      ? Array.from(new Set(['default', ...data.unlockedOutfits]))
+      : ['default'];
+    state.selectedOutfit = OUTFITS_DB[data.selectedOutfit] && state.unlockedOutfits.includes(data.selectedOutfit)
+      ? data.selectedOutfit
+      : 'default';
+    state.unlockedAchievements = Array.isArray(data.unlockedAchievements) ? [...data.unlockedAchievements] : [];
+    state.ranchFurnitureOwned = Array.isArray(data.ranchFurnitureOwned) ? [...data.ranchFurnitureOwned] : [];
+    state.ranchFurniturePlaced = Array.isArray(data.ranchFurniturePlaced) ? [...data.ranchFurniturePlaced] : [];
+    state.stats = {
+      steps: data.stats?.steps || 0,
+      combos: data.stats?.combos || 0,
+      wins: data.stats?.wins || 0,
+      digs: data.stats?.digs || 0,
+      cooks: data.stats?.cooks || 0,
+      pets: data.stats?.pets || 0,
+      bounties: data.stats?.bounties || 0,
+      catches: data.stats?.catches || 0
+    };
     applySecretOrchardPassage(state.secretOrchardUnlocked);
     state.mode = 'TITLE';
     return true;
@@ -768,7 +1032,7 @@ function resetGameState() {
   state.dexShiny = new Set();
   state.bag = {
     truffles: 6, apples: 3, miracleFruits: 0, wildTruffles: 0, sweetBerries: 0,
-    heldItems: { gold_truffle: 1 }, evoStones: {}
+    shinyIncense: 1, heldItems: { gold_truffle: 1 }, evoStones: {}
   };
   state.secretOrchardUnlocked = false;
   state.chapter1Badge = false;
@@ -785,6 +1049,16 @@ function resetGameState() {
   state.digStepsProgress = 0;
   state.digBoard = null;
   state.pendingSkillLearns = [];
+  state.shinyIncenseUntil = 0;
+  state.bounties = { date: '', tasks: [] };
+  state.battleSpeed2x = false;
+  state.battleAuto = false;
+  state.selectedOutfit = 'default';
+  state.unlockedOutfits = ['default'];
+  state.unlockedAchievements = [];
+  state.ranchFurnitureOwned = [];
+  state.ranchFurniturePlaced = [];
+  state.stats = { steps: 0, combos: 0, wins: 0, digs: 0, cooks: 0, pets: 0, bounties: 0, catches: 0 };
   state.mode = 'STARTER';
   applySecretOrchardPassage(false);
   secretPassageFx = null;
@@ -818,6 +1092,10 @@ function resetGameState() {
   spawnWildPiggies();
   refreshTitleScreen();
   updateDayNightUI();
+  if (typeof updateBattleSpeedAutoUI === 'function') updateBattleSpeedAutoUI();
+  if (typeof updateShinyRadarUI === 'function') updateShinyRadarUI();
+  if (typeof updateBountyBadgeUI === 'function') updateBountyBadgeUI();
+  ChiptuneBGM.syncTrack();
   document.getElementById('title-screen').classList.add('hidden');
   document.getElementById('party-modal').classList.add('hidden');
   document.getElementById('ranch-modal').classList.add('hidden');
@@ -830,6 +1108,9 @@ function resetGameState() {
   document.getElementById('reset-modal').classList.add('hidden');
   document.getElementById('boss-dialog-modal').classList.add('hidden');
   document.getElementById('chapter-clear-modal').classList.add('hidden');
+  document.getElementById('bounty-modal').classList.add('hidden');
+  document.getElementById('petting-modal').classList.add('hidden');
+  document.getElementById('achievements-modal').classList.add('hidden');
   document.getElementById('battle-screen').classList.add('hidden');
   document.getElementById('explore-screen').classList.remove('hidden');
   document.getElementById('starter-modal').classList.remove('hidden');
@@ -838,7 +1119,11 @@ function resetGameState() {
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') saveGameState(true);
+  if (document.visibilityState === 'hidden') {
+    saveGameState(true);
+  } else {
+    ChiptuneBGM.syncTrack();
+  }
 });
 window.addEventListener('pagehide', () => saveGameState(true));
 
@@ -1023,6 +1308,17 @@ function drawCreatureEffectsAndAccessory(ctx, outline, time, opts, accYOffset = 
       ctx.arc(5.2, -3, 1.4, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.restore();
+  }
+
+  // 互動撫摸時開心臉紅與漂浮閃光
+  if (opts.happyPet) {
+    ctx.save();
+    ctx.fillStyle = `rgba(255, 110, 145, ${0.42 + 0.16 * Math.sin(time * 8)})`;
+    ctx.beginPath();
+    ctx.ellipse(-11, 4, 5.2, 3.1, 0, 0, Math.PI * 2);
+    ctx.ellipse(15, 4, 5.2, 3.1, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 }
@@ -1442,7 +1738,7 @@ function drawPiggy(ctx, speciesId, cx, cy, scale = 1, opts = {}) {
   const bob = Math.sin(time * 3.8 + (opts.phase || 0)) * 2.5;
   const squashX = 1 + Math.sin(time * 3.8 + (opts.phase || 0)) * 0.03;
   const squashY = 1 - Math.sin(time * 3.8 + (opts.phase || 0)) * 0.03;
-  const blink = Math.sin(time * 1.4 + (opts.phase || 0)) > 0.96;
+  const blink = Math.sin(time * 1.4 + (opts.phase || 0)) > 0.96 || Boolean(opts.happyPet);
 
   ctx.save();
   ctx.translate(cx, cy + bob * scale);
@@ -2982,7 +3278,7 @@ function drawMasterBadge(canvas, variant = 'truffle') {
   }
 }
 
-function drawTrainer(ctx, cx, cy, time, isMoving, facing) {
+function drawTrainer(ctx, cx, cy, time, isMoving, facing, outfitId = state.selectedOutfit || 'default') {
   const stepBob = isMoving ? Math.abs(Math.sin(time * 12)) * 3.5 : Math.sin(time * 3) * 1.2;
   ctx.save();
   ctx.translate(cx, cy - stepBob);
@@ -2996,6 +3292,27 @@ function drawTrainer(ctx, cx, cy, time, isMoving, facing) {
   ctx.lineWidth = 2.4;
   ctx.strokeStyle = outline;
 
+  // 黃金冠軍披風（背後飄揚）
+  if (outfitId === 'champion_cape') {
+    const capeSway = Math.sin(time * 7) * 2.2;
+    ctx.fillStyle = '#D94436';
+    ctx.beginPath();
+    ctx.moveTo(-10, -4);
+    ctx.lineTo(-15 - facing * 3 + capeSway, 15);
+    ctx.lineTo(15 - facing * 3 + capeSway, 15);
+    ctx.lineTo(10, -4);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#FFD166';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-13 - facing * 3 + capeSway, 13);
+    ctx.lineTo(13 - facing * 3 + capeSway, 13);
+    ctx.stroke();
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2.4;
+  }
+
   const legSwing = isMoving ? Math.sin(time * 12) * 3 : 0;
   ctx.fillStyle = '#5B463E';
   ctx.beginPath();
@@ -3003,28 +3320,91 @@ function drawTrainer(ctx, cx, cy, time, isMoving, facing) {
   ctx.roundRect(1, 9 - legSwing, 6, 8, 3);
   ctx.fill(); ctx.stroke();
 
-  ctx.fillStyle = '#62B67B';
+  const bodyColors = {
+    default: '#62B67B',
+    hunter: '#9C6B3B',
+    piggy_hood: '#FF92A8',
+    champion_cape: '#354F8A'
+  };
+  const collarColors = {
+    default: '#F78C6B',
+    hunter: '#D49A42',
+    piggy_hood: '#FFF5E1',
+    champion_cape: '#FFD166'
+  };
+
+  ctx.fillStyle = bodyColors[outfitId] || bodyColors.default;
   ctx.beginPath();
   ctx.roundRect(-11, -4, 22, 16, 8);
   ctx.fill(); ctx.stroke();
 
-  ctx.fillStyle = '#F78C6B';
+  ctx.fillStyle = collarColors[outfitId] || collarColors.default;
   ctx.beginPath();
   ctx.roundRect(-9, -4, 18, 5, 3);
   ctx.fill(); ctx.stroke();
 
+  if (outfitId === 'piggy_hood') {
+    // 可愛小豬連帽兜＋粉紅豬耳
+    ctx.fillStyle = '#FF92A8';
+    ctx.beginPath();
+    ctx.ellipse(-10, -23, 4.5, 6.5, -0.45, 0, Math.PI * 2);
+    ctx.ellipse(10, -23, 4.5, 6.5, 0.45, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#FFB7C5';
+    ctx.beginPath();
+    ctx.arc(0, -14, 13.5, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+  }
+
   ctx.fillStyle = '#FFE3CE';
   ctx.beginPath();
-  ctx.arc(0, -13, 11.5, 0, Math.PI * 2);
+  ctx.arc(0, -13, 11.2, 0, Math.PI * 2);
   ctx.fill(); ctx.stroke();
 
-  ctx.fillStyle = '#F7C97E';
-  ctx.beginPath();
-  ctx.ellipse(0, -21, 14, 5, 0, 0, Math.PI * 2);
-  ctx.fill(); ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(0, -22, 8.5, Math.PI, 0);
-  ctx.fill(); ctx.stroke();
+  if (outfitId === 'hunter') {
+    // 松露獵人探險帽＋紅羽毛
+    ctx.fillStyle = '#B57B4C';
+    ctx.beginPath();
+    ctx.ellipse(0, -20.5, 15, 5, 0, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    ctx.beginPath();
+    ctx.roundRect(-8.5, -29, 17, 10, 4);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#E56343';
+    ctx.beginPath();
+    ctx.ellipse(9, -27, 5, 2.4, -0.5, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+  } else if (outfitId === 'piggy_hood') {
+    // 頭套前緣豬鼻子小徽章
+    ctx.fillStyle = '#FF8EA6';
+    ctx.beginPath();
+    ctx.ellipse(0, -24.5, 5.5, 3.8, 0, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+  } else if (outfitId === 'champion_cape') {
+    // 冠軍黃金皇冠
+    ctx.fillStyle = '#FFD166';
+    ctx.beginPath();
+    ctx.moveTo(-9, -21);
+    ctx.lineTo(-10, -31);
+    ctx.lineTo(-4, -26);
+    ctx.lineTo(0, -33);
+    ctx.lineTo(4, -26);
+    ctx.lineTo(10, -31);
+    ctx.lineTo(9, -21);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#E63946';
+    ctx.beginPath(); ctx.arc(0, -24.5, 2.1, 0, Math.PI * 2); ctx.fill();
+  } else {
+    // 預設農夫草帽
+    ctx.fillStyle = '#F7C97E';
+    ctx.beginPath();
+    ctx.ellipse(0, -21, 14, 5, 0, 0, Math.PI * 2);
+    ctx.fill(); ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, -22, 8.5, Math.PI, 0);
+    ctx.fill(); ctx.stroke();
+  }
 
   const eyeOffset = facing * 2.5;
   ctx.fillStyle = outline;
@@ -3099,6 +3479,7 @@ function isWalkable(tx, ty, mapId = state.currentMap) {
     return t === 1 || t === 49 || t === 50;
   }
   if ((tx === BOBBI_POS.tx || tx === BOBBI_POS.tx + 1) && ty === BOBBI_POS.ty) return false;
+  if (typeof BOUNTY_BOARD_POS !== 'undefined' && tx === BOUNTY_BOARD_POS.tx && ty === BOUNTY_BOARD_POS.ty) return false;
   return t === 0 || t === 1 || t === 5 || t === 8 || t === 9 || t === 12 || t === 14 || t === 15 || t === 22 || t === 29 || t === 48;
 }
 
@@ -3130,7 +3511,14 @@ const player = {
   buddyHearts: []
 };
 
+function isShinyRadarActive() {
+  return (state.shinyIncenseUntil || 0) > Date.now();
+}
+
 function rollShinyInWild() {
+  if (isShinyRadarActive()) {
+    return Math.random() < SHINY_INCENSE_INFO.shinyRate;
+  }
   return isNightMode() && Math.random() < 0.08;
 }
 
@@ -3555,6 +3943,7 @@ function switchMap(targetMap) {
     const mapH = MAP_ROWS * TILE_SIZE;
     camera.x = Math.max(0, Math.min(mapW - camera.width, player.x - camera.width / 2));
     camera.y = Math.max(0, Math.min(mapH - camera.height, player.y - camera.height / 2));
+    ChiptuneBGM.syncTrack();
     updateExploreHud();
     saveGameState(true);
     flash.classList.remove('active');
@@ -3589,7 +3978,10 @@ function anyExploreModalOpen() {
     !document.getElementById('evo-stone-modal').classList.contains('hidden') ||
     !document.getElementById('skill-forget-modal').classList.contains('hidden') ||
     !document.getElementById('reset-modal').classList.contains('hidden') ||
-    !document.getElementById('dex-modal').classList.contains('hidden')
+    !document.getElementById('dex-modal').classList.contains('hidden') ||
+    !document.getElementById('bounty-modal').classList.contains('hidden') ||
+    !document.getElementById('petting-modal').classList.contains('hidden') ||
+    !document.getElementById('achievements-modal').classList.contains('hidden')
   );
 }
 
@@ -3628,6 +4020,14 @@ mapCanvas.addEventListener('pointerdown', (e) => {
   }
 
   if (state.currentMap === 'village') {
+    if (typeof BOUNTY_BOARD_POS !== 'undefined' && goalTx === BOUNTY_BOARD_POS.tx && goalTy === BOUNTY_BOARD_POS.ty) {
+      const distBoard = Math.hypot(player.x - (BOUNTY_BOARD_POS.tx + 0.5) * TILE_SIZE, player.y - (BOUNTY_BOARD_POS.ty + 0.5) * TILE_SIZE);
+      if (distBoard < TILE_SIZE * 2.3) {
+        if (typeof openBountyModal === 'function') openBountyModal();
+        return;
+      }
+    }
+
     if (goalTx === 7 && goalTy === 2 && Math.hypot(player.x - 7.5 * TILE_SIZE, player.y - 2.5 * TILE_SIZE) < TILE_SIZE * 2) {
       triggerHealingFountain();
       return;
@@ -3753,6 +4153,7 @@ function triggerHealingFountain() {
   if (state.bag.truffles < 6) state.bag.truffles = 6;
   if (state.bag.apples < 3) state.bag.apples = 3;
   SoundFX.heal();
+  if (typeof trackBountyProgress === 'function') trackBountyProgress('heal_spring', 1);
   updateExploreHud();
   saveGameState(true);
   showToast('✨ 治癒泉水讓全隊元氣滿滿，松露與蘋果也補齊了！');
@@ -3763,6 +4164,7 @@ function triggerSpaHealingPool() {
   if (state.bag.truffles < 6) state.bag.truffles = 6;
   if (state.bag.apples < 3) state.bag.apples = 3;
   SoundFX.heal();
+  if (typeof trackBountyProgress === 'function') trackBountyProgress('heal_spring', 1);
   updateExploreHud();
   saveGameState(true);
   showToast('♨️ 浸泡奇蹟溫泉，全隊夥伴體力與異常狀態完全回復！');
@@ -3773,6 +4175,7 @@ function triggerForestHealingSpring() {
   if (state.bag.truffles < 6) state.bag.truffles = 6;
   if (state.bag.apples < 3) state.bag.apples = 3;
   SoundFX.heal();
+  if (typeof trackBountyProgress === 'function') trackBountyProgress('heal_spring', 1);
   updateExploreHud();
   saveGameState(true);
   showToast('🌿 飲用清澈的林間湧泉，全隊夥伴元氣百倍、狀態全滿！');
@@ -3783,6 +4186,7 @@ function triggerLakeHealingSpring() {
   if (state.bag.truffles < 6) state.bag.truffles = 6;
   if (state.bag.apples < 3) state.bag.apples = 3;
   SoundFX.heal();
+  if (typeof trackBountyProgress === 'function') trackBountyProgress('heal_spring', 1);
   updateExploreHud();
   saveGameState(true);
   showToast('🌙 汲取星光許願泉的能量，全隊體力與道具完全補充！');
@@ -3793,6 +4197,7 @@ function triggerCavernHealingSpring() {
   if (state.bag.truffles < 6) state.bag.truffles = 6;
   if (state.bag.apples < 3) state.bag.apples = 3;
   SoundFX.heal();
+  if (typeof trackBountyProgress === 'function') trackBountyProgress('heal_spring', 1);
   updateExploreHud();
   saveGameState(true);
   showToast('💎 沐浴在地底靈泉光芒中，全隊夥伴恢復至最佳狀態！');
@@ -3803,6 +4208,7 @@ function triggerSnowHealingSpring() {
   if (state.bag.truffles < 6) state.bag.truffles = 6;
   if (state.bag.apples < 3) state.bag.apples = 3;
   SoundFX.heal();
+  if (typeof trackBountyProgress === 'function') trackBountyProgress('heal_spring', 1);
   updateExploreHud();
   saveGameState(true);
   showToast('❄️ 極光冰晶湧泉洗去寒意，全隊體力與補給完全回復！');
@@ -4062,8 +4468,12 @@ function updateAndDrawOverworld(dt, time) {
   if (player.ranchPromptCooldown > 0) player.ranchPromptCooldown -= dt;
   if (player.dojoPromptCooldown > 0) player.dojoPromptCooldown -= dt;
 
-  // 步數累計：夥伴 40 步驚喜彩蛋 ＋ 每 25 步補充 1 次牧場挖寶機會（最多累積 5 次）
+  // 步數累計：夥伴 40 步驚喜彩蛋 ＋ 每 25 步補充 1 次牧場挖寶機會 ＋ 成就統計
   if (state.mode === 'EXPLORE' && !dialogOpen && (curTxNow !== prevTx || curTyNow !== prevTy)) {
+    state.stats.steps = (state.stats.steps || 0) + 1;
+    if (state.stats.steps % 20 === 0 && typeof checkAchievements === 'function') {
+      checkAchievements();
+    }
     if (!player.buddyGiftReady) {
       player.buddySteps += 1;
       if (player.buddySteps >= 40) {
@@ -5211,7 +5621,7 @@ function updateAndDrawOverworld(dt, time) {
       ctx.restore();
     }
 
-    // 3. 新手村路燈柱
+    // 3. 新手村路燈柱與村莊每日懸賞木製布告欄 (v3.0)
     VILLAGE_LAMPS.forEach(lamp => {
       ctx.save();
       ctx.fillStyle = '#4A352F';
@@ -5222,6 +5632,36 @@ function updateAndDrawOverworld(dt, time) {
       ctx.beginPath(); ctx.arc(lamp.x, lamp.y - 19, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.restore();
     });
+
+    if (typeof BOUNTY_BOARD_POS !== 'undefined') {
+      const bx = (BOUNTY_BOARD_POS.tx + 0.5) * TILE_SIZE;
+      const by = (BOUNTY_BOARD_POS.ty + 0.5) * TILE_SIZE;
+      ctx.save();
+      ctx.fillStyle = 'rgba(59, 46, 42, 0.18)';
+      ctx.beginPath(); ctx.ellipse(bx, by + 16, 16, 5, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#4A352F';
+      ctx.lineWidth = 2.2;
+      ctx.fillStyle = '#8B5A2B';
+      ctx.fillRect(bx - 12, by + 2, 5, 14);
+      ctx.fillRect(bx + 7, by + 2, 5, 14);
+      ctx.fillStyle = '#D99E64';
+      ctx.beginPath(); ctx.roundRect(bx - 17, by - 19, 34, 24, 5); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FFF7DF';
+      ctx.fillRect(bx - 13, by - 14, 10, 12);
+      ctx.fillStyle = '#FFE4D6';
+      ctx.fillRect(bx + 2, by - 13, 11, 10);
+      if (typeof hasClaimableBounty === 'function' && hasClaimableBounty()) {
+        const bounce = Math.abs(Math.sin(time * 5.5)) * 3.5;
+        ctx.fillStyle = '#E5484D';
+        ctx.beginPath(); ctx.arc(bx + 15, by - 22 - bounce, 7.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#FFFDF8';
+        ctx.font = '900 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('!', bx + 15, by - 18.5 - bounce);
+      }
+      drawSignTag(bx, by - 38, '📋 每日懸賞', 'rgba(255, 244, 218, 0.96)', '#9C6B3B', '#5C3812');
+      ctx.restore();
+    }
 
     // 4. 新手村四方出口指示牌
     drawSignTag(VILLAGE_SPA_EXIT.tx * TILE_SIZE - 40, VILLAGE_SPA_EXIT.ty * TILE_SIZE - 16, '♨️ 熔岩溫泉鄉 →', 'rgba(255, 240, 224, 0.94)', '#B83D18', '#8C2F18');
@@ -5659,7 +6099,7 @@ function updateAndDrawOverworld(dt, time) {
 
   drawables.push({
     y: player.y,
-    draw: () => drawTrainer(ctx, player.x, player.y, time, player.isMoving, player.facing)
+    draw: () => drawTrainer(ctx, player.x, player.y, time, player.isMoving, player.facing, state.selectedOutfit)
   });
 
   for (const wp of activeWilds) {
@@ -5970,7 +6410,29 @@ function spawnBattleFx(text, xRatio, yRatio, color = '#3B2E2A', kind = 'normal')
   });
 }
 
+let autoBattleTimer = null;
+function battleDelay(ms) {
+  return state.battleSpeed2x ? Math.max(70, Math.round(ms * 0.5)) : ms;
+}
+
+function updateBattleSpeedAutoUI() {
+  const sBtn = document.getElementById('btn-battle-speed2x');
+  const aBtn = document.getElementById('btn-battle-auto');
+  if (sBtn) {
+    sBtn.classList.toggle('active', Boolean(state.battleSpeed2x));
+    sBtn.setAttribute('aria-pressed', state.battleSpeed2x ? 'true' : 'false');
+    sBtn.textContent = state.battleSpeed2x ? '⏩ 2x 開' : '⏩ 2x';
+  }
+  if (aBtn) {
+    aBtn.classList.toggle('active', Boolean(state.battleAuto));
+    aBtn.setAttribute('aria-pressed', state.battleAuto ? 'true' : 'false');
+    aBtn.textContent = state.battleAuto ? '🤖 自動中' : '🤖 自動';
+  }
+}
+
 function resetBattleRuntime() {
+  clearTimeout(autoBattleTimer);
+  autoBattleTimer = null;
   battle.turnNumber = 1;
   battle.phase = 'PLAYER_INPUT';
   battle.playerOffset = { x: 0, y: 0 };
@@ -5997,6 +6459,7 @@ function startBattle(wildObj) {
   battle.activeWildRef = wildObj;
   battle.enemy = createPiggyInstance(wildObj.speciesId, wildObj.level, Boolean(wildObj.isShiny));
   resetBattleRuntime();
+  ChiptuneBGM.syncTrack();
 
   state.dexSeen.add(wildObj.speciesId);
   saveGameState(false);
@@ -6007,14 +6470,15 @@ function startBattle(wildObj) {
   }
 
   SoundFX.oink();
-  if (battle.enemy.isShiny) setTimeout(() => SoundFX.evolve(), 160);
-  else setTimeout(() => SoundFX.encounter(), 160);
+  if (battle.enemy.isShiny) setTimeout(() => SoundFX.evolve(), battleDelay(160));
+  else setTimeout(() => SoundFX.encounter(), battleDelay(160));
 
   const flash = document.getElementById('flash-overlay');
   flash.classList.add('active');
   setTimeout(() => {
     document.getElementById('explore-screen').classList.add('hidden');
     document.getElementById('battle-screen').classList.remove('hidden');
+    updateBattleSpeedAutoUI();
     resizeCanvases();
     renderBattleUI();
     setBattleLog(
@@ -6023,7 +6487,7 @@ function startBattle(wildObj) {
         : `野生的【${battle.enemy.name}】跳出來了！請選擇行動！`
     );
     flash.classList.remove('active');
-  }, 220);
+  }, battleDelay(220));
 }
 
 function startBossBattle(bossNpc = activeBossNpc) {
@@ -6066,6 +6530,7 @@ function startBossBattle(bossNpc = activeBossNpc) {
   battle.bossIndex = 0;
   battle.enemy = battle.bossQueue[0];
   resetBattleRuntime();
+  ChiptuneBGM.syncTrack();
 
   state.dexSeen.add(battle.enemy.speciesId);
   saveGameState(false);
@@ -6076,7 +6541,7 @@ function startBossBattle(bossNpc = activeBossNpc) {
   }
 
   SoundFX.oink();
-  setTimeout(() => SoundFX.encounter(), 160);
+  setTimeout(() => SoundFX.encounter(), battleDelay(160));
 
   const flash = document.getElementById('flash-overlay');
   flash.classList.add('active');
@@ -6084,6 +6549,7 @@ function startBossBattle(bossNpc = activeBossNpc) {
     document.getElementById('boss-dialog-modal').classList.add('hidden');
     document.getElementById('explore-screen').classList.add('hidden');
     document.getElementById('battle-screen').classList.remove('hidden');
+    updateBattleSpeedAutoUI();
     resizeCanvases();
     renderBattleUI();
     const { title } = getBossDisplayInfo(bossNpc, 0);
@@ -6093,7 +6559,7 @@ function startBossBattle(bossNpc = activeBossNpc) {
         : `⚔️ ${title}派出了第 1 隻王牌【${battle.enemy.name}】！`
     );
     flash.classList.remove('active');
-  }, 220);
+  }, battleDelay(220));
 }
 
 function startAltarBattle(altar) {
@@ -6110,6 +6576,7 @@ function startAltarBattle(altar) {
   const lv = applyHardModeLevel(altar.level, true);
   battle.enemy = createPiggyInstance(altar.speciesId, lv, false);
   resetBattleRuntime();
+  ChiptuneBGM.syncTrack();
 
   state.dexSeen.add(altar.speciesId);
   saveGameState(false);
@@ -6126,11 +6593,12 @@ function startAltarBattle(altar) {
     document.getElementById('boss-dialog-modal').classList.add('hidden');
     document.getElementById('explore-screen').classList.add('hidden');
     document.getElementById('battle-screen').classList.remove('hidden');
+    updateBattleSpeedAutoUI();
     resizeCanvases();
     renderBattleUI();
     setBattleLog(`🌟 【${altar.altarName}】的傳說神獸【${battle.enemy.name}】降臨了！可用香甜松露嘗試收服！`);
     flash.classList.remove('active');
-  }, 220);
+  }, battleDelay(220));
 }
 
 function setBattleLog(msg) {
@@ -6253,6 +6721,9 @@ function renderBattleUI() {
     village: '返回村莊'
   }[state.currentMap] || '返回地圖';
   document.getElementById('flee-sub-hint').textContent = battle.isBoss ? '頭目戰不可逃跑' : mapReturnHint;
+  if (state.mode === 'BATTLE' && battle.phase === 'PLAYER_INPUT' && state.battleAuto) {
+    scheduleAutoBattleTurn();
+  }
 }
 
 function getEffectiveSpeed(creature, skill = null, turnNumber = battle.turnNumber) {
@@ -6401,7 +6872,14 @@ function computeAttack(attacker, defender, skill) {
     shieldBlocked = true;
   }
 
-  defender.hp = Math.max(0, defender.hp - damage);
+  const prevHp = defender.hp;
+  let bondSurvived = false;
+  if (defender !== battle.enemy && prevHp > 1 && prevHp - damage <= 0 && (defender.affection || 0) >= 3 && Math.random() < 0.25) {
+    defender.hp = 1;
+    bondSurvived = true;
+  } else {
+    defender.hp = Math.max(0, prevHp - damage);
+  }
 
   // 貝殼鈴鐺吸血 + 攻擊附帶微幅回血招式（如翡翠聖波）
   let lifestealHeal = 0;
@@ -6444,6 +6922,7 @@ function computeAttack(attacker, defender, skill) {
   return {
     isSupport: false,
     damage,
+    bondSurvived,
     isCrit,
     effectivenessMsg,
     comboTriggered,
@@ -6488,6 +6967,73 @@ function pickEnemySkill(enemyPig, playerPig) {
   return candidates[Math.floor(Math.random() * candidates.length)];
 }
 
+function chooseBestAutoSkill(playerPig, enemyPig) {
+  const candidates = (playerPig.skills || []).map(id => SKILLS_DB[id]).filter(Boolean);
+  if (candidates.length === 0) return null;
+
+  if (playerPig.hp < playerPig.maxHp * 0.30) {
+    const pureHeal = candidates.find(s => s.power === 0 && s.healPct);
+    if (pureHeal) return pureHeal;
+    const drainHeal = candidates.find(s => s.healPct && s.power > 0);
+    if (drainHeal) return drainHeal;
+  }
+
+  if (enemyPig.status?.type === 'wet') {
+    const comboMoves = candidates
+      .filter(s => s.power > 0 && (s.element === 'electric' || s.paralyzeIfWet || s.element === 'ice'))
+      .sort((a, b) => b.power - a.power);
+    if (comboMoves.length > 0 && !(enemyPig.heldItem === 'lightning_rod' && comboMoves[0].element === 'electric')) {
+      return comboMoves[0];
+    }
+  }
+
+  if (enemyPig.status?.type === 'flammable') {
+    const fireMoves = candidates
+      .filter(s => s.power > 0 && s.element === 'fire')
+      .sort((a, b) => b.power - a.power);
+    if (fireMoves.length > 0) return fireMoves[0];
+  }
+
+  const offensive = candidates.filter(s => s.power > 0);
+  if (offensive.length > 0) {
+    let best = offensive[0];
+    let bestScore = -1;
+    offensive.forEach(s => {
+      if (enemyPig.heldItem === 'lightning_rod' && s.element === 'electric') return;
+      const mult = getTypeEffectiveness(s.element, enemyPig);
+      let score = s.power * mult * (s.priority ? 1.12 : 1.0);
+      if (!enemyPig.status && s.inflictStatus) score += 6;
+      if (score > bestScore) {
+        bestScore = score;
+        best = s;
+      }
+    });
+    return best;
+  }
+
+  return candidates[0];
+}
+
+function scheduleAutoBattleTurn() {
+  clearTimeout(autoBattleTimer);
+  autoBattleTimer = null;
+  if (!state.battleAuto || state.mode !== 'BATTLE' || battle.phase !== 'PLAYER_INPUT') return;
+  const partyModal = document.getElementById('party-modal');
+  if (partyModal && !partyModal.classList.contains('hidden')) return;
+
+  autoBattleTimer = setTimeout(() => {
+    autoBattleTimer = null;
+    if (!state.battleAuto || state.mode !== 'BATTLE' || battle.phase !== 'PLAYER_INPUT') return;
+    const pModal = document.getElementById('party-modal');
+    if (pModal && !pModal.classList.contains('hidden')) return;
+    const playerPig = getLeadPiggy();
+    const enemyPig = battle.enemy;
+    if (!playerPig || !enemyPig || playerPig.hp <= 0 || enemyPig.hp <= 0) return;
+    const sk = chooseBestAutoSkill(playerPig, enemyPig);
+    if (sk) executePlayerSkill(sk);
+  }, battleDelay(420));
+}
+
 function performPlayerAction(skill, onDone) {
   const playerPig = getLeadPiggy();
   const enemyPig = battle.enemy;
@@ -6502,7 +7048,7 @@ function performPlayerAction(skill, onDone) {
     playerPig.status = null;
     SoundFX.hit();
     renderBattleUI();
-    setTimeout(onDone, 900);
+    setTimeout(onDone, battleDelay(900));
     return;
   }
 
@@ -6518,7 +7064,7 @@ function performPlayerAction(skill, onDone) {
       spawnBattleFx('⚡ 吸收免疫！', 0.72, 0.24, '#E0A81E', 'crit');
       setBattleLog(res.immuneMsg);
       renderBattleUI();
-      setTimeout(onDone, 900);
+      setTimeout(onDone, battleDelay(900));
       return;
     }
 
@@ -6538,12 +7084,21 @@ function performPlayerAction(skill, onDone) {
       if (res.shieldAdded) parts.push('展開減傷護盾');
       setBattleLog(`${playerPig.name} 的「${skill.name}」${parts.join('並')}！`);
       renderBattleUI();
-      setTimeout(onDone, 950);
+      setTimeout(onDone, battleDelay(950));
       return;
     }
 
     battle.enemyFlash = 1.0;
     const isSuperOrCrit = res.isCrit || res.effectivenessMsg.includes('絕佳');
+
+    if (res.comboTriggered) {
+      state.stats.combos = (state.stats.combos || 0) + 1;
+      if (typeof trackBountyProgress === 'function') trackBountyProgress('trigger_combo', 1);
+      if (typeof checkAchievements === 'function') checkAchievements();
+    }
+    if (res.effectivenessMsg && res.effectivenessMsg.includes('絕佳')) {
+      if (typeof trackBountyProgress === 'function') trackBountyProgress('super_hit', 1);
+    }
 
     if (res.comboTriggered === 'shock') {
       SoundFX.combo();
@@ -6614,8 +7169,8 @@ function performPlayerAction(skill, onDone) {
     }
 
     renderBattleUI();
-    setTimeout(onDone, 950);
-  }, 240);
+    setTimeout(onDone, battleDelay(950));
+  }, battleDelay(240));
 }
 
 function performEnemyAction(sk, onDone) {
@@ -6633,7 +7188,7 @@ function performEnemyAction(sk, onDone) {
     setBattleLog(reason);
     enemyPig.status = null;
     renderBattleUI();
-    setTimeout(onDone, 900);
+    setTimeout(onDone, battleDelay(900));
     return;
   }
 
@@ -6649,7 +7204,7 @@ function performEnemyAction(sk, onDone) {
       spawnBattleFx('⚡ 免疫！', 0.28, 0.54, '#E0A81E', 'crit');
       setBattleLog(`我方攜帶的【避雷針徽章】吸收了 ${enemyTitle} 的電擊！`);
       renderBattleUI();
-      setTimeout(onDone, 900);
+      setTimeout(onDone, battleDelay(900));
       return;
     }
 
@@ -6665,7 +7220,7 @@ function performEnemyAction(sk, onDone) {
       }
       setBattleLog(`${enemyTitle} 使用「${sk.name}」強化了自身！`);
       renderBattleUI();
-      setTimeout(onDone, 900);
+      setTimeout(onDone, battleDelay(900));
       return;
     }
 
@@ -6717,10 +7272,17 @@ function performEnemyAction(sk, onDone) {
       spawnBattleFx(`🦔 -${res.reflectDamage}`, 0.72, 0.26, '#8D6E63', 'crit');
       msg += ` 🦔 尖刺外皮反彈 ${res.reflectDamage} 傷害！`;
     }
+    if (res.bondSurvived) {
+      SoundFX.evolve();
+      triggerHaptic([25, 25, 45]);
+      spawnBattleParticles('heart', 0.28, 0.72, 10);
+      spawnBattleFx('💖 羈絆毅力！', 0.28, 0.48, '#FF5D8F', 'combo');
+      msg = `💖 ${playerPig.name} 為了回應你的愛意，硬是撐住了攻擊！`;
+    }
     setBattleLog(msg);
     renderBattleUI();
-    setTimeout(onDone, 900);
-  }, 240);
+    setTimeout(onDone, battleDelay(900));
+  }, battleDelay(240));
 }
 
 function executePlayerSkill(skill) {
@@ -6843,7 +7405,7 @@ function finishTurnCycle() {
         battle.phase = 'PLAYER_INPUT';
         renderBattleUI();
       }
-    }, 850);
+    }, battleDelay(850));
     return;
   }
 
@@ -6922,10 +7484,10 @@ function handleBattleVictory() {
         state.dexSeen.add(battle.enemy.speciesId);
         battle.phase = 'PLAYER_INPUT';
         SoundFX.oink();
-        setTimeout(() => SoundFX.encounter(), 150);
+        setTimeout(() => SoundFX.encounter(), battleDelay(150));
         renderBattleUI();
         setBattleLog(`⚔️ ${bossTitle}派出了第 ${battle.bossIndex + 1} 隻王牌【${battle.enemy.name}】！`);
-      }, 1350);
+      }, battleDelay(1350));
       return;
     }
 
@@ -6943,7 +7505,7 @@ function handleBattleVictory() {
         SoundFX.evolve();
         renderBattleUI();
         setBattleLog(`👑 緊接著【${nextStage.title}】登場，派出第 1 隻王牌【${battle.enemy.name}】！`);
-      }, 1500);
+      }, battleDelay(1500));
       return;
     }
 
@@ -6956,18 +7518,45 @@ function handleBattleVictory() {
     else if (battle.bossNpc === 'amei') state.chapter2Badge = true;
     else state.chapter1Badge = true;
 
+    state.stats.wins = (state.stats.wins || 0) + 1;
+    if (typeof trackBountyProgress === 'function') trackBountyProgress('win_any', 1);
+    if (typeof checkAchievements === 'function') checkAchievements();
+
     setBattleLog(`🏆 擊敗了${bossTitle}最後的王牌【${battle.enemy.name}】！獲得 ${gainedXp} 經驗值！${lvMsg}${dropStr}`);
-    setTimeout(() => endBattleToMap(true, battle.bossNpc), 1450);
+    setTimeout(() => endBattleToMap(true, battle.bossNpc), battleDelay(1450));
     return;
   }
 
+  state.stats.wins = (state.stats.wins || 0) + 1;
+  if (typeof trackBountyProgress === 'function') {
+    if (!battle.altarKey) trackBountyProgress('win_wild', 1);
+    trackBountyProgress('win_any', 1);
+  }
+  if (typeof checkAchievements === 'function') checkAchievements();
+
   setBattleLog(`${battle.altarKey ? '傳說神獸 ' : '野生'}${battle.enemy.name} 退去或倒下了！獲得 ${gainedXp} 經驗值！${lvMsg}${dropStr}`);
-  setTimeout(() => endBattleToMap(true, false), 1350);
+  setTimeout(() => endBattleToMap(true, false), battleDelay(1350));
 }
 
 function handlePlayerFainted() {
   const aliveIdx = state.party.findIndex(p => p.hp > 0);
   if (aliveIdx >= 0) {
+    if (state.battleAuto) {
+      let bestIdx = aliveIdx;
+      let bestRatio = -1;
+      state.party.forEach((p, idx) => {
+        if (p.hp > 0) {
+          const ratio = p.hp / Math.max(1, p.maxHp);
+          if (ratio > bestRatio) { bestRatio = ratio; bestIdx = idx; }
+        }
+      });
+      state.activeIndex = bestIdx;
+      SoundFX.oink();
+      setBattleLog(`🤖 自動換手：派出【${state.party[bestIdx].name}】上場接戰！`);
+      battle.phase = 'PLAYER_INPUT';
+      renderBattleUI();
+      return;
+    }
     setBattleLog(`${getLeadPiggy().name} 累倒了！請從「切換 / 回復」派出下一隻夥伴！`);
     battle.phase = 'PLAYER_INPUT';
     renderBattleUI();
@@ -7016,7 +7605,7 @@ function handlePlayerFainted() {
       player.path = [];
       player.trail = [];
       endBattleToMap(false, false);
-    }, 1200);
+    }, battleDelay(1200));
   }
 }
 
@@ -7056,13 +7645,21 @@ document.getElementById('btn-catch').addEventListener('click', () => {
         battle.sentToRanchMsg = `🏡 已將新夥伴【${shinyPrefix}${newPig.name}】傳送回新手村的豬豬牧場！`;
         setBattleLog(`🏡 成功收服了【${shinyPrefix}${newPig.name}】！已將新夥伴傳送回新手村的豬豬牧場！`);
       }
+      state.stats.catches = (state.stats.catches || 0) + 1;
+      state.stats.wins = (state.stats.wins || 0) + 1;
+      if (typeof trackBountyProgress === 'function') {
+        if (!battle.altarKey) trackBountyProgress('catch_wild', 1);
+        trackBountyProgress('win_any', 1);
+      }
+      if (typeof checkAchievements === 'function') checkAchievements();
+
       battle.phase = 'END';
-      setTimeout(() => endBattleToMap(true, false), 1450);
+      setTimeout(() => endBattleToMap(true, false), battleDelay(1450));
     } else {
       setBattleLog(`💨 啊！${battle.enemy.name} 吃完松露後又精神抖擻地跳出來了！`);
-      setTimeout(() => runEnemyTurn(), 850);
+      setTimeout(() => runEnemyTurn(), battleDelay(850));
     }
-  }, 1150);
+  }, battleDelay(1150));
 });
 
 document.getElementById('btn-flee').addEventListener('click', () => {
@@ -7070,7 +7667,7 @@ document.getElementById('btn-flee').addEventListener('click', () => {
   SoundFX.tap();
   setBattleLog('順利溜走了！');
   battle.phase = 'END';
-  setTimeout(() => endBattleToMap(false, false), 380);
+  setTimeout(() => endBattleToMap(false, false), battleDelay(380));
 });
 
 function showChapterClearModal(bossNpc) {
@@ -7137,6 +7734,9 @@ function showChapterClearModal(bossNpc) {
 }
 
 function endBattleToMap(defeatedOrCaught, clearedBossNpc = false) {
+  clearTimeout(autoBattleTimer);
+  autoBattleTimer = null;
+
   if (defeatedOrCaught && battle.activeWildRef) {
     battle.activeWildRef.active = false;
     battle.activeWildRef.respawnTimer = 6.5;
@@ -7154,11 +7754,13 @@ function endBattleToMap(defeatedOrCaught, clearedBossNpc = false) {
   battle.altarKey = null;
 
   state.mode = 'EXPLORE';
+  ChiptuneBGM.syncTrack();
   document.getElementById('battle-screen').classList.add('hidden');
   document.getElementById('explore-screen').classList.remove('hidden');
   updateExploreHud();
   refreshTitleScreen();
   saveGameState(true);
+  if (typeof checkAchievements === 'function') checkAchievements();
 
   if (battle.sentToRanchMsg) {
     const msg = battle.sentToRanchMsg;
@@ -7188,9 +7790,10 @@ function updateAndDrawBattle(dt, time) {
 
   ctx.clearRect(0, 0, w, h);
 
+  const animDt = state.battleSpeed2x ? dt * 2 : dt;
   let shakeX = 0, shakeY = 0;
   if (battle.shakeTime > 0) {
-    battle.shakeTime = Math.max(0, battle.shakeTime - dt);
+    battle.shakeTime = Math.max(0, battle.shakeTime - animDt);
     const mag = battle.shakeIntensity * (battle.shakeTime / 0.35);
     shakeX = (Math.random() - 0.5) * 2 * Math.min(battle.shakeIntensity, mag);
     shakeY = (Math.random() - 0.5) * 2 * Math.min(battle.shakeIntensity, mag);
@@ -7394,8 +7997,8 @@ function updateAndDrawBattle(dt, time) {
   ctx.ellipse(playerX, playerY + 32, 66, 17, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  if (battle.enemyFlash > 0) battle.enemyFlash = Math.max(0, battle.enemyFlash - dt * 4);
-  if (battle.playerFlash > 0) battle.playerFlash = Math.max(0, battle.playerFlash - dt * 4);
+  if (battle.enemyFlash > 0) battle.enemyFlash = Math.max(0, battle.enemyFlash - animDt * 4);
+  if (battle.playerFlash > 0) battle.playerFlash = Math.max(0, battle.playerFlash - animDt * 4);
 
   if (battle.enemy && battle.enemy.hp > 0) {
     if (battle.enemyFlash === 0 || Math.floor(battle.enemyFlash * 16) % 2 === 0) {
@@ -7419,7 +8022,7 @@ function updateAndDrawBattle(dt, time) {
   }
 
   if (battle.truffleAnim) {
-    battle.truffleAnim.t += dt;
+    battle.truffleAnim.t += animDt;
     const t = battle.truffleAnim.t;
     let tx = enemyX, ty = enemyY, rot = 0;
     if (t < 0.45) {
@@ -7444,10 +8047,10 @@ function updateAndDrawBattle(dt, time) {
 
   for (let i = battle.particles.length - 1; i >= 0; i--) {
     const pt = battle.particles[i];
-    pt.life -= dt;
+    pt.life -= animDt;
     if (pt.life <= 0) { battle.particles.splice(i, 1); continue; }
-    pt.xRatio += (pt.vx * dt) / w;
-    pt.yRatio += (pt.vy * dt) / h;
+    pt.xRatio += (pt.vx * animDt) / w;
+    pt.yRatio += (pt.vy * animDt) / h;
     const alpha = pt.life < 0.3 ? pt.life / 0.3 : 1;
     ctx.save();
     ctx.globalAlpha = alpha;
@@ -7486,7 +8089,7 @@ function updateAndDrawBattle(dt, time) {
 
   for (let i = battle.fxQueue.length - 1; i >= 0; i--) {
     const fx = battle.fxQueue[i];
-    fx.life -= dt;
+    fx.life -= animDt;
     if (fx.life <= 0) { battle.fxQueue.splice(i, 1); continue; }
     const progress = 1 - fx.life / fx.maxLife;
     const alpha = fx.life < 0.28 ? fx.life / 0.28 : 1;
@@ -7611,11 +8214,17 @@ function buildStarterPicker() {
       document.getElementById('starter-modal').classList.add('hidden');
       updateExploreHud();
       saveGameState(true);
+      if (typeof checkAchievements === 'function') checkAchievements();
       const tr = TRAITS_DB[starter.trait];
       showToast(`🐷 與【${tr.icon}${tr.name}】的 ${sp.name} 出發探索吧！`);
     });
     grid.appendChild(card);
   });
+}
+
+function renderAffectionHearts(aff = 0) {
+  const n = Math.max(0, Math.min(5, Math.floor(aff || 0)));
+  return '❤️'.repeat(n) + '🤍'.repeat(5 - n);
 }
 
 let forcedSwitchMode = false;
@@ -7654,6 +8263,7 @@ function openPartyModal(forceSwitch = false) {
           ${acc ? `<span class="accessory-pill">${acc.icon} ${acc.name}</span>` : ''}
           ${held ? `<span class="held-item-pill" title="${held.desc}">${held.icon} ${held.name}</span>` : ''}
           <span class="tabular-nums" style="font-size:12px;color:var(--ink-muted);">Lv.${pig.level}</span>
+          <span class="affection-hearts-inline" title="親密度 ${pig.affection || 0}/5">${renderAffectionHearts(pig.affection || 0)}</span>
         </div>
         <div class="hud-hp-track" style="width:100%;max-width:140px;margin-bottom:3px;">
           <div class="hud-hp-fill" style="width:${Math.round((pig.hp/pig.maxHp)*100)}%;"></div>
@@ -7669,6 +8279,16 @@ function openPartyModal(forceSwitch = false) {
     const actions = row.querySelector('.party-actions');
 
     if (state.mode !== 'BATTLE') {
+      const petBtn = document.createElement('button');
+      petBtn.type = 'button';
+      petBtn.className = 'mini-action-btn pet';
+      petBtn.textContent = '💕 互動撫摸';
+      petBtn.addEventListener('click', () => {
+        SoundFX.tap();
+        openPettingModal(pig.uid);
+      });
+      actions.appendChild(petBtn);
+
       const dojoBtn = document.createElement('button');
       dojoBtn.type = 'button';
       dojoBtn.className = 'mini-action-btn dojo';
@@ -7740,6 +8360,7 @@ function openPartyModal(forceSwitch = false) {
       const hRes = applyHealingWithTrait(pig, 28);
       pig.status = null;
       SoundFX.heal();
+      if (typeof trackBountyProgress === 'function') trackBountyProgress('use_apple', 1);
       updateExploreHud();
       saveGameState(true);
       if (state.mode === 'BATTLE') {
@@ -7747,7 +8368,7 @@ function openPartyModal(forceSwitch = false) {
         setBattleLog(`🍯 使用蜂蜜蘋果！${pig.name} 回復了 ${hRes.healAmount} 點體力${hRes.boosted ? `（${hRes.traitIcon} ${hRes.traitName}加成）` : ''}！`);
         modal.classList.add('hidden');
         battle.phase = 'ANIMATING';
-        setTimeout(() => runEnemyTurn(), 850);
+        setTimeout(() => runEnemyTurn(), battleDelay(850));
       } else {
         if (hRes.boosted) showToast(`${hRes.traitIcon} ${hRes.traitName}發動！${pig.name} 額外回復體力（共 +${hRes.healAmount}）！`);
         openPartyModal(false);
@@ -7771,7 +8392,7 @@ function openPartyModal(forceSwitch = false) {
           setBattleLog(`上吧，【${pig.name}】！`);
           if (!forcedSwitchMode) {
             battle.phase = 'ANIMATING';
-            setTimeout(() => runEnemyTurn(), 850);
+            setTimeout(() => runEnemyTurn(), battleDelay(850));
           } else {
             battle.phase = 'PLAYER_INPUT';
             renderBattleUI();
@@ -7801,7 +8422,8 @@ let activeRanchTab = 'team';
 
 function syncRanchActors() {
   const prevMap = new Map(ranchActors.map(a => [a.uid, a]));
-  ranchActors = state.ranchPigs.map((pig, i) => {
+  const displayPigs = state.ranchPigs.length > 0 ? state.ranchPigs : state.party;
+  ranchActors = displayPigs.map((pig, i) => {
     const old = prevMap.get(pig.uid);
     if (old) {
       old.pig = pig;
@@ -7816,6 +8438,9 @@ function syncRanchActors() {
       yRatio: ry,
       targetXRatio: rx,
       targetYRatio: ry,
+      targetFurnId: null,
+      activeFurnId: null,
+      furnHeartTimer: 0,
       facing: i % 2 === 0 ? 1 : -1,
       waitTimer: 0.8 + i * 0.6,
       jumpTimer: 0
@@ -7831,19 +8456,31 @@ function updateRanchDigBadge() {
 }
 
 function switchRanchTab(tabName) {
-  activeRanchTab = tabName === 'dig' ? 'dig' : 'team';
+  activeRanchTab = (tabName === 'dig' || tabName === 'decor') ? tabName : 'team';
   const teamBtn = document.getElementById('ranch-tab-btn-team');
+  const decorBtn = document.getElementById('ranch-tab-btn-decor');
   const digBtn = document.getElementById('ranch-tab-btn-dig');
   const teamPane = document.getElementById('ranch-tab-team');
+  const decorPane = document.getElementById('ranch-tab-decor');
   const digPane = document.getElementById('ranch-tab-dig');
+  const stageWrap = document.getElementById('ranch-stage-wrap');
 
+  const isTeam = activeRanchTab === 'team';
+  const isDecor = activeRanchTab === 'decor';
   const isDig = activeRanchTab === 'dig';
-  teamBtn.classList.toggle('active', !isDig);
+
+  teamBtn.classList.toggle('active', isTeam);
+  if (decorBtn) decorBtn.classList.toggle('active', isDecor);
   digBtn.classList.toggle('active', isDig);
-  teamBtn.setAttribute('aria-selected', !isDig ? 'true' : 'false');
+
+  teamBtn.setAttribute('aria-selected', isTeam ? 'true' : 'false');
+  if (decorBtn) decorBtn.setAttribute('aria-selected', isDecor ? 'true' : 'false');
   digBtn.setAttribute('aria-selected', isDig ? 'true' : 'false');
-  teamPane.classList.toggle('hidden', isDig);
+
+  teamPane.classList.toggle('hidden', !isTeam);
+  if (decorPane) decorPane.classList.toggle('hidden', !isDecor);
   digPane.classList.toggle('hidden', !isDig);
+  if (stageWrap) stageWrap.classList.toggle('hidden', isDig);
 
   if (isDig) {
     if (!state.digBoard && state.digAttempts > 0) {
@@ -7851,6 +8488,9 @@ function switchRanchTab(tabName) {
     } else {
       renderRanchDigTab();
     }
+  } else if (isDecor) {
+    renderRanchDecorTab();
+    resizeCanvases();
   } else {
     renderRanchLists();
     resizeCanvases();
@@ -7861,10 +8501,203 @@ document.getElementById('ranch-tab-btn-team').addEventListener('click', () => {
   SoundFX.tap();
   switchRanchTab('team');
 });
+const ranchDecorTabBtn = document.getElementById('ranch-tab-btn-decor');
+if (ranchDecorTabBtn) {
+  ranchDecorTabBtn.addEventListener('click', () => {
+    SoundFX.tap();
+    switchRanchTab('decor');
+  });
+}
 document.getElementById('ranch-tab-btn-dig').addEventListener('click', () => {
   SoundFX.tap();
   switchRanchTab('dig');
 });
+
+function renderRanchDecorTab() {
+  const walletEl = document.getElementById('ranch-decor-wallet');
+  const listEl = document.getElementById('ranch-decor-list');
+  if (!walletEl || !listEl) return;
+
+  const goldCount = state.bag.heldItems?.gold_truffle || 0;
+  walletEl.innerHTML = `
+    <span>🌰 野生松露 ×${state.bag.wildTruffles}</span>
+    <span>🍄 黃金松露 ×${goldCount}</span>
+    <span>🛋️ 已擺放 ${(state.ranchFurniturePlaced || []).length}/${RANCH_FURNITURE_ORDER.length}</span>
+  `;
+
+  listEl.innerHTML = '';
+  RANCH_FURNITURE_ORDER.forEach(fid => {
+    const f = RANCH_FURNITURE_DB[fid];
+    if (!f) return;
+    const owned = (state.ranchFurnitureOwned || []).includes(fid);
+    const placed = (state.ranchFurniturePlaced || []).includes(fid);
+    const needWild = f.cost.wildTruffles || 0;
+    const needGold = f.cost.goldTruffle || 0;
+    const canAfford = state.bag.wildTruffles >= needWild && goldCount >= needGold;
+
+    const costTags = [];
+    if (needWild > 0) costTags.push(`🌰×${needWild}`);
+    if (needGold > 0) costTags.push(`🍄黃金松露×${needGold}`);
+
+    const card = document.createElement('div');
+    card.className = 'ranch-furniture-card' + (placed ? ' placed' : '');
+    card.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <div style="font-size:14.5px;font-weight:900;">${f.icon} ${f.name}</div>
+        <span style="font-size:11.5px;font-weight:800;color:${owned ? '#2D7A47' : 'var(--ink-muted)'};">
+          ${placed ? '✨ 牧場擺放中' : owned ? '📦 已購買收起' : `售價：${costTags.join(' ＋ ')}`}
+        </span>
+      </div>
+      <div style="font-size:12px;font-weight:700;color:var(--ink-muted);line-height:1.45;">${f.desc}</div>
+      <div style="display:flex;justify-content:flex-end;">
+        <button type="button" class="mini-action-btn ${placed ? '' : owned ? 'lead' : 'heal'}" ${!owned && !canAfford ? 'disabled' : ''}>
+          ${placed ? '收起家具' : owned ? '✨ 擺放到草地' : canAfford ? `購買並擺放 (${costTags.join(' ')})` : '松露材料不足'}
+        </button>
+      </div>
+    `;
+    card.querySelector('button').addEventListener('click', () => {
+      if (!owned) {
+        if (!canAfford) return;
+        state.bag.wildTruffles -= needWild;
+        if (needGold > 0) state.bag.heldItems.gold_truffle -= needGold;
+        state.ranchFurnitureOwned.push(fid);
+        state.ranchFurniturePlaced.push(fid);
+        SoundFX.catchWin();
+        triggerHaptic([25, 30, 45]);
+        if (typeof checkAchievements === 'function') checkAchievements();
+        showToast(`🛋️ 購買並擺放了【${f.icon} ${f.name}】！快看上面的牧場夥伴們！`);
+      } else if (placed) {
+        state.ranchFurniturePlaced = state.ranchFurniturePlaced.filter(id => id !== fid);
+        ranchActors.forEach(a => {
+          if (a.activeFurnId === fid) a.activeFurnId = null;
+          if (a.targetFurnId === fid) a.targetFurnId = null;
+        });
+        SoundFX.tap();
+        showToast(`📦 已將【${f.name}】暫時收起。`);
+      } else {
+        state.ranchFurniturePlaced.push(fid);
+        SoundFX.heal();
+        showToast(`✨ 已在牧場草地擺上【${f.icon} ${f.name}】！`);
+      }
+      updateExploreHud();
+      saveGameState(true);
+      renderRanchDecorTab();
+    });
+    listEl.appendChild(card);
+  });
+}
+
+function drawRanchFurniture(ctx, w, h, time, nightNow) {
+  const placed = state.ranchFurniturePlaced || [];
+  placed.forEach(fid => {
+    const f = RANCH_FURNITURE_DB[fid];
+    if (!f) return;
+    const fx = f.xRatio * w;
+    const fy = f.yRatio * h;
+
+    ctx.save();
+    if (fid === 'pond') {
+      ctx.fillStyle = '#8B897E';
+      ctx.strokeStyle = '#4A352F';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(fx, fy + 4, 34, 15, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      const waterGrad = ctx.createRadialGradient(fx - 6, fy, 4, fx, fy + 3, 30);
+      waterGrad.addColorStop(0, nightNow ? '#5BC0E8' : '#96E8FF');
+      waterGrad.addColorStop(1, nightNow ? '#2B6E90' : '#4BA8D4');
+      ctx.fillStyle = waterGrad;
+      ctx.beginPath();
+      ctx.ellipse(fx, fy + 3, 28, 11.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+      ctx.lineWidth = 1.4;
+      const rPulse = 10 + ((time * 12) % 14);
+      ctx.beginPath();
+      ctx.ellipse(fx, fy + 3, rPulse, rPulse * 0.4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (fid === 'trampoline') {
+      ctx.strokeStyle = '#4A352F';
+      ctx.lineWidth = 2;
+      [-20, 0, 20].forEach(lx => {
+        ctx.beginPath();
+        ctx.moveTo(fx + lx, fy + 4);
+        ctx.lineTo(fx + lx, fy + 14);
+        ctx.stroke();
+      });
+      ctx.fillStyle = '#FF7B54';
+      ctx.beginPath();
+      ctx.ellipse(fx, fy + 2, 28, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#FFE484';
+      ctx.beginPath();
+      ctx.ellipse(fx, fy + 1, 21, 8.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (fid === 'campfire') {
+      const glow = ctx.createRadialGradient(fx, fy - 4, 4, fx, fy - 4, 38);
+      glow.addColorStop(0, 'rgba(255, 180, 75, 0.45)');
+      glow.addColorStop(1, 'rgba(255, 150, 50, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(fx, fy - 4, 38, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#4A352F';
+      ctx.lineWidth = 1.8;
+      ctx.fillStyle = '#8C5E3C';
+      ctx.beginPath(); ctx.roundRect(fx - 14, fy + 1, 28, 6, 3); ctx.fill(); ctx.stroke();
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2;
+        ctx.fillStyle = '#9A948A';
+        ctx.beginPath();
+        ctx.arc(fx + Math.cos(ang) * 15, fy + 4 + Math.sin(ang) * 5, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      const flicker = Math.sin(time * 12) * 2.5;
+      ctx.fillStyle = '#FF6F3C';
+      ctx.beginPath();
+      ctx.moveTo(fx - 9, fy + 2);
+      ctx.quadraticCurveTo(fx - 10, fy - 14, fx + flicker * 0.4, fy - 20 - flicker * 0.5);
+      ctx.quadraticCurveTo(fx + 10, fy - 14, fx + 9, fy + 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#FFD95A';
+      ctx.beginPath();
+      ctx.moveTo(fx - 5, fy + 2);
+      ctx.quadraticCurveTo(fx - 4, fy - 9, fx + flicker * 0.25, fy - 13);
+      ctx.quadraticCurveTo(fx + 4, fy - 9, fx + 5, fy + 2);
+      ctx.closePath();
+      ctx.fill();
+    } else if (fid === 'truffle_pillow') {
+      ctx.fillStyle = 'rgba(59, 46, 42, 0.16)';
+      ctx.beginPath();
+      ctx.ellipse(fx, fy + 11, 28, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#4A352F';
+      ctx.lineWidth = 2;
+      ctx.fillStyle = '#B87A4E';
+      ctx.beginPath();
+      ctx.ellipse(fx, fy + 2, 26, 13, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#FFF3DF';
+      ctx.beginPath();
+      ctx.ellipse(fx - 5, fy - 1, 7, 4, -0.2, 0, Math.PI * 2);
+      ctx.ellipse(fx + 8, fy + 3, 5, 3, 0.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  });
+}
 
 function openRanchModal() {
   player.path = [];
@@ -7972,6 +8805,8 @@ function updateAndDrawRanch(dt, time) {
   }
   ctx.restore();
 
+  drawRanchFurniture(ctx, w, h, time, nightNow);
+
   if (ranchActors.length === 0) {
     ctx.fillStyle = nightNow ? 'rgba(255,253,248,0.85)' : 'rgba(59,46,42,0.58)';
     ctx.font = '700 13px "PingFang TC", sans-serif';
@@ -7979,28 +8814,76 @@ function updateAndDrawRanch(dt, time) {
     ctx.fillText('牧場裡目前空空的，去野外收服更多夥伴吧！', w * 0.5, h * 0.72);
   }
 
+  const placedFurn = state.ranchFurniturePlaced || [];
   ranchActors.forEach((a, idx) => {
     if (a.jumpTimer > 0) a.jumpTimer = Math.max(0, a.jumpTimer - dt);
     const dx = a.targetXRatio - a.xRatio;
     const dy = a.targetYRatio - a.yRatio;
     const dist = Math.hypot(dx, dy);
     if (dist > 0.01) {
-      const spd = 0.08;
+      a.activeFurnId = null;
+      const spd = 0.09;
       a.xRatio += (dx / dist) * spd * dt;
       a.yRatio += (dy / dist) * spd * dt;
       if (Math.abs(dx) > 0.002) a.facing = dx > 0 ? 1 : -1;
     } else {
+      a.activeFurnId = a.targetFurnId || null;
       a.waitTimer -= dt;
+      if (a.activeFurnId === 'truffle_pillow') {
+        a.furnHeartTimer = (a.furnHeartTimer || 0) - dt;
+        if (a.furnHeartTimer <= 0) {
+          a.furnHeartTimer = 1.25;
+          ranchHearts.push({
+            x: a.xRatio * w + (Math.random() - 0.5) * 18,
+            y: a.yRatio * h - 18,
+            vy: -20,
+            life: 0.95
+          });
+        }
+      }
       if (a.waitTimer <= 0) {
-        a.targetXRatio = 0.14 + Math.random() * 0.72;
-        a.targetYRatio = 0.55 + Math.random() * 0.32;
-        a.waitTimer = 1.6 + Math.random() * 2.4;
+        a.activeFurnId = null;
+        if (placedFurn.length > 0 && Math.random() < 0.65) {
+          const pickId = placedFurn[Math.floor(Math.random() * placedFurn.length)];
+          const f = RANCH_FURNITURE_DB[pickId];
+          if (f) {
+            a.targetFurnId = pickId;
+            a.targetXRatio = pickId === 'campfire' ? f.xRatio + (idx % 2 === 0 ? -0.07 : 0.07) : f.xRatio;
+            a.targetYRatio = pickId === 'campfire' ? f.yRatio + 0.06 : f.yRatio - 0.01;
+            a.waitTimer = 2.8 + Math.random() * 2.2;
+          }
+        } else {
+          a.targetFurnId = null;
+          a.targetXRatio = 0.14 + Math.random() * 0.72;
+          a.targetYRatio = 0.55 + Math.random() * 0.32;
+          a.waitTimer = 1.6 + Math.random() * 2.2;
+        }
       }
     }
-    const jumpY = a.jumpTimer > 0 ? Math.sin((a.jumpTimer / 0.52) * Math.PI) * 18 : 0;
-    drawPiggy(ctx, a.pig.speciesId, a.xRatio * w, a.yRatio * h - jumpY, 0.76, {
+
+    let extraY = a.jumpTimer > 0 ? Math.sin((a.jumpTimer / 0.52) * Math.PI) * 18 : 0;
+    let happyPet = false;
+    if (a.activeFurnId === 'trampoline') {
+      extraY += Math.abs(Math.sin(time * 5.2 + idx * 0.9)) * 26;
+      happyPet = true;
+    } else if (a.activeFurnId === 'pond') {
+      extraY += Math.sin(time * 4.5 + idx) * 2.5;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+      ctx.lineWidth = 1.6;
+      const spl = 14 + ((time * 18 + idx * 5) % 10);
+      ctx.beginPath();
+      ctx.ellipse(a.xRatio * w, a.yRatio * h + 10, spl, spl * 0.38, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    } else if (a.activeFurnId === 'truffle_pillow') {
+      happyPet = true;
+    }
+
+    drawPiggy(ctx, a.pig.speciesId, a.xRatio * w, a.yRatio * h - extraY, 0.76, {
       time, facing: a.facing, phase: idx * 1.1,
-      isShiny: a.pig.isShiny, accessory: a.pig.accessory, nightMode: nightNow
+      isShiny: a.pig.isShiny, accessory: a.pig.accessory, nightMode: nightNow,
+      happyPet
     });
   });
 
@@ -8050,6 +8933,7 @@ function buildRanchPigCard(pig, inParty, idx) {
           ${acc ? `<span class="accessory-pill">${acc.icon} ${acc.name}</span>` : ''}
           ${held ? `<span class="held-item-pill">${held.icon} ${held.name}</span>` : ''}
           <span class="tabular-nums" style="font-size:12px;color:var(--ink-muted);">Lv.${pig.level}</span>
+          <span class="affection-hearts-inline" title="親密度 ${pig.affection || 0}/5">${renderAffectionHearts(pig.affection || 0)}</span>
         </div>
         <div class="tabular-nums" style="font-size:11px;color:var(--ink-muted);font-weight:700;">
           HP ${pig.hp}/${pig.maxHp} · 攻${pig.atk} 防${pig.def} 速${pig.spd} · EXP ${pig.xp}/${pig.xpNext}${isLead ? ' · 領隊' : ''}
@@ -8124,6 +9008,16 @@ function buildRanchPigCard(pig, inParty, idx) {
     });
     actions.appendChild(joinBtn);
   }
+
+  const petBtn = document.createElement('button');
+  petBtn.type = 'button';
+  petBtn.className = 'mini-action-btn pet';
+  petBtn.textContent = '💕 互動撫摸';
+  petBtn.addEventListener('click', () => {
+    SoundFX.tap();
+    openPettingModal(pig.uid);
+  });
+  actions.appendChild(petBtn);
 
   const dojoBtn = document.createElement('button');
   dojoBtn.type = 'button';
@@ -8287,6 +9181,9 @@ function startNewDigBoard(silent = false) {
   }
   state.digAttempts -= 1;
   state.digBoard = createNewDigBoard();
+  state.stats.digs = (state.stats.digs || 0) + 1;
+  if (typeof trackBountyProgress === 'function') trackBountyProgress('ranch_dig', 1);
+  if (typeof checkAchievements === 'function') checkAchievements();
   updateRanchDigBadge();
   updateExploreHud();
   saveGameState(true);
@@ -8746,6 +9643,10 @@ function cookRecipe(recipeId) {
     pig.accessory = rec.accessory;
   }
 
+  state.stats.cooks = (state.stats.cooks || 0) + 1;
+  if (typeof trackBountyProgress === 'function') trackBountyProgress('cook_recipe', 1);
+  if (typeof checkAchievements === 'function') checkAchievements();
+
   SoundFX.evolve();
   triggerHaptic([30, 25, 50]);
   updateExploreHud();
@@ -9063,6 +9964,575 @@ function toggleDayNight() {
     : '☀️ 已切換為白天模式！陽光暖暖灑落七大奇幻地圖！');
 }
 
+/* -------------------------------------------------------------------------
+   9.5 每日懸賞布告欄 & 閃光香薰雷達系統 (v3.0)
+   ------------------------------------------------------------------------- */
+function getTodayDateKey() {
+  return new Date().toDateString();
+}
+
+function ensureDailyBounties() {
+  const today = getTodayDateKey();
+  if (state.bounties && state.bounties.date === today && Array.isArray(state.bounties.tasks) && state.bounties.tasks.length === 3) {
+    return;
+  }
+  const pool = [...DAILY_BOUNTIES_POOL];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  state.bounties = {
+    date: today,
+    tasks: pool.slice(0, 3).map(t => ({
+      id: t.id,
+      title: t.title,
+      desc: t.desc,
+      eventType: t.eventType,
+      target: t.target,
+      progress: 0,
+      claimed: false,
+      reward: { ...t.reward }
+    }))
+  };
+}
+
+function updateBountyBadgeUI() {
+  ensureDailyBounties();
+  const hasReady = (state.bounties.tasks || []).some(t => !t.claimed && t.progress >= t.target);
+  const dot = document.getElementById('bounty-ready-dot');
+  if (dot) dot.classList.toggle('hidden', !hasReady);
+}
+
+function trackBountyProgress(eventType, amount = 1) {
+  ensureDailyBounties();
+  let changed = false;
+  let newlyCompleted = null;
+  state.bounties.tasks.forEach(t => {
+    if (t.eventType === eventType && !t.claimed && t.progress < t.target) {
+      t.progress = Math.min(t.target, t.progress + amount);
+      changed = true;
+      if (t.progress >= t.target) newlyCompleted = t;
+    }
+  });
+  if (changed) {
+    updateBountyBadgeUI();
+    if (newlyCompleted) {
+      showToast(`📋 每日懸賞【${newlyCompleted.title}】已達成！可前往布告欄領取獎勵！`);
+    }
+    const bountyModal = document.getElementById('bounty-modal');
+    if (bountyModal && !bountyModal.classList.contains('hidden')) {
+      renderBountyModal();
+    }
+    saveGameState(true);
+  }
+}
+
+let lastRadarText = '';
+function updateShinyRadarUI() {
+  const pill = document.getElementById('shiny-radar-pill');
+  if (!pill) return;
+  const remMs = (state.shinyIncenseUntil || 0) - Date.now();
+  if (remMs > 0) {
+    const totalSec = Math.ceil(remMs / 1000);
+    const mm = String(Math.floor(totalSec / 60)).padStart(2, '0');
+    const ss = String(totalSec % 60).padStart(2, '0');
+    const txt = `✨ 閃光雷達倒數中（${mm}:${ss}）`;
+    if (txt !== lastRadarText) {
+      lastRadarText = txt;
+      pill.textContent = txt;
+    }
+    pill.classList.remove('hidden');
+  } else {
+    if (state.shinyIncenseUntil > 0) {
+      state.shinyIncenseUntil = 0;
+      lastRadarText = '';
+    }
+    pill.classList.add('hidden');
+  }
+}
+
+function useShinyIncense() {
+  if ((state.bag.shinyIncense || 0) <= 0) {
+    showToast('🌸 背包內沒有閃光香薰！完成每日懸賞任務即可獲得喔！');
+    return;
+  }
+  state.bag.shinyIncense -= 1;
+  state.shinyIncenseUntil = Date.now() + SHINY_INCENSE_INFO.durationSec * 1000;
+  SoundFX.evolve();
+  triggerHaptic([25, 25, 45]);
+  updateShinyRadarUI();
+  updateExploreHud();
+  renderBountyModal();
+  saveGameState(true);
+  showToast('✨ 已點燃【閃光香薰】！10 分鐘內野外遇見 ✨異色夥伴機率大幅提升至 20%！');
+}
+
+function claimBountyReward(taskIdx) {
+  ensureDailyBounties();
+  const task = state.bounties.tasks[taskIdx];
+  if (!task || task.claimed || task.progress < task.target) return;
+  task.claimed = true;
+
+  const rw = task.reward || {};
+  let rewardMsg = rw.label || '獎勵';
+  if (rw.type === 'shinyIncense') {
+    state.bag.shinyIncense = (state.bag.shinyIncense || 0) + (rw.qty || 1);
+  } else if (rw.type === 'evoStone') {
+    const stId = EVO_STONE_ORDER[Math.floor(Math.random() * EVO_STONE_ORDER.length)];
+    const st = EVO_STONES_DB[stId];
+    state.bag.evoStones[stId] = (state.bag.evoStones[stId] || 0) + (rw.qty || 1);
+    if (st) rewardMsg = `${st.icon} ${st.name} ×${rw.qty || 1}`;
+  } else if (rw.type === 'heldItem') {
+    const itemId = rw.id || 'gold_truffle';
+    state.bag.heldItems[itemId] = (state.bag.heldItems[itemId] || 0) + (rw.qty || 1);
+  } else if (rw.type) {
+    state.bag[rw.type] = (state.bag[rw.type] || 0) + (rw.qty || 1);
+  }
+
+  state.stats.bounties = (state.stats.bounties || 0) + 1;
+  SoundFX.catchWin();
+  triggerHaptic([25, 30, 50]);
+  updateBountyBadgeUI();
+  updateExploreHud();
+  checkAchievements();
+  renderBountyModal();
+  saveGameState(true);
+  showToast(`🎁 已領取懸賞獎勵：【${rewardMsg}】！`);
+}
+
+function renderBountyModal() {
+  ensureDailyBounties();
+  const d = new Date();
+  const dateLabel = document.getElementById('bounty-date-label');
+  if (dateLabel) {
+    dateLabel.textContent = `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')} · 每日 00:00 自動刷新 3 項任務`;
+  }
+
+  const incenseCard = document.getElementById('bounty-incense-card');
+  if (incenseCard) {
+    const count = state.bag.shinyIncense || 0;
+    const remMs = Math.max(0, (state.shinyIncenseUntil || 0) - Date.now());
+    const active = remMs > 0;
+    const totalSec = Math.ceil(remMs / 1000);
+    const mm = String(Math.floor(totalSec / 60)).padStart(2, '0');
+    const ss = String(totalSec % 60).padStart(2, '0');
+
+    incenseCard.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <div style="font-size:14.5px;font-weight:900;color:#7B3E00;">${SHINY_INCENSE_INFO.icon} ${SHINY_INCENSE_INFO.name} ×${count}</div>
+        <span style="font-size:11.5px;font-weight:800;color:${active ? '#8A1C46' : 'var(--ink-muted)'};">
+          ${active ? `✨ 閃光雷達啟動中（${mm}:${ss}）` : '異色保底雷達尚未啟動'}
+        </span>
+      </div>
+      <div style="font-size:12px;font-weight:700;color:var(--ink-muted);line-height:1.45;">${SHINY_INCENSE_INFO.desc}</div>
+      <button type="button" class="cook-btn" id="btn-use-shiny-incense" ${count <= 0 ? 'disabled' : ''}>
+        ${count > 0 ? (active ? '🌸 追加點燃閃光香薰（重置 10 分鐘）' : '🌸 使用閃光香薰（10 分鐘 20% 異色）') : '🌸 閃光香薰已用完（完成每日懸賞可獲得）'}
+      </button>
+    `;
+    const useBtn = incenseCard.querySelector('#btn-use-shiny-incense');
+    if (useBtn) useBtn.addEventListener('click', useShinyIncense);
+  }
+
+  const list = document.getElementById('bounty-list');
+  if (!list) return;
+  list.innerHTML = '';
+  state.bounties.tasks.forEach((task, idx) => {
+    const done = task.progress >= task.target;
+    const pct = Math.min(100, Math.round((task.progress / Math.max(1, task.target)) * 100));
+    const card = document.createElement('div');
+    card.className = 'bounty-card' + (task.claimed ? ' claimed' : done ? ' completed' : '');
+    card.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <div style="font-size:14px;font-weight:900;">${done ? '✅' : '📌'} ${task.title}</div>
+        <span class="tabular-nums" style="font-size:12px;font-weight:800;color:${done ? '#2D7A47' : 'var(--ink-muted)'};">${task.progress}/${task.target}</span>
+      </div>
+      <div style="font-size:12px;font-weight:700;color:var(--ink-muted);">${task.desc}</div>
+      <div class="bounty-progress-track"><div class="bounty-progress-fill" style="width:${pct}%;"></div></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px;">
+        <span style="font-size:12px;font-weight:800;color:#8F5B00;">獎勵：${task.reward?.label || ''}</span>
+        <button type="button" class="mini-action-btn ${done && !task.claimed ? 'heal' : ''}" ${!done || task.claimed ? 'disabled' : ''}>
+          ${task.claimed ? '已領取' : done ? '🎁 領取獎勵' : '進行中'}
+        </button>
+      </div>
+    `;
+    card.querySelector('button').addEventListener('click', () => claimBountyReward(idx));
+    list.appendChild(card);
+  });
+}
+
+function openBountyModal() {
+  player.path = [];
+  player.targetPin = null;
+  SoundFX.tap();
+  renderBountyModal();
+  document.getElementById('bounty-modal').classList.remove('hidden');
+}
+
+/* -------------------------------------------------------------------------
+   9.6 iPhone 專屬「特寫撫摸與親密度系統」(v3.0)
+   ------------------------------------------------------------------------- */
+const pettingCanvas = document.getElementById('petting-canvas');
+const pettingCtx = pettingCanvas ? pettingCanvas.getContext('2d') : null;
+let activePettingUid = null;
+let petProgress = 0;
+let petHappyTimer = 0;
+let petPointerActive = false;
+let petLastPos = null;
+let petLastHapticAt = 0;
+const petHearts = [];
+
+function updatePettingUI() {
+  const pig = findPiggyByUid(activePettingUid);
+  if (!pig) return;
+  const aff = pig.affection || 0;
+  const todayKey = getTodayDateKey();
+  const maxed = aff >= 5;
+  const pettedToday = pig.lastPetDate === todayKey;
+
+  document.getElementById('petting-title').textContent = `💕 互動撫摸 · ${pig.isShiny ? '✨' : ''}${pig.name}`;
+  document.getElementById('petting-hearts-display').textContent = `${renderAffectionHearts(aff)} ${aff}/5`;
+  document.getElementById('petting-daily-status').textContent = maxed
+    ? '💖 已達滿級親密度'
+    : pettedToday
+    ? '✅ 今日親密度已提升 (+1/日)'
+    : '✨ 今日可提升 +1 顆心';
+  document.getElementById('petting-progress-fill').style.width = `${Math.min(100, Math.round(petProgress))}%`;
+
+  const msgEl = document.getElementById('petting-status-msg');
+  if (maxed) {
+    msgEl.textContent = `💖 ${pig.name} 對你的信賴已達最高點！戰鬥時瀕死有 25% 機率發動【羈絆毅力】！`;
+  } else if (pettedToday) {
+    msgEl.textContent = `🩷 ${pig.name} 開心地哼哼撒嬌中！（明天再來撫摸可以繼續增加愛心喔）`;
+  } else if (aff >= 3) {
+    msgEl.textContent = `💕 羈絆毅力已啟用！繼續撫摸累積滿條吧（進度 ${Math.round(petProgress)}%）`;
+  } else {
+    msgEl.textContent = `👆 來回輕輕撫摸牠的頭與臉頰，集滿即可提升親密度！（${Math.round(petProgress)}%）`;
+  }
+}
+
+function openPettingModal(pigUid) {
+  const pig = findPiggyByUid(pigUid);
+  if (!pig) return;
+  activePettingUid = pig.uid;
+  petProgress = 0;
+  petHappyTimer = 0;
+  petPointerActive = false;
+  petLastPos = null;
+  petHearts.length = 0;
+  updatePettingUI();
+  document.getElementById('petting-modal').classList.remove('hidden');
+  resizeCanvases();
+}
+
+function spawnPetHeartAt(lx, ly) {
+  petHearts.push({
+    x: lx + (Math.random() - 0.5) * 28,
+    y: ly - 10 + (Math.random() - 0.5) * 16,
+    vy: -36 - Math.random() * 20,
+    vx: (Math.random() - 0.5) * 22,
+    size: 16 + Math.random() * 8,
+    life: 0.95
+  });
+}
+
+function handlePetStroke(lx, ly, dist) {
+  const pig = findPiggyByUid(activePettingUid);
+  if (!pig) return;
+  petHappyTimer = 0.45;
+  SoundFX.purr();
+  const nowMs = Date.now();
+  if (nowMs - petLastHapticAt >= 180) {
+    petLastHapticAt = nowMs;
+    triggerHaptic(20);
+  }
+  if (Math.random() < 0.55) spawnPetHeartAt(lx, ly);
+
+  const todayKey = getTodayDateKey();
+  const canGain = (pig.affection || 0) < 5 && pig.lastPetDate !== todayKey;
+  if (canGain) {
+    petProgress = Math.min(100, petProgress + Math.min(9, dist * 0.16));
+    if (petProgress >= 100) {
+      petProgress = 0;
+      pig.affection = Math.min(5, (pig.affection || 0) + 1);
+      pig.lastPetDate = todayKey;
+      state.stats.pets = (state.stats.pets || 0) + 1;
+      SoundFX.catchWin();
+      triggerHaptic([25, 30, 50]);
+      for (let i = 0; i < 12; i++) spawnPetHeartAt(lx, ly);
+      trackBountyProgress('pet_partner', 1);
+      checkAchievements();
+      saveGameState(true);
+      showToast(`💖 【${pig.name}】好開心！親密度提升至 ${pig.affection}/5 顆心！`);
+    }
+  } else {
+    petProgress = (petProgress + Math.min(8, dist * 0.14)) % 100;
+  }
+  updatePettingUI();
+}
+
+if (pettingCanvas) {
+  pettingCanvas.addEventListener('pointerdown', (e) => {
+    const rect = pettingCanvas.getBoundingClientRect();
+    const lx = e.clientX - rect.left;
+    const ly = e.clientY - rect.top;
+    petPointerActive = true;
+    petLastPos = { x: lx, y: ly };
+    petHappyTimer = 0.35;
+    SoundFX.purr();
+    triggerHaptic(20);
+    spawnPetHeartAt(lx, ly);
+  });
+  pettingCanvas.addEventListener('pointermove', (e) => {
+    if (!petPointerActive || !petLastPos) return;
+    const rect = pettingCanvas.getBoundingClientRect();
+    const lx = e.clientX - rect.left;
+    const ly = e.clientY - rect.top;
+    const dist = Math.hypot(lx - petLastPos.x, ly - petLastPos.y);
+    if (dist >= 4) {
+      petLastPos = { x: lx, y: ly };
+      handlePetStroke(lx, ly, dist);
+    }
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(evt => {
+    pettingCanvas.addEventListener(evt, () => {
+      petPointerActive = false;
+      petLastPos = null;
+    });
+  });
+}
+
+function updateAndDrawPetting(dt, time) {
+  if (!pettingCanvas || !pettingCtx) return;
+  const pig = findPiggyByUid(activePettingUid);
+  if (!pig) return;
+
+  const rect = pettingCanvas.getBoundingClientRect();
+  const w = rect.width || 360;
+  const h = rect.height || 400;
+  const ctx = pettingCtx;
+  const nightNow = isNightMode();
+
+  if (petHappyTimer > 0) petHappyTimer = Math.max(0, petHappyTimer - dt);
+
+  ctx.clearRect(0, 0, w, h);
+
+  const cx = w * 0.5;
+  const cy = h * 0.56;
+  const glow = ctx.createRadialGradient(cx, cy - 10, 24, cx, cy - 10, Math.min(w, h) * 0.45);
+  glow.addColorStop(0, petHappyTimer > 0 ? 'rgba(255, 192, 218, 0.72)' : 'rgba(255, 244, 214, 0.78)');
+  glow.addColorStop(1, 'rgba(255, 244, 214, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(cx, cy - 10, Math.min(w, h) * 0.45, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.save();
+  ctx.fillStyle = '#B7E29B';
+  ctx.strokeStyle = '#4A352F';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 72, Math.min(130, w * 0.34), 28, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+
+  const scale = Math.max(2.3, Math.min(3.1, Math.min(w, h) / 135));
+  drawPiggy(ctx, pig.speciesId, cx, cy, scale, {
+    time,
+    facing: 1,
+    phase: 0.2,
+    isShiny: pig.isShiny,
+    accessory: pig.accessory,
+    nightMode: nightNow,
+    happyPet: petHappyTimer > 0
+  });
+
+  for (let i = petHearts.length - 1; i >= 0; i--) {
+    const ht = petHearts[i];
+    ht.life -= dt;
+    if (ht.life <= 0) { petHearts.splice(i, 1); continue; }
+    ht.x += ht.vx * dt;
+    ht.y += ht.vy * dt;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, ht.life * 1.2));
+    ctx.font = `${Math.round(ht.size)}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText('🩷', ht.x, ht.y);
+    ctx.restore();
+  }
+}
+
+/* -------------------------------------------------------------------------
+   9.7 成就勳章牆（20 個里程碑）與主角換裝系統 (v3.5)
+   ------------------------------------------------------------------------- */
+function getAchievementMetric(metric) {
+  switch (metric) {
+    case 'steps': return state.stats?.steps || 0;
+    case 'wins': return state.stats?.wins || 0;
+    case 'combos': return state.stats?.combos || 0;
+    case 'digs': return state.stats?.digs || 0;
+    case 'cooks': return state.stats?.cooks || 0;
+    case 'pets': return state.stats?.pets || 0;
+    case 'bounties': return state.stats?.bounties || 0;
+    case 'dexCaught': return state.dexCaught.size;
+    case 'dexShiny': return state.dexShiny.size;
+    case 'badges': return getEarnedBadgeCount();
+    case 'champion': return state.championTrophy ? 1 : 0;
+    case 'furniture': return (state.ranchFurnitureOwned || []).length;
+    case 'maxAffection': {
+      const all = [...state.party, ...state.ranchPigs];
+      return all.reduce((m, p) => Math.max(m, p.affection || 0), 0);
+    }
+    default: return 0;
+  }
+}
+
+const achieveBannerQueue = [];
+let achieveBannerShowing = false;
+function pumpAchievementBannerQueue() {
+  const banner = document.getElementById('achieve-unlock-banner');
+  if (!banner || achieveBannerShowing || achieveBannerQueue.length === 0) return;
+  const ach = achieveBannerQueue.shift();
+  achieveBannerShowing = true;
+  const outfit = ach.rewardOutfit ? OUTFITS_DB[ach.rewardOutfit] : null;
+  banner.innerHTML = `
+    <div style="font-size:26px;flex-shrink:0;">${ach.icon}</div>
+    <div style="min-width:0;flex:1;">
+      <div style="font-size:13px;font-weight:900;color:#7A4900;">🏆 成就解鎖！【${ach.title}】</div>
+      <div style="font-size:11.5px;font-weight:700;color:#5C3A06;margin-top:2px;">
+        ${outfit ? `解鎖主角新外觀：${outfit.icon} ${outfit.name}！` : ach.desc}
+      </div>
+    </div>
+  `;
+  banner.classList.add('show');
+  SoundFX.evolve();
+  triggerHaptic([25, 25, 45]);
+  setTimeout(() => {
+    banner.classList.remove('show');
+    setTimeout(() => {
+      achieveBannerShowing = false;
+      pumpAchievementBannerQueue();
+    }, 280);
+  }, 3100);
+}
+
+function checkAchievements(silent = false) {
+  if (typeof ACHIEVEMENTS_DB === 'undefined') return;
+  let unlockedAny = false;
+  ACHIEVEMENTS_DB.forEach(ach => {
+    if (state.unlockedAchievements.includes(ach.id)) return;
+    if (getAchievementMetric(ach.metric) >= ach.target) {
+      state.unlockedAchievements.push(ach.id);
+      if (ach.rewardOutfit && !state.unlockedOutfits.includes(ach.rewardOutfit)) {
+        state.unlockedOutfits.push(ach.rewardOutfit);
+      }
+      unlockedAny = true;
+      if (!silent) achieveBannerQueue.push(ach);
+    }
+  });
+  if (unlockedAny) {
+    saveGameState(true);
+    if (!silent) pumpAchievementBannerQueue();
+  }
+}
+
+function renderAchievementsModal() {
+  const countEl = document.getElementById('achieve-count');
+  if (countEl) countEl.textContent = state.unlockedAchievements.length;
+
+  const previewCvs = document.getElementById('outfit-preview-canvas');
+  if (previewCvs) {
+    const dpr = window.devicePixelRatio || 1;
+    previewCvs.width = 68 * dpr;
+    previewCvs.height = 68 * dpr;
+    const c = previewCvs.getContext('2d');
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, 68, 68);
+    c.save();
+    c.translate(34, 42);
+    c.scale(1.5, 1.5);
+    drawTrainer(c, 0, 0, 0.3, false, 1, state.selectedOutfit);
+    c.restore();
+  }
+
+  const curOutfit = OUTFITS_DB[state.selectedOutfit] || OUTFITS_DB.default;
+  const previewInfo = document.getElementById('outfit-preview-info');
+  if (previewInfo) {
+    previewInfo.innerHTML = `
+      <div style="font-size:14.5px;font-weight:900;color:var(--ink-main);">${curOutfit.icon} 目前穿搭：${curOutfit.name}</div>
+      <div style="font-size:11.5px;font-weight:700;color:var(--ink-muted);margin-top:3px;line-height:1.4;">${curOutfit.desc}</div>
+    `;
+  }
+
+  const outfitGrid = document.getElementById('outfit-grid');
+  if (outfitGrid) {
+    outfitGrid.innerHTML = '';
+    OUTFIT_ORDER.forEach(oid => {
+      const o = OUTFITS_DB[oid];
+      if (!o) return;
+      const unlocked = state.unlockedOutfits.includes(oid);
+      const selected = state.selectedOutfit === oid;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'outfit-chip' + (selected ? ' selected' : '') + (!unlocked ? ' locked' : '');
+      btn.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;width:100%;">
+          <span>${o.icon} ${o.name}</span>
+          <span style="font-size:10.5px;color:${selected ? '#2D7A47' : 'var(--ink-muted)'};">${selected ? '✔ 穿戴中' : unlocked ? '點擊換裝' : '🔒'}</span>
+        </div>
+        <div style="font-size:10.5px;font-weight:700;color:var(--ink-muted);line-height:1.3;">${unlocked ? o.desc : o.unlockHint}</div>
+      `;
+      btn.addEventListener('click', () => {
+        if (!unlocked) {
+          showToast(`🔒 ${o.unlockHint}`);
+          return;
+        }
+        state.selectedOutfit = oid;
+        SoundFX.catchWin();
+        saveGameState(true);
+        renderAchievementsModal();
+        showToast(`👒 已換上主角外觀【${o.icon} ${o.name}】！`);
+      });
+      outfitGrid.appendChild(btn);
+    });
+  }
+
+  const listEl = document.getElementById('achievements-list');
+  if (listEl) {
+    listEl.innerHTML = '';
+    ACHIEVEMENTS_DB.forEach(ach => {
+      const unlocked = state.unlockedAchievements.includes(ach.id);
+      const curVal = Math.min(ach.target, getAchievementMetric(ach.metric));
+      const outfitReward = ach.rewardOutfit ? OUTFITS_DB[ach.rewardOutfit] : null;
+      const card = document.createElement('div');
+      card.className = 'achieve-card ' + (unlocked ? 'unlocked' : 'locked');
+      card.innerHTML = `
+        <div class="achieve-icon-box">${unlocked ? ach.icon : '🔒'}</div>
+        <div style="min-width:0;flex:1;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+            <strong style="font-size:13.5px;">${ach.title}</strong>
+            <span class="tabular-nums" style="font-size:11px;font-weight:800;color:${unlocked ? '#8F5B00' : 'var(--ink-muted)'};">
+              ${unlocked ? '✅ 已達成' : `${curVal}/${ach.target}`}
+            </span>
+          </div>
+          <div style="font-size:11.5px;font-weight:700;color:var(--ink-muted);margin-top:2px;">${ach.desc}</div>
+          ${outfitReward ? `<div style="font-size:11px;font-weight:800;color:#2D7A47;margin-top:3px;">🎁 解鎖外觀：${outfitReward.icon} ${outfitReward.name}</div>` : ''}
+        </div>
+      `;
+      listEl.appendChild(card);
+    });
+  }
+}
+
+function openAchievementsModal() {
+  player.path = [];
+  player.targetPin = null;
+  checkAchievements(true);
+  SoundFX.tap();
+  renderAchievementsModal();
+  document.getElementById('achievements-modal').classList.remove('hidden');
+}
+
 // UI 按鈕綁定
 document.getElementById('hud-lead-card').addEventListener('click', () => { SoundFX.oink(); });
 document.getElementById('btn-open-party').addEventListener('click', () => { SoundFX.tap(); openPartyModal(false); });
@@ -9072,7 +10542,12 @@ document.getElementById('btn-battle-team').addEventListener('click', () => {
   openPartyModal(false);
 });
 document.getElementById('btn-close-party').addEventListener('click', () => {
-  if (!forcedSwitchMode) document.getElementById('party-modal').classList.add('hidden');
+  if (!forcedSwitchMode) {
+    document.getElementById('party-modal').classList.add('hidden');
+    if (state.mode === 'BATTLE' && battle.phase === 'PLAYER_INPUT' && state.battleAuto) {
+      scheduleAutoBattleTurn();
+    }
+  }
 });
 document.getElementById('btn-party-open-ranch').addEventListener('click', openRanchModal);
 document.getElementById('btn-close-ranch').addEventListener('click', closeRanchModal);
@@ -9096,6 +10571,68 @@ document.getElementById('btn-close-dojo').addEventListener('click', () => {
   saveGameState(true);
 });
 
+const openBountyBtn = document.getElementById('btn-open-bounty');
+if (openBountyBtn) openBountyBtn.addEventListener('click', openBountyModal);
+const closeBountyBtn = document.getElementById('btn-close-bounty');
+if (closeBountyBtn) {
+  closeBountyBtn.addEventListener('click', () => {
+    SoundFX.tap();
+    document.getElementById('bounty-modal').classList.add('hidden');
+  });
+}
+const shinyRadarPill = document.getElementById('shiny-radar-pill');
+if (shinyRadarPill) shinyRadarPill.addEventListener('click', openBountyModal);
+
+const closePettingBtn = document.getElementById('btn-close-petting');
+if (closePettingBtn) {
+  closePettingBtn.addEventListener('click', () => {
+    SoundFX.tap();
+    document.getElementById('petting-modal').classList.add('hidden');
+    activePettingUid = null;
+    if (!document.getElementById('party-modal').classList.contains('hidden')) openPartyModal(false);
+    if (!document.getElementById('ranch-modal').classList.contains('hidden')) renderRanchLists();
+  });
+}
+
+const openAchieveBtn = document.getElementById('btn-open-achievements');
+if (openAchieveBtn) openAchieveBtn.addEventListener('click', openAchievementsModal);
+const closeAchieveBtn = document.getElementById('btn-close-achievements');
+if (closeAchieveBtn) {
+  closeAchieveBtn.addEventListener('click', () => {
+    SoundFX.tap();
+    document.getElementById('achievements-modal').classList.add('hidden');
+  });
+}
+
+const speed2xBtn = document.getElementById('btn-battle-speed2x');
+if (speed2xBtn) {
+  speed2xBtn.addEventListener('click', () => {
+    SoundFX.tap();
+    state.battleSpeed2x = !state.battleSpeed2x;
+    updateBattleSpeedAutoUI();
+    saveGameState(true);
+    showToast(state.battleSpeed2x ? '⏩ 已開啟 2 倍速戰鬥！' : '⏩ 已恢復標準戰鬥速度');
+  });
+}
+
+const battleAutoBtn = document.getElementById('btn-battle-auto');
+if (battleAutoBtn) {
+  battleAutoBtn.addEventListener('click', () => {
+    SoundFX.tap();
+    state.battleAuto = !state.battleAuto;
+    updateBattleSpeedAutoUI();
+    saveGameState(true);
+    if (state.battleAuto) {
+      showToast('🤖 已開啟智慧自動戰鬥！系統將自動選擇最佳技能');
+      scheduleAutoBattleTurn();
+    } else {
+      clearTimeout(autoBattleTimer);
+      autoBattleTimer = null;
+      showToast('🤖 已關閉自動戰鬥，改回手動指令');
+    }
+  });
+}
+
 document.querySelectorAll('.daynight-toggle-btn').forEach(btn => {
   btn.addEventListener('click', toggleDayNight);
 });
@@ -9105,6 +10642,18 @@ document.querySelectorAll('.sound-toggle-btn').forEach(btn => {
     const muted = SoundFX.toggleMute();
     if (!muted) SoundFX.tap();
   });
+});
+
+document.querySelectorAll('.music-toggle-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const muted = ChiptuneBGM.toggleMute();
+    if (!muted) SoundFX.tap();
+    showToast(muted ? '🔇 背景音樂已靜音' : '🎵 已開啟背景音樂！');
+  });
+});
+
+['pointerdown', 'keydown'].forEach(evt => {
+  window.addEventListener(evt, () => ChiptuneBGM.unlock(), { passive: true });
 });
 
 document.getElementById('btn-boss-decline').addEventListener('click', () => {
@@ -9269,17 +10818,20 @@ function refreshTitleScreen() {
 }
 
 document.getElementById('btn-title-start').addEventListener('click', () => {
+  ChiptuneBGM.unlock();
   SoundFX.catchWin();
   document.getElementById('title-screen').classList.add('hidden');
   document.getElementById('explore-screen').classList.remove('hidden');
 
   if (state.party.length > 0) {
     state.mode = 'EXPLORE';
+    ChiptuneBGM.syncTrack();
     updateExploreHud();
     resizeCanvases();
     showToast('💾 歡迎回到 Oinklings！已讀取冒險進度');
   } else {
     state.mode = 'STARTER';
+    ChiptuneBGM.syncTrack();
     document.getElementById('starter-modal').classList.remove('hidden');
     resizeCanvases();
   }
@@ -9360,7 +10912,7 @@ function updateAndDrawTitle(time) {
 
 function resizeCanvases() {
   const dpr = window.devicePixelRatio || 1;
-  [titleCanvas, mapCanvas, battleCanvas, ranchCanvas].forEach(cvs => {
+  [titleCanvas, mapCanvas, battleCanvas, ranchCanvas, pettingCanvas].forEach(cvs => {
     if (!cvs) return;
     const rect = cvs.getBoundingClientRect();
     if (rect.width > 0 && rect.height > 0) {
@@ -9384,7 +10936,12 @@ function gameLoop(now) {
   const time = now / 1000;
   lastTime = now;
 
-  if (state.mode === 'TITLE') {
+  updateShinyRadarUI();
+
+  const petModal = document.getElementById('petting-modal');
+  if (petModal && !petModal.classList.contains('hidden')) {
+    updateAndDrawPetting(dt, time);
+  } else if (state.mode === 'TITLE') {
     updateAndDrawTitle(time);
   } else if (state.mode === 'EXPLORE' || state.mode === 'STARTER') {
     if (!document.getElementById('ranch-modal').classList.contains('hidden')) {
@@ -9404,7 +10961,14 @@ spawnWildPiggies();
 buildStarterPicker();
 loadGameState();
 state.mode = 'TITLE';
+ensureDailyBounties();
 updateDayNightUI();
+ChiptuneBGM.updateButtonsUI();
+ChiptuneBGM.syncTrack();
+updateBattleSpeedAutoUI();
+updateBountyBadgeUI();
+updateShinyRadarUI();
+checkAchievements(true);
 refreshTitleScreen();
 resizeCanvases();
 requestAnimationFrame(gameLoop);

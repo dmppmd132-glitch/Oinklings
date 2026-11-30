@@ -1672,6 +1672,399 @@
       display: none;
     }
 
+    /* =========================================================================
+       7. v3.0 互動撫摸視窗、每日懸賞布告欄、閃光雷達與音樂開關樣式
+       ========================================================================= */
+    .music-toggle-btn.muted,
+    .hud-btn.music-toggle-btn.muted {
+      opacity: 0.64;
+      color: var(--ink-muted);
+    }
+
+    .footer-mini-btn.bounty {
+      position: relative;
+      background: linear-gradient(180deg, #F6ECD8 0%, #EAD4AF 100%);
+      border-color: #9C6B3B;
+      color: #543310;
+    }
+
+    .bounty-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #E5484D;
+      border: 1.5px solid #FFFDF8;
+      display: inline-block;
+      margin-left: 2px;
+      flex-shrink: 0;
+    }
+
+    .bounty-dot.hidden {
+      display: none;
+    }
+
+    .shiny-radar-pill {
+      position: absolute;
+      top: calc(var(--safe-top) + 66px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 21;
+      min-height: 36px;
+      padding: 5px 14px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, rgba(255, 245, 200, 0.96) 0%, rgba(255, 218, 240, 0.96) 100%);
+      border: 2px solid #E58F4B;
+      color: #7A2E00;
+      font-size: 12px;
+      font-weight: 900;
+      box-shadow: 0 6px 18px rgba(229, 143, 75, 0.28);
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .shiny-radar-pill.hidden {
+      display: none;
+    }
+
+    .mini-action-btn.pet {
+      background: linear-gradient(180deg, #FFE8F0 0%, #FFD0E1 100%);
+      border-color: #D95382;
+      color: #8A1C46;
+      font-weight: 900;
+    }
+
+    .affection-hearts-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 10.5px;
+      font-weight: 800;
+      background: #FFF0F5;
+      color: #B02A5B;
+      border: 1px solid rgba(217, 83, 130, 0.28);
+      white-space: nowrap;
+    }
+
+    .incense-radar-card {
+      background: linear-gradient(135deg, #FFF7E0 0%, #FFE9F5 100%);
+      border: 2px solid #E59B43;
+      border-radius: 16px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .bounty-card {
+      background: #FFFFFF;
+      border: 1.5px solid rgba(59, 46, 42, 0.14);
+      border-radius: 16px;
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .bounty-card.completed {
+      border-color: #4CA66B;
+      background: #F4FBF6;
+    }
+
+    .bounty-card.claimed {
+      opacity: 0.72;
+      background: var(--bg-soft);
+    }
+
+    .bounty-progress-track {
+      width: 100%;
+      height: 8px;
+      border-radius: 99px;
+      background: #EADFD3;
+      overflow: hidden;
+    }
+
+    .bounty-progress-fill {
+      height: 100%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, #FF9D4D 0%, #55B874 100%);
+      transition: width 0.25s ease;
+    }
+
+    /* 全螢幕特寫撫摸視窗 */
+    .petting-backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: 44;
+      background: linear-gradient(180deg, #FFF6EC 0%, #FFEAF2 55%, #F4F8EA 100%);
+      display: flex;
+      flex-direction: column;
+      transition: opacity 0.22s ease;
+    }
+
+    .petting-backdrop.hidden {
+      opacity: 0;
+      pointer-events: none;
+      visibility: hidden;
+    }
+
+    .petting-header {
+      padding: calc(var(--safe-top) + 12px) calc(var(--safe-right) + 14px) 10px calc(var(--safe-left) + 14px);
+      background: rgba(255, 253, 248, 0.88);
+      backdrop-filter: blur(8px);
+      border-bottom: 1.5px solid var(--line-soft);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .petting-stage-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 240px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    #petting-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .petting-hint-badge {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(255, 253, 248, 0.92);
+      border: 1.5px solid rgba(217, 83, 130, 0.3);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #8A1C46;
+      white-space: nowrap;
+      pointer-events: none;
+      box-shadow: 0 4px 12px rgba(138, 28, 70, 0.1);
+    }
+
+    .petting-hud-bar {
+      padding: 14px calc(var(--safe-right) + 16px) calc(var(--safe-bottom) + 18px) calc(var(--safe-left) + 16px);
+      background: rgba(255, 253, 248, 0.96);
+      border-top: 1.5px solid var(--line-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .petting-hearts-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 900;
+      color: #8A1C46;
+    }
+
+    .pet-progress-track {
+      width: 100%;
+      height: 14px;
+      border-radius: 99px;
+      background: #F4E0E7;
+      border: 1.5px solid rgba(217, 83, 130, 0.28);
+      overflow: hidden;
+    }
+
+    .pet-progress-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, #FF9EBB 0%, #FF5D8F 100%);
+      transition: width 0.12s linear;
+    }
+
+    /* =========================================================================
+       8. v3.5 戰鬥 2x/自動、成就勳章牆與換裝、牧場家具佈置樣式
+       ========================================================================= */
+    .battle-top-toggles {
+      position: absolute;
+      top: calc(var(--safe-top) + 14px);
+      right: calc(var(--safe-right) + 12px);
+      z-index: 26;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .battle-speed-btn {
+      min-height: 44px;
+      min-width: 58px;
+      padding: 0 11px;
+      border-radius: 14px;
+      background: rgba(255, 253, 248, 0.94);
+      border: 1.5px solid rgba(59, 46, 42, 0.18);
+      box-shadow: 0 4px 12px rgba(59, 46, 42, 0.10);
+      font-size: 12.5px;
+      font-weight: 800;
+      color: var(--ink-main);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+
+    .battle-speed-btn.active {
+      background: linear-gradient(180deg, #FFE48A 0%, #FFB84D 100%);
+      border-color: #9C5B00;
+      color: #4A2800;
+      box-shadow: 0 3px 10px rgba(229, 143, 75, 0.28);
+    }
+
+    .footer-mini-btn.achieve {
+      background: linear-gradient(180deg, #FFF5CC 0%, #FFE285 100%);
+      border-color: #C98B1B;
+      color: #5C3A06;
+    }
+
+    .achieve-unlock-banner {
+      position: absolute;
+      top: calc(var(--safe-top) + 14px);
+      left: 50%;
+      transform: translateX(-50%) translateY(-18px);
+      z-index: 58;
+      width: min(350px, calc(100% - 24px));
+      background: linear-gradient(135deg, #FFFDF5 0%, #FFF0B8 100%);
+      border: 2px solid #D49A15;
+      border-radius: 18px;
+      padding: 10px 14px;
+      box-shadow: 0 12px 28px rgba(92, 58, 6, 0.24);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.24s ease, transform 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .achieve-unlock-banner.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .wardrobe-panel {
+      background: linear-gradient(135deg, #FFF7E8 0%, #EEF7EA 100%);
+      border: 1.5px solid rgba(59, 46, 42, 0.14);
+      border-radius: 16px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .wardrobe-preview-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .outfit-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .outfit-chip {
+      min-height: 54px;
+      padding: 8px 10px;
+      border-radius: 12px;
+      background: #FFFFFF;
+      border: 2px solid rgba(59, 46, 42, 0.14);
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 2px;
+      text-align: left;
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--ink-main);
+    }
+
+    .outfit-chip.selected {
+      border-color: #4CA66B;
+      background: #F1FAF4;
+      box-shadow: 0 2px 8px rgba(76, 166, 107, 0.18);
+    }
+
+    .outfit-chip.locked {
+      opacity: 0.6;
+      background: var(--bg-soft);
+    }
+
+    .achieve-card {
+      background: #FFFFFF;
+      border: 1.5px solid rgba(59, 46, 42, 0.14);
+      border-radius: 15px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .achieve-card.unlocked {
+      border-color: #D49A15;
+      background: linear-gradient(135deg, #FFFDF5 0%, #FFF7DC 100%);
+    }
+
+    .achieve-card.locked {
+      opacity: 0.72;
+      background: var(--bg-soft);
+    }
+
+    .achieve-icon-box {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: #F3EAD8;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      flex-shrink: 0;
+    }
+
+    .achieve-card.unlocked .achieve-icon-box {
+      background: #FFE89E;
+      border: 1.5px solid #D49A15;
+    }
+
+    .ranch-furniture-card {
+      background: #FFFFFF;
+      border: 1.5px solid rgba(59, 46, 42, 0.14);
+      border-radius: 16px;
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .ranch-furniture-card.placed {
+      border-color: #4CA66B;
+      background: #F4FBF6;
+    }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         transition-duration: 0.01ms !important;
@@ -1686,6 +2079,7 @@
       <!-- 畫面零：Oinklings 標題開始畫面 -->
       <section class="screen title-screen" id="title-screen" aria-label="Oinklings 標題開始畫面">
         <button class="corner-sound-btn daynight-toggle-btn" style="left:calc(var(--safe-left) + 14px);" type="button" aria-label="切換白天或夜晚模式">☀️</button>
+        <button class="corner-sound-btn music-toggle-btn" style="right:calc(var(--safe-right) + 64px);" type="button" aria-label="切換背景音樂">🎵</button>
         <button class="corner-sound-btn sound-toggle-btn" style="right:calc(var(--safe-right) + 14px);" type="button" aria-label="切換音效">🔊</button>
         <div class="title-header">
           <h1 class="title-logo">Oinklings</h1>
@@ -1730,9 +2124,12 @@
           <div class="hud-chip-group">
             <button class="hud-btn" id="btn-open-party" type="button">🐷 <span id="hud-party-count" class="tabular-nums">1</span></button>
             <button class="hud-btn" id="btn-open-dex" type="button">📖 圖鑑</button>
+            <button class="hud-btn music-toggle-btn" id="btn-toggle-music" type="button" aria-label="切換背景音樂">🎵</button>
             <button class="hud-btn sound-toggle-btn" id="btn-toggle-sound" type="button" aria-label="切換音效">🔊</button>
           </div>
         </header>
+
+        <button class="shiny-radar-pill hidden tabular-nums" id="shiny-radar-pill" type="button">✨ 閃光雷達倒數中（10:00）</button>
 
         <canvas id="map-canvas"></canvas>
 
@@ -1746,6 +2143,8 @@
           </div>
           <div class="footer-right-actions">
             <div class="footer-mini-row">
+              <button class="footer-mini-btn achieve" id="btn-open-achievements" type="button">🏆 成就</button>
+              <button class="footer-mini-btn bounty" id="btn-open-bounty" type="button">📋 懸賞<span class="bounty-dot hidden" id="bounty-ready-dot"></span></button>
               <button class="footer-mini-btn kitchen" id="btn-open-kitchen" type="button">🍳 料理</button>
               <button class="footer-mini-btn daynight-toggle-btn" id="btn-toggle-daynight" type="button">☀️ 白天</button>
               <button class="footer-mini-btn install hidden" id="btn-install-pwa" type="button">📲 主畫面</button>
@@ -1760,7 +2159,12 @@
       <!-- 畫面二：慢節奏回合制戰鬥模式 -->
       <section class="screen hidden" id="battle-screen" aria-label="奇幻豬豬戰鬥畫面">
         <div class="battle-stage-wrap">
-          <button class="corner-sound-btn sound-toggle-btn" style="left:calc(var(--safe-left) + 12px);" type="button" aria-label="切換音效">🔊</button>
+          <button class="corner-sound-btn sound-toggle-btn" style="top:auto;bottom:12px;left:calc(var(--safe-left) + 12px);" type="button" aria-label="切換音效">🔊</button>
+          <button class="corner-sound-btn music-toggle-btn" style="top:auto;bottom:12px;left:calc(var(--safe-left) + 62px);" type="button" aria-label="切換背景音樂">🎵</button>
+          <div class="battle-top-toggles">
+            <button class="battle-speed-btn" id="btn-battle-speed2x" type="button" aria-pressed="false">⏩ 2x</button>
+            <button class="battle-speed-btn" id="btn-battle-auto" type="button" aria-pressed="false">🤖 自動</button>
+          </div>
           <canvas id="battle-canvas"></canvas>
 
           <!-- 敵方資訊卡 -->
@@ -1864,16 +2268,17 @@
         </div>
 
         <div class="ranch-tabs" role="tablist">
-          <button class="ranch-tab-btn active" id="ranch-tab-btn-team" type="button" role="tab" aria-selected="true">🏡 牧場編成</button>
-          <button class="ranch-tab-btn" id="ranch-tab-btn-dig" type="button" role="tab" aria-selected="false">⛏️ 挖寶探險 <span id="ranch-dig-badge"></span></button>
+          <button class="ranch-tab-btn active" id="ranch-tab-btn-team" type="button" role="tab" aria-selected="true">🏡 編成</button>
+          <button class="ranch-tab-btn" id="ranch-tab-btn-decor" type="button" role="tab" aria-selected="false">🛋️ 佈置</button>
+          <button class="ranch-tab-btn" id="ranch-tab-btn-dig" type="button" role="tab" aria-selected="false">⛏️ 挖寶 <span id="ranch-dig-badge"></span></button>
+        </div>
+
+        <div class="ranch-stage-wrap" id="ranch-stage-wrap">
+          <canvas id="ranch-canvas"></canvas>
+          <div class="ranch-stage-badge" id="ranch-stage-badge">🐾 點擊牧場小豬會冒愛心哼哼叫喔！</div>
         </div>
 
         <div class="ranch-tab-pane" id="ranch-tab-team">
-          <div class="ranch-stage-wrap">
-            <canvas id="ranch-canvas"></canvas>
-            <div class="ranch-stage-badge" id="ranch-stage-badge">🐾 點擊牧場小豬會冒愛心哼哼叫喔！</div>
-          </div>
-
           <div class="ranch-body" id="ranch-body">
             <div class="ranch-section">
               <div class="ranch-section-title">
@@ -1890,6 +2295,13 @@
               </div>
               <div id="ranch-box-list" style="display:flex;flex-direction:column;gap:8px;"></div>
             </div>
+          </div>
+        </div>
+
+        <div class="ranch-tab-pane hidden" id="ranch-tab-decor">
+          <div class="ranch-body" id="ranch-decor-body">
+            <div class="kitchen-pantry-bar tabular-nums" id="ranch-decor-wallet"></div>
+            <div id="ranch-decor-list" style="display:flex;flex-direction:column;gap:9px;"></div>
           </div>
         </div>
 
@@ -2115,8 +2527,78 @@
         </div>
       </div>
 
-      <!-- 轉場白閃與提示吐司 -->
+      <!-- 每日懸賞布告欄與閃光香薰雷達視窗 (v3.0) -->
+      <div class="modal-backdrop hidden" id="bounty-modal">
+        <div class="sheet-panel" style="max-height:88%;">
+          <div class="sheet-header" style="background:linear-gradient(135deg,#FFF4DF,#F4DFBA);">
+            <div>
+              <h2 class="sheet-title">📋 村莊每日懸賞布告欄</h2>
+              <div id="bounty-date-label" style="font-size:11.5px;font-weight:700;color:var(--ink-muted);margin-top:2px;">今日懸賞任務（每日 00:00 自動更新 3 項）</div>
+            </div>
+            <button class="sheet-close" id="btn-close-bounty" type="button" aria-label="關閉懸賞布告欄">✕</button>
+          </div>
+          <div class="sheet-body" id="bounty-body">
+            <div class="incense-radar-card" id="bounty-incense-card"></div>
+            <div id="bounty-list" style="display:flex;flex-direction:column;gap:9px;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 全螢幕特寫互動撫摸與親密度視窗 (v3.0) -->
+      <section class="petting-backdrop hidden" id="petting-modal" aria-label="互動撫摸特寫視窗">
+        <div class="petting-header">
+          <div style="min-width:0;flex:1;">
+            <h2 class="sheet-title" id="petting-title" style="margin:0;">💕 互動撫摸 · 蘑菇豬</h2>
+            <div id="petting-subtitle" style="font-size:11.5px;font-weight:700;color:var(--ink-muted);margin-top:2px;">親密度達 3 顆心以上，戰鬥中瀕死時有 25% 機率觸發【羈絆毅力】！</div>
+          </div>
+          <button class="sheet-close" id="btn-close-petting" type="button" aria-label="結束撫摸">✕</button>
+        </div>
+
+        <div class="petting-stage-wrap">
+          <canvas id="petting-canvas"></canvas>
+          <div class="petting-hint-badge" id="petting-hint-badge">👆 用手指在夥伴身上來回輕輕撫摸吧！</div>
+        </div>
+
+        <div class="petting-hud-bar">
+          <div class="petting-hearts-row">
+            <span id="petting-hearts-display">🤍🤍🤍🤍🤍 0/5</span>
+            <span id="petting-daily-status" style="font-size:12px;color:var(--ink-muted);">今日可提升 +1 顆心</span>
+          </div>
+          <div class="pet-progress-track">
+            <div class="pet-progress-fill" id="petting-progress-fill"></div>
+          </div>
+          <div id="petting-status-msg" style="font-size:12.5px;font-weight:800;color:var(--ink-main);text-align:center;">
+            輕輕摸摸牠的頭與臉頰，累積滿條就能提升親密度！
+          </div>
+        </div>
+      </section>
+
+      <!-- 成就勳章牆與主角換裝視窗 (v3.5) -->
+      <div class="modal-backdrop hidden" id="achievements-modal">
+        <div class="sheet-panel" style="max-height:90%;">
+          <div class="sheet-header" style="background:linear-gradient(135deg,#FFF7D8,#FFE49D);">
+            <div>
+              <h2 class="sheet-title">🏆 成就勳章牆 (<span id="achieve-count" class="tabular-nums">0</span>/20)</h2>
+              <div style="font-size:11.5px;font-weight:700;color:var(--ink-muted);margin-top:2px;">達成里程碑解鎖主角專屬換裝外觀！</div>
+            </div>
+            <button class="sheet-close" id="btn-close-achievements" type="button" aria-label="關閉成就視窗">✕</button>
+          </div>
+          <div class="sheet-body" id="achievements-body">
+            <div class="wardrobe-panel">
+              <div class="wardrobe-preview-row">
+                <canvas id="outfit-preview-canvas" width="68" height="68" style="width:68px;height:68px;flex-shrink:0;"></canvas>
+                <div id="outfit-preview-info" style="flex:1;min-width:0;"></div>
+              </div>
+              <div class="outfit-grid" id="outfit-grid"></div>
+            </div>
+            <div id="achievements-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 轉場白閃、成就解鎖橫幅與提示吐司 -->
       <div class="flash-overlay" id="flash-overlay"></div>
+      <div class="achieve-unlock-banner" id="achieve-unlock-banner" role="status" aria-live="polite"></div>
       <div class="toast-banner" id="toast-banner"></div>
 
       <!-- PWA 新版本更新提示卡片（偵測到新版 sw.js 時自動顯示） -->

@@ -291,6 +291,197 @@ const EVO_STONES_DB = {
 };
 const EVO_STONE_ORDER = ['light_stone', 'thunder_stone', 'ice_stone', 'dark_stone'];
 
+// v3.0 特殊道具【閃光香薰】與每日懸賞任務池（10 種隨機每日任務模板）
+const SHINY_INCENSE_INFO = {
+  id: 'shinyIncense',
+  name: '閃光香薰',
+  icon: '🌸',
+  durationSec: 600,
+  shinyRate: 0.20,
+  desc: '點燃後散發奇幻星光花香，10 分鐘（600 秒）內野生遭遇✨異色版夥伴機率大幅提升至 20%！'
+};
+
+const DAILY_BOUNTIES_POOL = [
+  {
+    id: 'bounty_catch_wild',
+    title: '野外收服達人',
+    desc: '在野外成功收服 2 隻任意奇幻動物',
+    eventType: 'catch_wild',
+    target: 2,
+    reward: { type: 'shinyIncense', qty: 1, icon: '🌸', label: '閃光香薰 ×1' }
+  },
+  {
+    id: 'bounty_trigger_combo',
+    title: '屬性連鎖大師',
+    desc: '在戰鬥中觸發 3 次屬性連鎖（爆燃／感電／絕對零度）',
+    eventType: 'trigger_combo',
+    target: 3,
+    reward: { type: 'evoStone', id: 'random', qty: 1, icon: '💎', label: '隨機進化石 ×1' }
+  },
+  {
+    id: 'bounty_ranch_dig',
+    title: '牧場尋寶獵人',
+    desc: '在豬豬牧場進行 1 次 5×5 挖寶探險',
+    eventType: 'ranch_dig',
+    target: 1,
+    reward: { type: 'heldItem', id: 'gold_truffle', qty: 1, icon: '🍄', label: '黃金松露 ×1' }
+  },
+  {
+    id: 'bounty_win_wild',
+    title: '野生對戰試煉',
+    desc: '贏得 5 場野生奇幻動物戰鬥',
+    eventType: 'win_wild',
+    target: 5,
+    reward: { type: 'shinyIncense', qty: 1, icon: '🌸', label: '閃光香薰 ×1' }
+  },
+  {
+    id: 'bounty_cook_recipe',
+    title: '森之料理職人',
+    desc: '使用隨身料理鍋烹飪並餵食 1 次料理',
+    eventType: 'cook_recipe',
+    target: 1,
+    reward: { type: 'evoStone', id: 'random', qty: 1, icon: '💎', label: '隨機進化石 ×1' }
+  },
+  {
+    id: 'bounty_pet_partner',
+    title: '貼心撫摸時光',
+    desc: '透過「互動撫摸」成功提升 1 次夥伴親密度',
+    eventType: 'pet_partner',
+    target: 1,
+    reward: { type: 'miracleFruits', qty: 1, icon: '🌟', label: '奇蹟果實 ×1' }
+  },
+  {
+    id: 'bounty_heal_spring',
+    title: '聖泉元氣補給',
+    desc: '前往任意治癒泉水或溫泉回復 1 次隊伍體力',
+    eventType: 'heal_spring',
+    target: 1,
+    reward: { type: 'truffles', qty: 3, icon: '🍙', label: '香甜松露 ×3' }
+  },
+  {
+    id: 'bounty_use_apple',
+    title: '蘋果點心時間',
+    desc: '餵食夥伴使用 2 次蜂蜜蘋果回復體力',
+    eventType: 'use_apple',
+    target: 2,
+    reward: { type: 'heldItem', id: 'gold_truffle', qty: 1, icon: '🍄', label: '黃金松露 ×1' }
+  },
+  {
+    id: 'bounty_super_hit',
+    title: '屬性克制高手',
+    desc: '在戰鬥中打出 4 次「效果絕佳」攻擊',
+    eventType: 'super_hit',
+    target: 4,
+    reward: { type: 'evoStone', id: 'random', qty: 1, icon: '💎', label: '隨機進化石 ×1' }
+  },
+  {
+    id: 'bounty_win_any',
+    title: '勇氣連勝訓練家',
+    desc: '在冒險中贏得 3 場任意戰鬥（含道館與神獸）',
+    eventType: 'win_any',
+    target: 3,
+    reward: { type: 'shinyIncense', qty: 1, icon: '🌸', label: '閃光香薰 ×1' }
+  }
+];
+
+// v3.5 主角換裝造型系統（4 種外觀，解鎖特定成就即可一鍵換穿）
+const OUTFIT_ORDER = ['default', 'hunter', 'piggy_hood', 'champion_cape'];
+const OUTFITS_DB = {
+  default: {
+    id: 'default',
+    name: '預設農夫帽',
+    icon: '👒',
+    desc: '蘑菇新手村的經典草帽與綠背心裝扮，輕便好走！',
+    unlockHint: '初始預設擁有'
+  },
+  hunter: {
+    id: 'hunter',
+    name: '松露獵人帽',
+    icon: '🧭',
+    desc: '羽飾冒險探險帽與棕色獵人披肩，適合長途跋涉尋寶！',
+    unlockHint: '解鎖成就【萬里行腳】（累計走滿 2000 步）'
+  },
+  piggy_hood: {
+    id: 'piggy_hood',
+    name: '可愛小豬頭套',
+    icon: '🐷',
+    desc: '毛茸茸的粉紅豬耳連帽裝，連野生小豬都會想親近你！',
+    unlockHint: '解鎖成就【溫柔撫摸師】（撫摸提升 5 次親密度）'
+  },
+  champion_cape: {
+    id: 'champion_cape',
+    name: '黃金冠軍披風',
+    icon: '👑',
+    desc: '閃耀金邊與深紅披風的總冠軍禮裝，氣場十足！',
+    unlockHint: '解鎖成就【冠軍聯盟霸主】（打敗冠軍聯盟）'
+  }
+};
+
+// v3.5 成就勳章牆（20 個單機里程碑，追蹤真實遊戲進度）
+const ACHIEVEMENTS_DB = [
+  { id: 'ach_first_catch',  icon: '🐷', title: '冒險啟程',     desc: '收服並登錄第 3 種奇幻夥伴',           metric: 'dexCaught', target: 3 },
+  { id: 'ach_steps_300',    icon: '👣', title: '散步新手',     desc: '累計在各地圖探索走滿 300 步',         metric: 'steps',     target: 300 },
+  { id: 'ach_steps_2000',   icon: '🧭', title: '萬里行腳',     desc: '累計探索走滿 2000 步',               metric: 'steps',     target: 2000, rewardOutfit: 'hunter' },
+  { id: 'ach_wins_5',       icon: '⚔️', title: '新銳訓練家',   desc: '在戰鬥中累計贏得 5 場勝利',           metric: 'wins',      target: 5 },
+  { id: 'ach_wins_25',      icon: '🛡️', title: '百戰老將',     desc: '在戰鬥中累計贏得 25 場勝利',          metric: 'wins',      target: 25 },
+  { id: 'ach_combos_5',     icon: '💥', title: '鍊金初探',     desc: '觸發 5 次屬性連鎖（爆燃/感電/絕對零度）', metric: 'combos', target: 5 },
+  { id: 'ach_combos_30',    icon: '⚡', title: '元素大師',     desc: '累計觸發 30 次屬性連鎖反應',          metric: 'combos',    target: 30 },
+  { id: 'ach_dig_1',        icon: '⛏️', title: '尋寶試手',     desc: '在豬豬牧場開啟 1 次 5×5 挖寶探險',   metric: 'digs',      target: 1 },
+  { id: 'ach_dig_5',        icon: '💎', title: '松露考古家',   desc: '累計在牧場進行 5 次挖寶探險',         metric: 'digs',      target: 5 },
+  { id: 'ach_cook_3',       icon: '🍳', title: '森林大廚',     desc: '使用隨身料理鍋製作 3 次料理餵食夥伴', metric: 'cooks',     target: 3 },
+  { id: 'ach_pet_5',        icon: '💕', title: '溫柔撫摸師',   desc: '透過互動撫摸累計提升 5 次親密度愛心', metric: 'pets',      target: 5, rewardOutfit: 'piggy_hood' },
+  { id: 'ach_affection_max',icon: '💖', title: '心靈相通',     desc: '任一夥伴親密度達到 5 顆心滿級',       metric: 'maxAffection', target: 5 },
+  { id: 'ach_bounty_3',     icon: '📋', title: '村莊好幫手',   desc: '完成並領取 3 次每日懸賞任務獎勵',     metric: 'bounties',  target: 3 },
+  { id: 'ach_shiny',        icon: '✨', title: '閃耀奇蹟',     desc: '遇見並收服第 1 隻異色閃光夥伴',       metric: 'dexShiny',  target: 1 },
+  { id: 'ach_furniture_all',icon: '🛋️', title: '溫馨牧場主人', desc: '收集並解鎖全部 4 種牧場主題家具',     metric: 'furniture', target: 4 },
+  { id: 'ach_dex_15',       icon: '📘', title: '圖鑑學者',     desc: '圖鑑已收服種類達到 15 隻',            metric: 'dexCaught', target: 15 },
+  { id: 'ach_dex_30',       icon: '📗', title: '生態博物學家', desc: '圖鑑已收服種類達到 30 隻',            metric: 'dexCaught', target: 30 },
+  { id: 'ach_badges_7',     icon: '🏅', title: '七道館制霸',   desc: '集齊七大章節與道館全部 7 枚榮譽徽章', metric: 'badges',    target: 7 },
+  { id: 'ach_champion',     icon: '👑', title: '冠軍聯盟霸主', desc: '擊敗四大天王與總冠軍奪得冠軍獎盃',   metric: 'champion',  target: 1, rewardOutfit: 'champion_cape' },
+  { id: 'ach_dex_50',       icon: '🌟', title: 'Oinklings大圓滿', desc: '集齊全部 50 隻奇幻夥伴圖鑑！',       metric: 'dexCaught', target: 50 }
+];
+
+// v3.5 牧場主題家具佈置系統（可用野生松露／黃金松露購買並擺放於牧場草地）
+const RANCH_FURNITURE_ORDER = ['trampoline', 'pond', 'campfire', 'truffle_pillow'];
+const RANCH_FURNITURE_DB = {
+  trampoline: {
+    id: 'trampoline',
+    name: '彈性大蹦床',
+    icon: '🎪',
+    xRatio: 0.25,
+    yRatio: 0.66,
+    cost: { wildTruffles: 4, goldTruffle: 0 },
+    desc: '放置於草地左前方，牧場小動物會跑上去開心地高高彈跳！'
+  },
+  pond: {
+    id: 'pond',
+    name: '清涼小水池',
+    icon: '💧',
+    xRatio: 0.78,
+    yRatio: 0.60,
+    cost: { wildTruffles: 5, goldTruffle: 0 },
+    desc: '澄澈涼爽的石砌小水池，夥伴們會跳進池中泡澡濺起水花！'
+  },
+  campfire: {
+    id: 'campfire',
+    name: '溫暖營火堆',
+    icon: '🔥',
+    xRatio: 0.50,
+    yRatio: 0.57,
+    cost: { wildTruffles: 6, goldTruffle: 1 },
+    desc: '劈啪作響的暖心小營火，夥伴們最愛圍在火光旁搖擺取暖！'
+  },
+  truffle_pillow: {
+    id: 'truffle_pillow',
+    name: '超大松露抱枕',
+    icon: '🛏️',
+    xRatio: 0.64,
+    yRatio: 0.80,
+    cost: { wildTruffles: 8, goldTruffle: 1 },
+    desc: '蓬鬆軟綿的巨大松露造型抱枕，夥伴會趴在上面香甜打盹並冒出愛心！'
+  }
+};
+
 const SKILLS_DB = {
   // --- 草系技能 ---
   spore_powder:        { id: 'spore_powder',        name: '孢子粉',       element: 'grass',    power: 10, contact: false, inflictStatus: 'flammable', statusChance: 1.0,  desc: '威力10 · 必附【易燃】' },
@@ -1134,6 +1325,7 @@ const RANCH_BOUNDS = { minTx: 1, maxTx: 4, minTy: 9, maxTy: 11 };
 const RANCH_GATE_POS = { tx: 4, ty: 11 };
 const DOJO_BOUNDS = { minTx: 2, maxTx: 4, minTy: 2, maxTy: 3 };
 const DOJO_DOOR_POS = { tx: 3, ty: 4 };
+const BOUNTY_BOARD_POS = { tx: 8, ty: 8 };
 const VILLAGE_SPA_EXIT = { tx: 21, ty: 17 };
 const SPA_VILLAGE_EXIT = { tx: 0, ty: 17 };
 const SPA_HEAL_POS = { tx: 9, ty: 10 };
