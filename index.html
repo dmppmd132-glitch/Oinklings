@@ -2682,6 +2682,205 @@
       border: 1.5px solid #D98B2B;
     }
 
+    .ranch-dream-launch-btn {
+      min-height: 44px;
+      padding: 0 10px;
+      border-radius: 12px;
+      background: linear-gradient(180deg, #F4D8FF 0%, #C89EFF 100%);
+      border: 1.5px solid #5B2E91;
+      color: #3B1868;
+      font-size: 12px;
+      font-weight: 900;
+      white-space: nowrap;
+      box-shadow: 0 2px 0 #5B2E91;
+    }
+
+    .ranch-dream-launch-btn:active {
+      transform: translateY(1px);
+      box-shadow: 0 1px 0 #5B2E91;
+    }
+
+    .dream-maze-hud {
+      background: linear-gradient(135deg, #2D1E4E 0%, #4E2D73 100%);
+      color: #FFF7FB;
+      border-radius: 14px;
+      padding: 10px 12px;
+      border: 1.5px solid rgba(255, 214, 240, 0.35);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .dream-maze-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      font-weight: 900;
+    }
+
+    .dream-blessing-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    .dream-blessing-pill {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(255, 224, 130, 0.2);
+      border: 1px solid rgba(255, 224, 130, 0.55);
+      color: #FFE9A3;
+    }
+
+    .dream-maze-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 6px;
+      background: #23173D;
+      padding: 8px;
+      border-radius: 16px;
+      border: 2px solid #5A3B8A;
+    }
+
+    .dream-cell {
+      aspect-ratio: 1 / 1;
+      min-height: 44px;
+      border-radius: 10px;
+      border: 1.5px solid rgba(255, 255, 255, 0.14);
+      background: #3B2863;
+      color: #FFFDF8;
+      font-size: 17px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      padding: 0;
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .dream-cell.wall {
+      background: #1A102E;
+      border-color: rgba(155, 118, 220, 0.25);
+      color: #7D64A8;
+      cursor: default;
+    }
+
+    .dream-cell.visited {
+      background: #4E3780;
+    }
+
+    .dream-cell.adjacent {
+      border-color: #FFD166;
+      box-shadow: 0 0 0 2px rgba(255, 209, 102, 0.45);
+      cursor: pointer;
+    }
+
+    .dream-cell.current {
+      background: linear-gradient(135deg, #FF9EBB 0%, #D07BFF 100%);
+      border-color: #FFFDF8;
+      box-shadow: 0 0 12px rgba(255, 158, 187, 0.75);
+    }
+
+    .dream-cell:active:not(:disabled) {
+      transform: scale(0.95);
+    }
+
+    .custom-gym-tier-card {
+      background: linear-gradient(135deg, #FFF5DB 0%, #FFE4EC 100%);
+      border: 2px solid #D98B2B;
+      border-radius: 14px;
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .custom-gym-slots {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .custom-gym-slot {
+      background: var(--bg-soft);
+      border: 1.5px dashed rgba(59, 46, 42, 0.28);
+      border-radius: 12px;
+      padding: 8px 6px;
+      min-height: 92px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      text-align: center;
+      font-size: 11.5px;
+      font-weight: 800;
+      color: var(--ink-muted);
+    }
+
+    .custom-gym-slot.filled {
+      border-style: solid;
+      border-color: #D98B2B;
+      background: #FFFDF8;
+      color: var(--ink-main);
+    }
+
+    .custom-gym-rules {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .custom-gym-rule-btn {
+      min-height: 46px;
+      border-radius: 12px;
+      border: 1.5px solid rgba(59, 46, 42, 0.16);
+      background: #FFFDF8;
+      padding: 8px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      text-align: left;
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--ink-main);
+    }
+
+    .custom-gym-rule-btn.active {
+      background: #FFF3D1;
+      border-color: #D98B2B;
+      box-shadow: inset 0 0 0 1px #D98B2B;
+    }
+
+    .yuyubun-join-card {
+      background: linear-gradient(180deg, #FFF0F7 0%, #FFF9E8 100%);
+      border: 2.5px solid #FF85B3;
+      border-radius: 22px;
+      overflow: hidden;
+    }
+
+    .yuyubun-join-stage {
+      width: 100%;
+      height: 196px;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 2px solid rgba(255, 133, 179, 0.45);
+      background: linear-gradient(180deg, #2B174D 0%, #6A2C70 55%, #FFD6E8 100%);
+    }
+
+    #yuyubun-join-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         transition-duration: 0.01ms !important;
@@ -2711,7 +2910,7 @@
         </div>
 
         <div class="title-actions">
-          <div class="title-save-info" id="title-save-info">帶著奇幻小豬與 52 種夥伴探索七大冒險區域</div>
+          <div class="title-save-info" id="title-save-info">帶著奇幻小豬與 53 種夥伴探索七大冒險區域</div>
           <button class="hardmode-toggle-btn hidden" id="btn-title-hardmode" type="button">🔥 二週目困難模式：關閉 (Lv.18-25)</button>
           <button class="title-cta-btn" id="btn-title-start" type="button">點擊開始冒險</button>
           <button class="title-secondary-btn hidden" id="btn-title-reset" type="button">🔄 重置存檔（重新開始新冒險）</button>
@@ -2865,7 +3064,7 @@
           </div>
           <div class="sheet-body">
             <p style="margin:0 0 4px;font-size:13px;color:var(--ink-muted);line-height:1.45;">
-              歡迎來到「蘑菇新手村」！挑一隻喜愛的小豬跟班一起散步探索、觸發屬性連鎖反應並收集全部 52 種奇幻夥伴圖鑑吧。
+              歡迎來到「蘑菇新手村」！挑一隻喜愛的小豬跟班一起散步探索、觸發屬性連鎖反應並收集全部 53 種奇幻夥伴圖鑑吧。
             </p>
             <div class="starter-grid" id="starter-grid"></div>
           </div>
@@ -2900,6 +3099,7 @@
             </div>
           </div>
           <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+            <button class="ranch-dream-launch-btn" id="btn-open-dream-maze" type="button">💤 夢境</button>
             <button class="ranch-race-launch-btn" id="btn-open-race" type="button">🏁 賽跑</button>
             <button class="sheet-close" id="btn-close-ranch" type="button" aria-label="返回新手村">✕</button>
           </div>
@@ -2995,7 +3195,7 @@
       <div class="modal-backdrop hidden" id="dex-modal">
         <div class="sheet-panel">
           <div class="sheet-header">
-            <h2 class="sheet-title">📖 奇幻夥伴圖鑑 (<span id="dex-count" class="tabular-nums">0</span>/52)</h2>
+            <h2 class="sheet-title">📖 奇幻夥伴圖鑑 (<span id="dex-count" class="tabular-nums">0</span>/53)</h2>
             <button class="sheet-close" id="btn-close-dex" type="button" aria-label="關閉圖鑑視窗">✕</button>
           </div>
           <div class="sheet-body" id="dex-list"></div>
@@ -3160,7 +3360,7 @@
             <canvas id="master-badge-canvas" width="110" height="110" style="width:110px;height:110px;"></canvas>
             <div id="chapter-clear-badge-title" style="font-size:16px;font-weight:900;color:#8F5B00;">獲得榮譽徽章【松露大師徽章】</div>
             <p id="chapter-clear-desc" style="margin:0;font-size:13.5px;color:var(--ink-main);line-height:1.55;">
-              你成功擊敗了果園守護者・老農波比的三隻王牌進化豬豬！你的冒險榮耀已寫入存檔，接下來依然可以自由探索各大地圖，收集全部 50 隻奇幻夥伴圖鑑！
+              你成功擊敗了果園守護者・老農波比的三隻王牌進化豬豬！你的冒險榮耀已寫入存檔，接下來依然可以自由探索各大地圖，收集全部 53 隻奇幻夥伴圖鑑！
             </p>
             <button class="hardmode-toggle-btn hidden" id="btn-champion-hardmode-toggle" type="button">🔥 開啟二週目困難模式 (Lv.18-25)</button>
             <button class="title-cta-btn" id="btn-chapter-clear-ok" type="button" style="min-height:50px;font-size:16px;margin-top:4px;">
@@ -3476,6 +3676,101 @@
             <div id="quest-hint-box" style="font-size:12px;font-weight:700;color:#6E4B32;background:#FFF6E5;border-radius:12px;padding:8px 10px;line-height:1.45;"></div>
             <div id="quest-reward-preview" style="font-size:12px;font-weight:800;color:#2D7A47;text-align:center;"></div>
             <button class="cook-btn" id="btn-quest-action" type="button">✨ 交付任務領取謝禮</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 奇幻夢境迷宮視窗 (v5.5 / v5.5.1) -->
+      <div class="modal-backdrop center hidden" id="dream-maze-modal">
+        <div class="sheet-panel" style="max-width:386px;max-height:92%;">
+          <div class="sheet-header" style="background:linear-gradient(135deg,#EFE1FF,#D5BAFF);">
+            <div>
+              <h2 class="sheet-title">💤 奇幻夢境迷宮</h2>
+              <div style="font-size:11.5px;font-weight:700;color:#4C247D;margin-top:2px;">單人領隊挑戰 3 層夢境，收集祝福卡並擊敗夢魘守衛！</div>
+            </div>
+            <button class="sheet-close" id="btn-close-dream-maze" type="button" aria-label="離開夢境迷宮">✕</button>
+          </div>
+          <div class="sheet-body">
+            <div class="dream-maze-hud">
+              <div class="dream-maze-top">
+                <span id="dream-maze-floor-label" class="tabular-nums">🌙 第 1 / 3 層</span>
+                <span id="dream-maze-lead-label" class="tabular-nums">領隊 HP 48/48</span>
+              </div>
+              <div class="hud-hp-track" style="width:100%;height:7px;background:rgba(255,255,255,0.2);">
+                <div class="hud-hp-fill" id="dream-maze-hp-bar" style="width:100%;"></div>
+              </div>
+              <div class="dream-blessing-bar" id="dream-blessing-bar">
+                <span class="dream-blessing-pill">✨ 尚未獲得夢境祝福</span>
+              </div>
+            </div>
+            <div class="dream-maze-grid" id="dream-maze-grid"></div>
+            <div id="dream-maze-log" style="font-size:12.5px;font-weight:800;color:var(--ink-main);background:var(--bg-soft);border-radius:12px;padding:8px 10px;line-height:1.45;">
+              點擊發亮金框的相鄰格子探索夢境！第 3 層終點藏有夢魘守衛與珍稀進化石！
+            </div>
+            <button class="title-secondary-btn" id="btn-dream-restart" type="button" style="min-height:44px;">🔄 重新生成夢境迷宮</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 玩家自訂榮譽道館視窗 (v5.5) -->
+      <div class="modal-backdrop hidden" id="custom-gym-modal">
+        <div class="sheet-panel" style="max-height:92%;">
+          <div class="sheet-header" style="background:linear-gradient(135deg,#FFF4D6,#FFD9B3);">
+            <div>
+              <h2 class="sheet-title">🏛️ 玩家自訂榮譽道館</h2>
+              <div style="font-size:11.5px;font-weight:700;color:#6E3800;margin-top:2px;">指派 3 位館主守衛並自訂場地規則，迎戰踢館訓練家！</div>
+            </div>
+            <button class="sheet-close" id="btn-close-custom-gym" type="button" aria-label="關閉自訂道館">✕</button>
+          </div>
+          <div class="sheet-body">
+            <div class="custom-gym-tier-card">
+              <div>
+                <div id="custom-gym-tier-title" style="font-size:14px;font-weight:900;color:#6B3800;">🪵 溫馨小木屋道館</div>
+                <div id="custom-gym-streak-text" class="tabular-nums" style="font-size:12px;font-weight:800;color:#8B4D00;margin-top:2px;">目前連勝 0 場 · 累計守館 0 勝</div>
+              </div>
+              <span id="custom-gym-tier-badge" style="font-size:26px;">🪵</span>
+            </div>
+
+            <div>
+              <div style="font-size:12px;font-weight:900;color:var(--ink-main);margin-bottom:6px;">🛡️ 館主守衛陣容（點擊欄位更換，最多 3 隻）</div>
+              <div class="custom-gym-slots" id="custom-gym-slots"></div>
+            </div>
+
+            <div>
+              <div style="font-size:12px;font-weight:900;color:var(--ink-main);margin-bottom:5px;">👇 點選夥伴加入／替換守衛陣容</div>
+              <div class="kitchen-pig-strip" id="custom-gym-roster"></div>
+            </div>
+
+            <div>
+              <div style="font-size:12px;font-weight:900;color:var(--ink-main);margin-bottom:6px;">✨ 選擇本道館專屬場地規則</div>
+              <div class="custom-gym-rules" id="custom-gym-rules"></div>
+            </div>
+
+            <button class="cook-btn" id="btn-start-custom-gym" type="button">⚔️ 開放踢館挑戰！(3v3 守館戰)</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 專屬傳說神獸 #053 鈺鈺兔浪漫加入動畫彈窗 (v5.5.1) -->
+      <div class="modal-backdrop center hidden" id="yuyubun-join-modal">
+        <div class="sheet-panel yuyubun-join-card" style="max-width:376px;max-height:92%;">
+          <div class="sheet-header" style="background:linear-gradient(135deg,#FFE0EE,#FFF2C9);">
+            <div>
+              <h2 class="sheet-title" style="color:#8F1D51;">🌸 星願花田的奇蹟約定</h2>
+              <div style="font-size:11.5px;font-weight:800;color:#9E3C67;margin-top:2px;">#053 傳說神獸【鈺鈺兔 (Yuyubun)】降臨！</div>
+            </div>
+          </div>
+          <div class="sheet-body" style="text-align:center;">
+            <div class="yuyubun-join-stage">
+              <canvas id="yuyubun-join-canvas"></canvas>
+            </div>
+            <div style="background:#FFFDF8;border:1.5px solid #FFB3D1;border-radius:14px;padding:10px 12px;font-size:13.5px;font-weight:800;line-height:1.55;color:#5A233D;">
+              「感受到了你滿滿的溫柔與勇氣，鈺鈺兔決定成為你一輩子的奇幻夥伴！」
+            </div>
+            <div style="font-size:12px;font-weight:800;color:#8F4A00;background:#FFF4D6;border-radius:10px;padding:7px 10px;">
+              👑 特別贈予：Lv.20 鈺鈺兔（自帶金色小皇冠・親密度滿心 ♥♥♥♥♥）
+            </div>
+            <button class="cook-btn" id="btn-confirm-yuyubun-join" type="button" style="background:linear-gradient(180deg,#FF8AB8 0%,#E24A87 100%);border-color:#6B143B;box-shadow:0 3px 0 #6B143B;">💖 牽起鈺鈺兔的手，成為永遠的夥伴！</button>
           </div>
         </div>
       </div>

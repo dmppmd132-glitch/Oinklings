@@ -521,7 +521,7 @@ const ChiptuneBGM = (() => {
    ========================================================================= */
 const SAVE_KEY = 'piggy_tamer_save_v1';
 const MAX_PARTY_SIZE = 3;
-const TOTAL_SPECIES_COUNT = typeof SPECIES_ORDER !== 'undefined' ? SPECIES_ORDER.length : 50;
+const TOTAL_SPECIES_COUNT = typeof SPECIES_ORDER !== 'undefined' ? SPECIES_ORDER.length : 53;
 const DIG_GRID_SIZE = 25;
 const DIG_ROCK_COUNT = 5;
 const DIG_MAX_STAMINA = 8;
@@ -582,7 +582,15 @@ const state = {
   whalePigUnlocked: false,
   threeStarCookCount: 0,
   souffleBearUnlocked: false,
-  quests: { grandma: 0, painter: 0, traveler: 0 },
+  yuyubunUnlocked: false,
+  dreamMazeCleared: 0,
+  customGym: {
+    defenders: [],
+    rule: 'regen',
+    winStreak: 0,
+    totalWins: 0
+  },
+  quests: { grandma: 0, painter: 0, traveler: 0, xiaoyou: 0 },
   stats: {
     steps: 0,
     combos: 0,
@@ -775,6 +783,7 @@ function createPiggyInstance(speciesId, level = 3, isShiny = false, traitId = nu
 function getPigRenderOpts(pig, extra = {}) {
   if (!pig) return { ...extra };
   return {
+    speciesId: pig.speciesId || null,
     isShiny: Boolean(pig.isShiny),
     accessory: pig.accessory || null,
     isGiant: Boolean(pig.isGiant),
@@ -939,12 +948,15 @@ function saveGameState(immediate = false) {
   if (state.party.length === 0) return;
   const write = () => {
     try {
+      const safeParty = battle?.customGymBackup ? battle.customGymBackup.party : state.party;
+      const safeRanch = battle?.customGymBackup ? battle.customGymBackup.ranchPigs : state.ranchPigs;
+      const safeActive = battle?.customGymBackup ? battle.customGymBackup.activeIndex : state.activeIndex;
       const payload = {
         version: 6,
         currentMap: state.currentMap,
-        party: state.party.map(p => ({ ...p, status: null, shieldTurns: 0 })),
-        ranchPigs: state.ranchPigs.map(p => ({ ...p, status: null, shieldTurns: 0 })),
-        activeIndex: state.activeIndex,
+        party: safeParty.map(p => ({ ...p, status: null, shieldTurns: 0, statStage: 0 })),
+        ranchPigs: safeRanch.map(p => ({ ...p, status: null, shieldTurns: 0, statStage: 0 })),
+        activeIndex: safeActive,
         dexCaught: Array.from(state.dexCaught),
         dexSeen: Array.from(state.dexSeen),
         dexShiny: Array.from(state.dexShiny),
@@ -995,7 +1007,15 @@ function saveGameState(immediate = false) {
         whalePigUnlocked: Boolean(state.whalePigUnlocked),
         threeStarCookCount: state.threeStarCookCount || 0,
         souffleBearUnlocked: Boolean(state.souffleBearUnlocked),
-        quests: { ...(state.quests || { grandma: 0, painter: 0, traveler: 0 }) },
+        yuyubunUnlocked: Boolean(state.yuyubunUnlocked),
+        dreamMazeCleared: state.dreamMazeCleared || 0,
+        customGym: {
+          defenders: [...(state.customGym?.defenders || [])],
+          rule: state.customGym?.rule || 'regen',
+          winStreak: state.customGym?.winStreak || 0,
+          totalWins: state.customGym?.totalWins || 0
+        },
+        quests: { ...(state.quests || { grandma: 0, painter: 0, traveler: 0, xiaoyou: 0 }) },
         stats: { ...(state.stats || {}) }
       };
       localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
@@ -1125,10 +1145,23 @@ function loadGameState() {
     state.whalePigUnlocked = Boolean(data.whalePigUnlocked) || state.dexCaught.has('whalepig');
     state.threeStarCookCount = typeof data.threeStarCookCount === 'number' ? data.threeStarCookCount : 0;
     state.souffleBearUnlocked = Boolean(data.souffleBearUnlocked) || state.dexCaught.has('soufflebear');
+    state.yuyubunUnlocked = Boolean(data.yuyubunUnlocked) || state.dexCaught.has('yuyubun');
+    state.dreamMazeCleared = typeof data.dreamMazeCleared === 'number' ? data.dreamMazeCleared : 0;
+    const allOwnedUids = new Set([...loadedParty, ...loadedRanch].map(p => p.uid));
+    const savedDefenders = Array.isArray(data.customGym?.defenders)
+      ? data.customGym.defenders.filter(uid => allOwnedUids.has(uid)).slice(0, 3)
+      : [];
+    state.customGym = {
+      defenders: savedDefenders,
+      rule: CUSTOM_GYM_RULES_DB[data.customGym?.rule] ? data.customGym.rule : 'regen',
+      winStreak: typeof data.customGym?.winStreak === 'number' ? data.customGym.winStreak : 0,
+      totalWins: typeof data.customGym?.totalWins === 'number' ? data.customGym.totalWins : 0
+    };
     state.quests = {
       grandma: typeof data.quests?.grandma === 'number' ? data.quests.grandma : 0,
       painter: typeof data.quests?.painter === 'number' ? data.quests.painter : 0,
-      traveler: typeof data.quests?.traveler === 'number' ? data.quests.traveler : 0
+      traveler: typeof data.quests?.traveler === 'number' ? data.quests.traveler : 0,
+      xiaoyou: typeof data.quests?.xiaoyou === 'number' ? data.quests.xiaoyou : 0
     };
     state.stats = {
       steps: data.stats?.steps || 0,
@@ -1199,7 +1232,10 @@ function resetGameState() {
   state.whalePigUnlocked = false;
   state.threeStarCookCount = 0;
   state.souffleBearUnlocked = false;
-  state.quests = { grandma: 0, painter: 0, traveler: 0 };
+  state.yuyubunUnlocked = false;
+  state.dreamMazeCleared = 0;
+  state.customGym = { defenders: [], rule: 'regen', winStreak: 0, totalWins: 0 };
+  state.quests = { grandma: 0, painter: 0, traveler: 0, xiaoyou: 0 };
   state.stats = { steps: 0, combos: 0, wins: 0, digs: 0, cooks: 0, pets: 0, bounties: 0, catches: 0, racesWon: 0, arenaWins: 0, fishCaught: 0 };
   state.mode = 'STARTER';
   applySecretOrchardPassage(false);
@@ -1227,6 +1263,7 @@ function resetGameState() {
   player.dojoPromptCooldown = 0;
   player.raccoonPromptCooldown = 0;
   player.arenaPromptCooldown = 0;
+  player.customGymPromptCooldown = 0;
   player.warpCooldown = 0;
   player.buddySteps = 0;
   player.buddyGiftReady = false;
@@ -1409,7 +1446,8 @@ function drawCreatureEffectsAndAccessory(ctx, outline, time, opts, accYOffset = 
   }
 
   // 可愛飾品（小廚師帽／粉色蝴蝶結／小皇冠）
-  if (opts.accessory) {
+  const skipDuplicateCrown = opts.speciesId === 'yuyubun' && opts.accessory === 'crown';
+  if (opts.accessory && !skipDuplicateCrown) {
     ctx.save();
     ctx.translate(0, accYOffset);
     ctx.strokeStyle = outline;
@@ -1962,6 +2000,170 @@ function drawHedgehogCreature(ctx, speciesId, outline, time, blink, opts) {
   drawCreatureEffectsAndAccessory(ctx, outline, time, opts, isKing ? -7 : 0);
 }
 
+function drawYuyubunCreature(ctx, outline, time, blink, opts) {
+  const shiny = Boolean(opts.isShiny);
+
+  // 周身金色星光光環與飄浮櫻花花瓣粒子
+  ctx.save();
+  ctx.strokeStyle = `rgba(255, 214, 112, ${0.65 + 0.25 * Math.sin(time * 3.5)})`;
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.ellipse(0, -2, 31, 23, Math.sin(time * 1.8) * 0.1, 0, Math.PI * 2);
+  ctx.stroke();
+  for (let i = 0; i < 6; i++) {
+    const ang = time * 1.4 + (i * Math.PI * 2) / 6;
+    const px = Math.cos(ang) * 30;
+    const py = -4 + Math.sin(ang * 1.3) * 20;
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(ang + time);
+    if (i % 2 === 0) {
+      // 粉色櫻花花瓣
+      ctx.fillStyle = shiny ? '#D9C2FF' : '#FFB5D5';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 4.2, 2.5, 0.3, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // 金色閃耀星芒
+      ctx.fillStyle = '#FFE07D';
+      const r = 3.2 + 0.8 * Math.sin(time * 5 + i);
+      ctx.beginPath();
+      ctx.moveTo(0, -r); ctx.lineTo(r * 0.35, -r * 0.35);
+      ctx.lineTo(r, 0); ctx.lineTo(r * 0.35, r * 0.35);
+      ctx.lineTo(0, r); ctx.lineTo(-r * 0.35, r * 0.35);
+      ctx.lineTo(-r, 0); ctx.lineTo(-r * 0.35, -r * 0.35);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+
+  // 蓬鬆粉白棉球尾巴
+  ctx.fillStyle = '#FFFDF9';
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.arc(-18, 9, 7.2, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+
+  // 小腳掌
+  ctx.fillStyle = '#FFF7FB';
+  ctx.beginPath(); ctx.ellipse(-7, 19, 6.5, 4.3, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(9, 19, 6.8, 4.3, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+  // 粉白漸層絨毛圓滾滾身體
+  const bodyGrad = ctx.createRadialGradient(-3, -4, 3, 2, 7, 22);
+  bodyGrad.addColorStop(0, '#FFFFFF');
+  bodyGrad.addColorStop(0.58, shiny ? '#F4E8FF' : '#FFE3F0');
+  bodyGrad.addColorStop(1, shiny ? '#D5B8FF' : '#FFAACF');
+  ctx.fillStyle = bodyGrad;
+  ctx.beginPath();
+  ctx.ellipse(0, 6, 18.2, 15.6, 0, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+
+  // 胸口小蝴蝶結點綴
+  ctx.fillStyle = '#FFD166';
+  ctx.beginPath();
+  ctx.arc(8, 12, 2.5, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+
+  // 兩根長長的垂耳 ＋ 耳根金色星星蝴蝶結
+  const earFlop = Math.sin(time * 3.8 + (opts.phase || 0)) * 0.08;
+  const drawStarBowEar = (ex, ey, baseRot, dir) => {
+    ctx.save();
+    ctx.translate(ex, ey);
+    ctx.rotate(baseRot + dir * earFlop);
+    const earGrad = ctx.createLinearGradient(0, 0, 0, 22);
+    earGrad.addColorStop(0, '#FFFFFF');
+    earGrad.addColorStop(1, shiny ? '#E3CCFF' : '#FFC4DF');
+    ctx.fillStyle = earGrad;
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.ellipse(0, 10, 5.8, 14.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#FF99C4';
+    ctx.beginPath(); ctx.ellipse(0, 10.5, 2.8, 9.5, 0, 0, Math.PI * 2); ctx.fill();
+    // 繫在耳根的閃亮金色星星蝴蝶結
+    ctx.fillStyle = '#FFD166';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.ellipse(-4.5, -1, 4.2, 2.8, -0.25, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(4.5, -1, 4.2, 2.8, 0.25, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#FFF5B8';
+    ctx.beginPath(); ctx.arc(0, -1, 2.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  };
+  drawStarBowEar(-13, -12, 0.44, 1);
+  drawStarBowEar(15, -11, -0.40, -1);
+
+  // 圓滾粉白頭臉
+  const headGrad = ctx.createRadialGradient(0, -10, 2, 2, -6, 17);
+  headGrad.addColorStop(0, '#FFFFFF');
+  headGrad.addColorStop(0.65, shiny ? '#F5EBFF' : '#FFEAF4');
+  headGrad.addColorStop(1, shiny ? '#DCBEFF' : '#FFB5D7');
+  ctx.fillStyle = headGrad;
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.ellipse(2, -6, 16, 14, 0, 0, Math.PI * 2);
+  ctx.fill(); ctx.stroke();
+
+  // 頭頂精緻金色小皇冠
+  ctx.save();
+  ctx.translate(2, -20);
+  ctx.fillStyle = '#FFD166';
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 2.1;
+  ctx.beginPath();
+  ctx.moveTo(-7.5, 1.5);
+  ctx.lineTo(-9, -7.5);
+  ctx.lineTo(-4, -3.5);
+  ctx.lineTo(0, -10.5);
+  ctx.lineTo(4, -3.5);
+  ctx.lineTo(9, -7.5);
+  ctx.lineTo(7.5, 1.5);
+  ctx.closePath();
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#FF5D8F';
+  ctx.beginPath(); ctx.arc(0, -2.5, 2.1, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#80EDFF';
+  ctx.beginPath(); ctx.arc(-4.8, -2, 1.3, 0, Math.PI * 2); ctx.arc(4.8, -2, 1.3, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+
+  // 粉嫩腮紅
+  ctx.fillStyle = 'rgba(255, 110, 155, 0.48)';
+  ctx.beginPath();
+  ctx.ellipse(-0.5, -1, 4.0, 2.5, 0, 0, Math.PI * 2);
+  ctx.ellipse(14.5, -1, 3.2, 2.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 眼睛與三瓣兔嘴
+  if (blink || opts.joinSmile) {
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2.3;
+    ctx.beginPath();
+    ctx.arc(4.5, -6.2, 2.8, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(13, -6.2, 2.5, Math.PI * 1.1, Math.PI * 1.9);
+    ctx.stroke();
+  } else {
+    ctx.fillStyle = '#6B245B';
+    ctx.beginPath(); ctx.arc(4.4, -7, 3.0, 0, Math.PI * 2); ctx.arc(13, -7, 2.8, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath(); ctx.arc(5.2, -8.2, 1.1, 0, Math.PI * 2); ctx.arc(13.7, -8.2, 1.0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#FF6B9D';
+  ctx.beginPath(); ctx.ellipse(9.5, -3.5, 2.4, 1.7, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.arc(7.8, -1.3, 2, 0.1, Math.PI - 0.1);
+  ctx.arc(11.2, -1.3, 2, 0.1, Math.PI - 0.1);
+  ctx.stroke();
+
+  drawCreatureEffectsAndAccessory(ctx, outline, time, opts, -7);
+}
+
 function drawPiggy(ctx, speciesId, cx, cy, scale = 1, opts = {}) {
   const time = opts.time || 0;
   const facing = opts.facing || 1;
@@ -1991,6 +2193,11 @@ function drawPiggy(ctx, speciesId, cx, cy, scale = 1, opts = {}) {
   ctx.fill();
   ctx.restore();
 
+  if (speciesId === 'yuyubun') {
+    drawYuyubunCreature(ctx, outline, time, blink, { ...opts, speciesId: 'yuyubun' });
+    ctx.restore();
+    return;
+  }
   if (speciesId === 'acornrel' || speciesId === 'flufflord' || speciesId === 'glidehog') {
     drawSquirrelCreature(ctx, speciesId, outline, time, blink, opts);
     ctx.restore();
@@ -3664,6 +3871,26 @@ function drawQuestVillagerNpc(ctx, questId, cx, cy, time, scale = 1) {
     ctx.fillStyle = '#38B6FF'; ctx.beginPath(); ctx.arc(14, 4, 1.4, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = outline;
     ctx.beginPath(); ctx.arc(-3.5, -12, 1.7, 0, Math.PI * 2); ctx.arc(3.5, -12, 1.7, 0, Math.PI * 2); ctx.fill();
+  } else if (questId === 'xiaoyou') {
+    // 星願少女・小悠：櫻花裙裝與頭頂大蝴蝶結
+    ctx.fillStyle = '#FF94BD';
+    ctx.beginPath(); ctx.roundRect(-11, -3, 22, 18, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#FFFDF8';
+    ctx.beginPath(); ctx.roundRect(-6, -1, 12, 7, 3); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#FFE7D8';
+    ctx.beginPath(); ctx.arc(0, -13, 10.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#5B3942';
+    ctx.beginPath(); ctx.arc(0, -17, 11, Math.PI, 0); ctx.fill(); ctx.stroke();
+    // 頭頂閃亮粉金蝴蝶結
+    ctx.fillStyle = '#FF5D9E';
+    ctx.beginPath(); ctx.ellipse(-7, -25, 6.2, 3.8, -0.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(7, -25, 6.2, 3.8, 0.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#FFD166';
+    ctx.beginPath(); ctx.arc(0, -25, 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = outline;
+    ctx.beginPath(); ctx.arc(-3.6, -12, 1.7, 0, Math.PI * 2); ctx.arc(3.6, -12, 1.7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255, 110, 150, 0.5)';
+    ctx.beginPath(); ctx.arc(-5.6, -9.5, 2.1, 0, Math.PI * 2); ctx.arc(5.6, -9.5, 2.1, 0, Math.PI * 2); ctx.fill();
   } else {
     // 旅人長風衣與毛茸圍巾
     ctx.fillStyle = '#3A748F';
@@ -3955,6 +4182,7 @@ function isWalkable(tx, ty, mapId = state.currentMap) {
   if ((tx === BOBBI_POS.tx || tx === BOBBI_POS.tx + 1) && ty === BOBBI_POS.ty) return false;
   if (typeof BOUNTY_BOARD_POS !== 'undefined' && tx === BOUNTY_BOARD_POS.tx && ty === BOUNTY_BOARD_POS.ty) return false;
   if (typeof ARENA_NPC_POS !== 'undefined' && mapId === 'village' && tx === ARENA_NPC_POS.tx && ty === ARENA_NPC_POS.ty) return false;
+  if (typeof CUSTOM_GYM_BOUNDS !== 'undefined' && mapId === 'village' && tx >= CUSTOM_GYM_BOUNDS.minTx && tx <= CUSTOM_GYM_BOUNDS.maxTx && ty >= CUSTOM_GYM_BOUNDS.minTy && ty <= CUSTOM_GYM_BOUNDS.maxTy) return false;
   if (state.raccoonMerchant && state.raccoonMerchant.mapId === mapId && tx === state.raccoonMerchant.tx && ty === state.raccoonMerchant.ty) return false;
   return t === 0 || t === 1 || t === 5 || t === 8 || t === 9 || t === 12 || t === 14 || t === 15 || t === 22 || t === 29 || t === 48;
 }
@@ -3982,6 +4210,7 @@ const player = {
   dojoPromptCooldown: 0,
   raccoonPromptCooldown: 0,
   arenaPromptCooldown: 0,
+  customGymPromptCooldown: 0,
   warpCooldown: 0,
   buddySteps: 0,
   buddyGiftReady: false,
@@ -4471,7 +4700,10 @@ function anyExploreModalOpen() {
     !document.getElementById('fishing-modal').classList.contains('hidden') ||
     !document.getElementById('fish-dex-modal').classList.contains('hidden') ||
     !document.getElementById('cooking-rhythm-modal').classList.contains('hidden') ||
-    !document.getElementById('quest-modal').classList.contains('hidden')
+    !document.getElementById('quest-modal').classList.contains('hidden') ||
+    !document.getElementById('dream-maze-modal').classList.contains('hidden') ||
+    !document.getElementById('custom-gym-modal').classList.contains('hidden') ||
+    !document.getElementById('yuyubun-join-modal').classList.contains('hidden')
   );
 }
 
@@ -4579,6 +4811,17 @@ mapCanvas.addEventListener('pointerdown', (e) => {
       if (distArena < TILE_SIZE * 2.4 && typeof openArenaModal === 'function') {
         openArenaModal();
         return;
+      }
+    }
+    if (typeof CUSTOM_GYM_BOUNDS !== 'undefined') {
+      const inCustomGym = (goalTx >= CUSTOM_GYM_BOUNDS.minTx && goalTx <= CUSTOM_GYM_BOUNDS.maxTx && goalTy >= CUSTOM_GYM_BOUNDS.minTy && goalTy <= CUSTOM_GYM_BOUNDS.maxTy) ||
+        (goalTx === CUSTOM_GYM_DOOR_POS.tx && goalTy === CUSTOM_GYM_DOOR_POS.ty);
+      if (inCustomGym) {
+        const distGym = Math.hypot(player.x - (CUSTOM_GYM_DOOR_POS.tx + 0.5) * TILE_SIZE, player.y - (CUSTOM_GYM_DOOR_POS.ty + 0.5) * TILE_SIZE);
+        if (distGym < TILE_SIZE * 2.4 && typeof openCustomGymModal === 'function') {
+          openCustomGymModal();
+          return;
+        }
       }
     }
     if (typeof BOUNTY_BOARD_POS !== 'undefined' && goalTx === BOUNTY_BOARD_POS.tx && goalTy === BOUNTY_BOARD_POS.ty) {
@@ -5031,6 +5274,7 @@ function updateAndDrawOverworld(dt, time) {
   if (player.dojoPromptCooldown > 0) player.dojoPromptCooldown -= dt;
   if (player.raccoonPromptCooldown > 0) player.raccoonPromptCooldown -= dt;
   if (player.arenaPromptCooldown > 0) player.arenaPromptCooldown -= dt;
+  if (player.customGymPromptCooldown > 0) player.customGymPromptCooldown -= dt;
 
   // 步數累計：夥伴 40 步驚喜彩蛋 ＋ 每 25 步補充 1 次牧場挖寶機會 ＋ 每 80 步旅行浣熊商人隨機現身 ＋ 成就統計
   if (state.mode === 'EXPLORE' && !dialogOpen && (curTxNow !== prevTx || curTyNow !== prevTy)) {
@@ -5182,6 +5426,11 @@ function updateAndDrawOverworld(dt, time) {
 
     if (state.mode === 'EXPLORE' && !dialogOpen && player.dojoPromptCooldown <= 0 && curTxNow === DOJO_DOOR_POS.tx && curTyNow === DOJO_DOOR_POS.ty) {
       openDojoModal();
+      return;
+    }
+
+    if (state.mode === 'EXPLORE' && !dialogOpen && typeof CUSTOM_GYM_DOOR_POS !== 'undefined' && player.customGymPromptCooldown <= 0 && curTxNow === CUSTOM_GYM_DOOR_POS.tx && curTyNow === CUSTOM_GYM_DOOR_POS.ty) {
+      if (typeof openCustomGymModal === 'function') openCustomGymModal();
       return;
     }
 
@@ -5598,22 +5847,45 @@ function updateAndDrawOverworld(dt, time) {
         ctx.quadraticCurveTo(px + 18 + waveX, py + 13, px + 26 + waveX, py + 16);
         ctx.stroke();
       } else if (tile === 3) {
+        const isSakuraTree = state.currentMap === 'village' && typeof SAKURA_TREE_POS !== 'undefined' && tx === SAKURA_TREE_POS.tx && ty === SAKURA_TREE_POS.ty;
         ctx.fillStyle = '#89BF79';
         ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
         ctx.fillStyle = 'rgba(50, 75, 45, 0.18)';
         ctx.beginPath();
         ctx.ellipse(px + 22, py + 37, 14, 5, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = '#8B624C';
+        ctx.fillStyle = isSakuraTree ? '#7B4F3B' : '#8B624C';
         ctx.fillRect(px + 18, py + 24, 8, 12);
-        ctx.fillStyle = '#4E945B';
-        ctx.beginPath();
-        ctx.arc(px + 22, py + 18, 15, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#63AD6D';
-        ctx.beginPath();
-        ctx.arc(px + 19, py + 15, 10, 0, Math.PI * 2);
-        ctx.fill();
+        if (isSakuraTree) {
+          ctx.fillStyle = '#FF8BB5';
+          ctx.beginPath();
+          ctx.arc(px + 22, py + 17, 16.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#FFC2D9';
+          ctx.beginPath();
+          ctx.arc(px + 18, py + 13, 11, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#FFE9F2';
+          ctx.beginPath();
+          ctx.arc(px + 26, py + 14, 6.5, 0, Math.PI * 2);
+          ctx.fill();
+          // 飄落花瓣點綴
+          const pOff = (time * 18) % 24;
+          ctx.fillStyle = 'rgba(255, 165, 200, 0.9)';
+          ctx.beginPath();
+          ctx.ellipse(px + 10 + Math.sin(time * 3) * 4, py + 20 + pOff * 0.7, 2.5, 1.5, time, 0, Math.PI * 2);
+          ctx.ellipse(px + 33 + Math.cos(time * 2.5) * 4, py + 14 + ((pOff + 11) % 24) * 0.7, 2.5, 1.5, -time, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = '#4E945B';
+          ctx.beginPath();
+          ctx.arc(px + 22, py + 18, 15, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#63AD6D';
+          ctx.beginPath();
+          ctx.arc(px + 19, py + 15, 10, 0, Math.PI * 2);
+          ctx.fill();
+        }
       } else if (tile === 4) {
         ctx.fillStyle = '#EFE4CF';
         ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
@@ -6259,6 +6531,82 @@ function updateAndDrawOverworld(dt, time) {
       ctx.fillStyle = '#8B5A2B';
       ctx.beginPath(); ctx.roundRect(dx + dw * 0.5 - 12, dy + dh - 28, 24, 28, 4); ctx.fill(); ctx.stroke();
       drawSignTag(dx + dw * 0.5, dy + dh + 1, state.chapter4Badge ? '🥋 道場 (🏅)' : '🥋 技能道場', 'rgba(235, 243, 255, 0.96)', '#1F4788', '#1F4788');
+      ctx.restore();
+    }
+
+    // 2.5 繪製玩家「自訂榮譽道館」(CUSTOM_GYM_BOUNDS，隨連勝數進化外觀)
+    if (typeof CUSTOM_GYM_BOUNDS !== 'undefined') {
+      const gx = CUSTOM_GYM_BOUNDS.minTx * TILE_SIZE;
+      const gy = CUSTOM_GYM_BOUNDS.minTy * TILE_SIZE;
+      const gw = (CUSTOM_GYM_BOUNDS.maxTx - CUSTOM_GYM_BOUNDS.minTx + 1) * TILE_SIZE;
+      const gh = (CUSTOM_GYM_BOUNDS.maxTy - CUSTOM_GYM_BOUNDS.minTy + 1) * TILE_SIZE;
+      const streak = state.customGym?.winStreak || 0;
+      const tier = typeof getCustomGymTier === 'function'
+        ? getCustomGymTier(streak)
+        : { id: streak >= 5 ? 'crystal' : streak >= 2 ? 'painted' : 'cabin', icon: streak >= 5 ? '💎' : streak >= 2 ? '🌟' : '🪵', name: '榮譽道館' };
+
+      ctx.save();
+      if (tier.id === 'crystal') {
+        // 💎 華麗水晶宮殿
+        ctx.fillStyle = `rgba(140, 235, 255, ${0.22 + 0.1 * Math.sin(time * 4)})`;
+        ctx.beginPath(); ctx.ellipse(gx + gw * 0.5, gy + gh * 0.56, gw * 0.58, gh * 0.52, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#3B6E9C';
+        ctx.lineWidth = 2.4;
+        ctx.fillStyle = '#E8FAFF';
+        ctx.beginPath(); ctx.roundRect(gx + 8, gy + 26, gw - 16, gh - 26, 8); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#7CE0FF';
+        ctx.beginPath();
+        ctx.moveTo(gx + 4, gy + 30); ctx.lineTo(gx + gw * 0.5, gy + 2); ctx.lineTo(gx + gw - 4, gy + 30); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#E3B8FF';
+        ctx.beginPath();
+        ctx.moveTo(gx + gw * 0.5, gy + 2); ctx.lineTo(gx + gw * 0.5 + 14, gy + 26); ctx.lineTo(gx + gw * 0.5 - 14, gy + 26); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#6D4AFF';
+        ctx.beginPath(); ctx.roundRect(gx + 10, gy + gh - 24, 22, 24, 4); ctx.fill(); ctx.stroke();
+      } else if (tier.id === 'painted') {
+        // 🌟 星光彩繪館
+        ctx.strokeStyle = '#4A352F';
+        ctx.lineWidth = 2.4;
+        ctx.fillStyle = '#FFF5F8';
+        ctx.beginPath(); ctx.roundRect(gx + 8, gy + 26, gw - 16, gh - 26, 8); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#FF7FA8';
+        ctx.beginPath();
+        ctx.moveTo(gx + 4, gy + 30); ctx.lineTo(gx + gw * 0.5, gy + 6); ctx.lineTo(gx + gw - 4, gy + 30); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#FFD166';
+        ctx.beginPath(); ctx.arc(gx + gw * 0.5, gy + 19, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#7E57C2';
+        ctx.beginPath(); ctx.roundRect(gx + 10, gy + gh - 24, 22, 24, 4); ctx.fill(); ctx.stroke();
+      } else {
+        // 🪵 溫馨小木屋
+        ctx.strokeStyle = '#4A352F';
+        ctx.lineWidth = 2.4;
+        ctx.fillStyle = '#F7DFC2';
+        ctx.beginPath(); ctx.roundRect(gx + 8, gy + 28, gw - 16, gh - 28, 7); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#B87246';
+        ctx.beginPath();
+        ctx.moveTo(gx + 4, gy + 32); ctx.lineTo(gx + gw * 0.5, gy + 8); ctx.lineTo(gx + gw - 4, gy + 32); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#7F5539';
+        ctx.beginPath(); ctx.roundRect(gx + 10, gy + gh - 24, 22, 24, 4); ctx.fill(); ctx.stroke();
+      }
+      // 門口腳踏墊
+      const doorX = (CUSTOM_GYM_DOOR_POS.tx + 0.5) * TILE_SIZE;
+      const doorY = (CUSTOM_GYM_DOOR_POS.ty + 0.5) * TILE_SIZE;
+      ctx.fillStyle = tier.id === 'crystal' ? '#9BE8FF' : tier.id === 'painted' ? '#FFB5D0' : '#E8B87D';
+      ctx.strokeStyle = '#4A352F';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.roundRect(doorX - 12, doorY - 12, 24, 12, 3); ctx.fill(); ctx.stroke();
+
+      drawSignTag(
+        gx + gw * 0.5,
+        gy + gh + 3,
+        `${tier.icon} 榮譽道館${streak > 0 ? ` (${streak}連勝)` : ''}`,
+        tier.id === 'crystal' ? 'rgba(232, 250, 255, 0.96)' : 'rgba(255, 246, 224, 0.96)',
+        tier.id === 'crystal' ? '#2A7DA8' : '#A66321',
+        tier.id === 'crystal' ? '#144B6E' : '#613307'
+      );
       ctx.restore();
     }
 
@@ -7078,8 +7426,88 @@ const battle = {
   particles: [],
   fxQueue: [],
   truffleAnim: null,
-  sentToRanchMsg: ''
+  sentToRanchMsg: '',
+  isDreamMaze: false,
+  isDreamBoss: false,
+  dreamBlessings: [],
+  dreamCellIndex: -1,
+  isCustomGym: false,
+  customGymRule: null,
+  customGymChallengerName: '',
+  customGymBackup: null,
+  fullscreenVfx: null
 };
+
+function isStatusImmune(creature) {
+  return Boolean(creature && creature.speciesId === 'yuyubun');
+}
+
+function triggerBattleFullscreenVfx(kind) {
+  if (!kind) return;
+  const particles = [];
+  if (kind === 'meteors') {
+    for (let i = 0; i < 16; i++) {
+      particles.push({
+        x: Math.random() * 1.15,
+        y: -0.1 - Math.random() * 0.4,
+        vx: -0.55 - Math.random() * 0.35,
+        vy: 0.85 + Math.random() * 0.45,
+        len: 26 + Math.random() * 24,
+        color: i % 2 === 0 ? '#FFE885' : '#FFB5EC'
+      });
+    }
+  } else if (kind === 'rainbowHearts') {
+    for (let i = 0; i < 18; i++) {
+      particles.push({
+        x: 0.1 + Math.random() * 0.8,
+        y: 0.5 + Math.random() * 0.45,
+        vy: -0.35 - Math.random() * 0.25,
+        size: 7 + Math.random() * 6,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+  } else if (kind === 'sakuraStorm') {
+    for (let i = 0; i < 28; i++) {
+      particles.push({
+        x: Math.random() * 1.1,
+        y: Math.random() * 1.0,
+        vx: -0.38 - Math.random() * 0.32,
+        vy: 0.28 + Math.random() * 0.28,
+        rot: Math.random() * Math.PI * 2,
+        size: 4 + Math.random() * 4
+      });
+    }
+  }
+  battle.fullscreenVfx = { kind, timer: 1.25, maxTimer: 1.25, particles };
+}
+
+function restoreCustomGymPartyIfNeeded() {
+  if (!battle.customGymBackup) return;
+  const backup = battle.customGymBackup;
+  const tempAll = [...state.party];
+  const syncPig = (orig) => {
+    const t = tempAll.find(x => x.uid === orig.uid);
+    if (!t) return;
+    orig.speciesId = t.speciesId;
+    orig.name = t.name;
+    orig.level = t.level;
+    orig.xp = t.xp;
+    orig.xpNext = t.xpNext;
+    orig.skills = [...t.skills];
+    orig.learnedPool = [...(t.learnedPool || [])];
+    recalcPiggyStats(orig, true);
+    orig.hp = orig.maxHp;
+    orig.status = null;
+    orig.shieldTurns = 0;
+    orig.statStage = 0;
+  };
+  backup.party.forEach(syncPig);
+  backup.ranchPigs.forEach(syncPig);
+  state.party = backup.party;
+  state.ranchPigs = backup.ranchPigs;
+  state.activeIndex = Math.min(backup.activeIndex || 0, Math.max(0, state.party.length - 1));
+  battle.customGymBackup = null;
+}
 
 function getBossDisplayInfo(bossNpc, championStageIndex = 0) {
   if (bossNpc === 'champion') {
@@ -7164,13 +7592,22 @@ function resetBattleRuntime() {
   battle.particles = [];
   battle.fxQueue = [];
   battle.truffleAnim = null;
-  state.party.forEach(p => { p.status = null; p.shieldTurns = 0; });
+  battle.fullscreenVfx = null;
+  state.party.forEach(p => { p.status = null; p.shieldTurns = 0; p.statStage = 0; });
+  if (battle.enemy) battle.enemy.statStage = 0;
 }
 
 function startBattle(wildObj) {
   state.mode = 'BATTLE';
   battle.isBoss = false;
   battle.altarKey = null;
+  battle.isDreamMaze = false;
+  battle.isDreamBoss = false;
+  battle.dreamBlessings = [];
+  battle.dreamCellIndex = -1;
+  battle.isCustomGym = false;
+  battle.customGymRule = null;
+  battle.customGymBackup = null;
   battle.championStageIndex = 0;
   battle.bossNpc = 'bobbi';
   battle.bossQueue = [];
@@ -7214,6 +7651,13 @@ function startBossBattle(bossNpc = activeBossNpc) {
   state.mode = 'BATTLE';
   battle.isBoss = true;
   battle.altarKey = null;
+  battle.isDreamMaze = false;
+  battle.isDreamBoss = false;
+  battle.dreamBlessings = [];
+  battle.dreamCellIndex = -1;
+  battle.isCustomGym = false;
+  battle.customGymRule = null;
+  battle.customGymBackup = null;
   battle.bossNpc = bossNpc;
   battle.championStageIndex = 0;
   battle.activeWildRef = null;
@@ -7287,6 +7731,13 @@ function startAltarBattle(altar) {
   state.mode = 'BATTLE';
   battle.isBoss = false;
   battle.altarKey = altar.key;
+  battle.isDreamMaze = false;
+  battle.isDreamBoss = false;
+  battle.dreamBlessings = [];
+  battle.dreamCellIndex = -1;
+  battle.isCustomGym = false;
+  battle.customGymRule = null;
+  battle.customGymBackup = null;
   battle.championStageIndex = 0;
   battle.bossNpc = 'bobbi';
   battle.bossQueue = [];
@@ -7346,6 +7797,9 @@ function formatFighterStatusHtml(pig) {
   if ((pig.shieldTurns || 0) > 0) {
     tags.push(`<span class="status-tag status-shield">🛡️ 護盾(${pig.shieldTurns})</span>`);
   }
+  if ((pig.statStage || 0) > 0) {
+    tags.push(`<span class="status-tag status-shield">⬆️ +${pig.statStage * 15}%</span>`);
+  }
   return tags.join(' ');
 }
 
@@ -7355,7 +7809,11 @@ function renderBattleUI() {
   if (!playerPig || !enemyPig) return;
 
   const { owner: bossOwner, title: bossTitle } = getBossDisplayInfo(battle.bossNpc, battle.championStageIndex);
-  document.getElementById('enemy-name').textContent = battle.isBoss
+  document.getElementById('enemy-name').textContent = battle.isCustomGym
+    ? `${battle.customGymChallengerName || '踢館者'} · ${enemyPig.name} (${battle.bossIndex + 1}/${battle.bossQueue.length})`
+    : battle.isDreamMaze
+    ? (battle.isDreamBoss ? `🌀 ${NIGHTMARE_GUARDIAN_CONFIG.title}` : `💤 夢境幻獸 ${enemyPig.name}`)
+    : battle.isBoss
     ? (battle.bossNpc === 'champion'
         ? `${bossTitle} · ${enemyPig.name} (${battle.bossIndex + 1}/3)`
         : `${bossOwner} ${enemyPig.name} (${battle.bossIndex + 1}/3)`)
@@ -7422,15 +7880,20 @@ function renderBattleUI() {
     grid.appendChild(btn);
   });
 
+  const noCatchOrFlee = battle.isBoss || battle.isDreamMaze || battle.isCustomGym;
   const catchBtn = document.getElementById('btn-catch');
-  catchBtn.disabled = locked || battle.isBoss || state.bag.truffles <= 0;
-  document.getElementById('catch-rate-hint').textContent = battle.isBoss
+  catchBtn.disabled = locked || noCatchOrFlee || state.bag.truffles <= 0;
+  document.getElementById('catch-rate-hint').textContent = battle.isCustomGym
+    ? '守館戰不可捕捉'
+    : battle.isDreamMaze
+    ? '夢境內不可捕捉'
+    : battle.isBoss
     ? '頭目戰不可捕捉'
     : `剩餘 ${state.bag.truffles} · 成功率 ${Math.round(getEstimatedCatchRate() * 100)}%`;
 
   document.getElementById('btn-battle-team').disabled = locked;
-  document.getElementById('battle-apple-hint').textContent = `蘋果 ×${state.bag.apples}`;
-  document.getElementById('btn-flee').disabled = locked || battle.isBoss;
+  document.getElementById('battle-apple-hint').textContent = battle.isDreamMaze ? `單人領隊 · 蘋果 ×${state.bag.apples}` : `蘋果 ×${state.bag.apples}`;
+  document.getElementById('btn-flee').disabled = locked || noCatchOrFlee;
   const mapReturnHint = {
     starlight_lake: '返回星光湖畔',
     crystal_cavern: '返回水晶洞窟',
@@ -7440,14 +7903,20 @@ function renderBattleUI() {
     lava_spa: '返回溫泉鄉',
     village: '返回村莊'
   }[state.currentMap] || '返回地圖';
-  document.getElementById('flee-sub-hint').textContent = battle.isBoss ? '頭目戰不可逃跑' : mapReturnHint;
+  document.getElementById('flee-sub-hint').textContent = battle.isCustomGym
+    ? '守館戰不可逃跑'
+    : battle.isDreamMaze
+    ? '夢境試煉不可逃跑'
+    : battle.isBoss
+    ? '頭目戰不可逃跑'
+    : mapReturnHint;
   if (state.mode === 'BATTLE' && battle.phase === 'PLAYER_INPUT' && state.battleAuto) {
     scheduleAutoBattleTurn();
   }
 }
 
 function getEffectiveSpeed(creature, skill = null, turnNumber = battle.turnNumber) {
-  let spd = creature.spd || 11;
+  let spd = (creature.spd || 11) * (1 + 0.15 * (creature.statStage || 0));
   const spTrait = getSpeciesTrait(creature);
   if (turnNumber === 1 && spTrait.firstTurnSpdMult) {
     spd *= spTrait.firstTurnSpdMult;
@@ -7458,6 +7927,9 @@ function getEffectiveSpeed(creature, skill = null, turnNumber = battle.turnNumbe
   if (creature.status?.type === 'frost' && !spTrait.immuneFrost) {
     spd *= 0.70;
   }
+  if (battle.isCustomGym && battle.customGymRule === 'turbo') {
+    spd *= 1.5;
+  }
   return spd + (skill?.priority || 0) * 1000;
 }
 
@@ -7465,7 +7937,30 @@ function computeAttack(attacker, defender, skill) {
   if (!skill.power || skill.power <= 0) {
     let healAmount = 0;
     let healBoosted = false;
-    if (skill.healPct) {
+    let teamHealedCount = 0;
+    if (skill.teamHealPct) {
+      if (attacker !== battle.enemy) {
+        state.party.forEach(ally => {
+          if (ally.hp > 0) {
+            const rawH = Math.max(6, Math.round(ally.maxHp * skill.teamHealPct));
+            const hRes = applyHealingWithTrait(ally, rawH);
+            ally.status = null;
+            if (ally === attacker) {
+              healAmount = hRes.healAmount;
+              healBoosted = hRes.boosted;
+            }
+            teamHealedCount += 1;
+          }
+        });
+      } else {
+        const rawH = Math.max(6, Math.round(attacker.maxHp * skill.teamHealPct));
+        const hRes = applyHealingWithTrait(attacker, rawH);
+        healAmount = hRes.healAmount;
+        healBoosted = hRes.boosted;
+        attacker.status = null;
+        teamHealedCount = 1;
+      }
+    } else if (skill.healPct) {
       const rawHeal = Math.max(5, Math.round(attacker.maxHp * skill.healPct));
       const hRes = applyHealingWithTrait(attacker, rawHeal);
       healAmount = hRes.healAmount;
@@ -7477,11 +7972,18 @@ function computeAttack(attacker, defender, skill) {
     if (skill.shieldTurns) {
       attacker.shieldTurns = Math.max(attacker.shieldTurns || 0, skill.shieldTurns + 1);
     }
+    let statBoosted = 0;
+    if (skill.statBoostStage) {
+      attacker.statStage = Math.min(4, (attacker.statStage || 0) + skill.statBoostStage);
+      statBoosted = skill.statBoostStage;
+    }
     return {
       isSupport: true,
       healAmount,
       healBoosted,
-      cleared: Boolean(skill.clearStatus),
+      teamHealedCount,
+      statBoosted,
+      cleared: Boolean(skill.clearStatus || skill.teamHealPct),
       shieldAdded: Boolean(skill.shieldTurns)
     };
   }
@@ -7515,19 +8017,29 @@ function computeAttack(attacker, defender, skill) {
   if (attacker.heldItem === 'lucky_carrot') {
     critChance += atkTrait.id === 'rabbit' ? 0.38 : 0.28;
   }
-  critChance = Math.min(0.65, Math.max(0.06, critChance));
+  if (battle.isDreamMaze && attacker !== battle.enemy && battle.dreamBlessings.includes('crit_25')) {
+    critChance += 0.25;
+  }
+  critChance = Math.min(0.75, Math.max(0.06, critChance));
   const isCrit = Math.random() < critChance;
   const critMult = isCrit ? 1.35 : 1.0;
 
+  let effAtk = attacker.atk * (1 + 0.15 * (attacker.statStage || 0));
   let effDef = defender.def;
+  let ignoredDefBuffs = false;
+  if (!skill.ignoreDefBuffs) {
+    if ((defender.statStage || 0) > 0) effDef *= (1 + 0.15 * defender.statStage);
+    if (defender.heldItem === 'heavy_rock') effDef *= 1.20;
+  } else {
+    if ((defender.statStage || 0) > 0 || (defender.shieldTurns || 0) > 0 || defender.heldItem === 'heavy_rock' || defTrait.allDamageMult) {
+      ignoredDefBuffs = true;
+    }
+  }
   if (skill.contact && atkTrait.armorPierceRatio) {
     effDef *= (1 - atkTrait.armorPierceRatio);
   }
-  if (defender.heldItem === 'heavy_rock') {
-    effDef *= 1.20;
-  }
 
-  const rawBase = skill.power * (attacker.atk / Math.max(6, effDef));
+  const rawBase = skill.power * (effAtk / Math.max(6, effDef));
   let damage = Math.max(4, Math.round(rawBase * mult * critMult * (0.94 + Math.random() * 0.12)));
 
   // 進攻端種族被動特性
@@ -7553,6 +8065,23 @@ function computeAttack(attacker, defender, skill) {
     damage = Math.round(damage * atkTrait.mythicAtkMult);
   }
 
+  // 夢境迷宮祝福卡加成 & 自訂道館場地規則加成
+  if (battle.isDreamMaze) {
+    if (attacker !== battle.enemy && battle.dreamBlessings.includes('atk_up_30')) {
+      damage = Math.round(damage * 1.30);
+    }
+    if (defender !== battle.enemy && battle.dreamBlessings.includes('shield_25')) {
+      damage = Math.max(3, Math.round(damage * 0.75));
+    }
+  }
+  if (battle.isCustomGym) {
+    if (battle.customGymRule === 'storm' && (skill.element === 'water' || skill.element === 'electric')) {
+      damage = Math.round(damage * 1.25);
+    } else if (battle.customGymRule === 'turbo') {
+      damage = Math.round(damage * 1.25);
+    }
+  }
+
   // 進攻端攜帶道具加成
   if (attacker.heldItem === 'ancient_acorn') {
     damage = Math.round(damage * (atkTrait.id === 'squirrel' ? 1.22 : 1.15));
@@ -7562,11 +8091,11 @@ function computeAttack(attacker, defender, skill) {
 
   // 防守端種族被動特性減傷
   let thickFatTriggered = false;
-  if ((skill.element === 'fire' || skill.element === 'water') && defTrait.fireWaterDamageMult) {
+  if (!skill.ignoreDefBuffs && (skill.element === 'fire' || skill.element === 'water') && defTrait.fireWaterDamageMult) {
     damage = Math.max(3, Math.round(damage * defTrait.fireWaterDamageMult));
     thickFatTriggered = true;
   }
-  if (defTrait.allDamageMult) {
+  if (!skill.ignoreDefBuffs && defTrait.allDamageMult) {
     damage = Math.max(3, Math.round(damage * defTrait.allDamageMult));
   }
 
@@ -7574,7 +8103,7 @@ function computeAttack(attacker, defender, skill) {
   let comboTriggered = null;
   if (defender.status?.type === 'wet' && (skill.element === 'electric' || skill.paralyzeIfWet)) {
     damage = Math.round(damage * 1.5) + 6;
-    defender.status = { type: 'paralyzed', turns: 1 };
+    if (!isStatusImmune(defender)) defender.status = { type: 'paralyzed', turns: 1 };
     comboTriggered = 'shock';
   } else if (defender.status?.type === 'flammable' && skill.element === 'fire') {
     damage = Math.round(damage * 1.8) + 8;
@@ -7582,12 +8111,12 @@ function computeAttack(attacker, defender, skill) {
     comboTriggered = 'blast';
   } else if (defender.status?.type === 'wet' && skill.element === 'ice') {
     damage = Math.round(damage * 1.65) + 8;
-    defender.status = { type: 'frozen', turns: 1 };
+    if (!isStatusImmune(defender)) defender.status = { type: 'frozen', turns: 1 };
     comboTriggered = 'absolute_zero';
   }
 
   let shieldBlocked = false;
-  if ((defender.shieldTurns || 0) > 0) {
+  if (!skill.ignoreDefBuffs && (defender.shieldTurns || 0) > 0) {
     damage = Math.max(3, Math.round(damage * 0.6));
     shieldBlocked = true;
   }
@@ -7601,11 +8130,17 @@ function computeAttack(attacker, defender, skill) {
     defender.hp = Math.max(0, prevHp - damage);
   }
 
-  // 貝殼鈴鐺吸血 + 攻擊附帶微幅回血招式（如翡翠聖波）
+  // 貝殼鈴鐺吸血 + 夢境櫻花汲取祝福 + 攻擊附帶回血招式
   let lifestealHeal = 0;
   if (attacker.heldItem === 'shell_bell' && damage > 0 && attacker.hp > 0) {
-    lifestealHeal = Math.max(2, Math.round(damage * 0.10));
-    attacker.hp = Math.min(attacker.maxHp, attacker.hp + lifestealHeal);
+    const h = Math.max(2, Math.round(damage * 0.10));
+    attacker.hp = Math.min(attacker.maxHp, attacker.hp + h);
+    lifestealHeal += h;
+  }
+  if (battle.isDreamMaze && attacker !== battle.enemy && battle.dreamBlessings.includes('vampire_15') && damage > 0 && attacker.hp > 0) {
+    const h = Math.max(2, Math.round(damage * 0.15));
+    attacker.hp = Math.min(attacker.maxHp, attacker.hp + h);
+    lifestealHeal += h;
   }
   let skillHealAmount = 0;
   if (skill.healPct && attacker.hp > 0) {
@@ -7628,14 +8163,22 @@ function computeAttack(attacker, defender, skill) {
   }
 
   let statusApplied = null;
-  if (!comboTriggered && skill.inflictStatus && defender.hp > 0) {
-    const blockedFrost = skill.inflictStatus === 'frost' && defTrait.immuneFrost;
-    if (!blockedFrost && Math.random() <= (skill.statusChance || 1)) {
-      defender.status = {
-        type: skill.inflictStatus,
-        turns: STATUS_INFO[skill.inflictStatus].turns
-      };
-      statusApplied = skill.inflictStatus;
+  let statusBlockedByWish = false;
+  const candidateStatus = skill.dualStatusPool
+    ? skill.dualStatusPool[Math.floor(Math.random() * skill.dualStatusPool.length)]
+    : skill.inflictStatus;
+  if (!comboTriggered && candidateStatus && defender.hp > 0) {
+    if (isStatusImmune(defender)) {
+      statusBlockedByWish = true;
+    } else {
+      const blockedFrost = candidateStatus === 'frost' && defTrait.immuneFrost;
+      if (!blockedFrost && Math.random() <= (skill.statusChance || 1)) {
+        defender.status = {
+          type: candidateStatus,
+          turns: STATUS_INFO[candidateStatus].turns
+        };
+        statusApplied = candidateStatus;
+      }
     }
   }
 
@@ -7647,6 +8190,8 @@ function computeAttack(attacker, defender, skill) {
     effectivenessMsg,
     comboTriggered,
     statusApplied,
+    statusBlockedByWish,
+    ignoredDefBuffs,
     shieldBlocked,
     shieldAdded,
     thickFatTriggered,
@@ -7692,9 +8237,9 @@ function chooseBestAutoSkill(playerPig, enemyPig) {
   if (candidates.length === 0) return null;
 
   if (playerPig.hp < playerPig.maxHp * 0.30) {
-    const pureHeal = candidates.find(s => s.power === 0 && s.healPct);
+    const pureHeal = candidates.find(s => s.power === 0 && (s.healPct || s.teamHealPct));
     if (pureHeal) return pureHeal;
-    const drainHeal = candidates.find(s => s.healPct && s.power > 0);
+    const drainHeal = candidates.find(s => (s.healPct || s.teamHealPct) && s.power > 0);
     if (drainHeal) return drainHeal;
   }
 
@@ -7777,6 +8322,11 @@ function performPlayerAction(skill, onDone) {
 
   setTimeout(() => {
     battle.playerOffset = { x: 0, y: 0 };
+    if (skill.fullscreenVfx) {
+      triggerBattleFullscreenVfx(skill.fullscreenVfx);
+      triggerBattleShake(8, 0.45);
+      SoundFX.evolve();
+    }
     const res = computeAttack(playerPig, enemyPig, skill);
 
     if (res.immuneMsg) {
@@ -7791,17 +8341,23 @@ function performPlayerAction(skill, onDone) {
     if (res.isSupport) {
       SoundFX.heal();
       if (res.healAmount > 0) {
-        spawnBattleParticles('heart', 0.28, 0.72, 8);
+        spawnBattleParticles('heart', 0.28, 0.72, 10);
         spawnBattleFx(`+${res.healAmount}${res.healBoosted ? ' 💚' : ''}`, 0.28, 0.60, '#55B874', 'crit');
       }
       if (res.shieldAdded) {
         spawnBattleParticles('star', 0.28, 0.72, 6);
         spawnBattleFx('🛡️ 護盾展開！', 0.28, 0.50, '#FF9F68', 'combo');
       }
+      if (res.statBoosted) {
+        spawnBattleParticles('star', 0.28, 0.72, 8);
+        spawnBattleFx('✨ 全能力提升！', 0.28, 0.44, '#FF75A0', 'combo');
+      }
       const parts = [];
-      if (res.healAmount > 0) parts.push(`回復了 ${res.healAmount} 點體力`);
+      if (res.teamHealedCount > 1) parts.push(`全隊回復 50% 體力`);
+      else if (res.healAmount > 0) parts.push(`回復了 ${res.healAmount} 點體力`);
       if (res.cleared) parts.push('淨化異常狀態');
       if (res.shieldAdded) parts.push('展開減傷護盾');
+      if (res.statBoosted) parts.push('全能力大幅提升');
       setBattleLog(`${playerPig.name} 的「${skill.name}」${parts.join('並')}！`);
       renderBattleUI();
       setTimeout(onDone, battleDelay(950));
@@ -7866,6 +8422,7 @@ function performPlayerAction(skill, onDone) {
         spawnBattleFx(res.effectivenessMsg, 0.72, 0.20, res.effectivenessMsg.includes('絕佳') ? '#FFD166' : '#B8A89E', res.effectivenessMsg.includes('絕佳') ? 'crit' : 'normal');
       }
       let msg = `${playerPig.name} 的「${skill.name}」造成 ${res.damage} 傷害！`;
+      if (res.ignoredDefBuffs) msg += '（✨ 無視防禦加成！）';
       if (res.thickFatTriggered) msg += '（🐷 厚脂肪減傷）';
       if (res.shieldBlocked) msg += '（護盾減傷）';
       if (res.shieldAdded) {
@@ -7875,6 +8432,7 @@ function performPlayerAction(skill, onDone) {
       if (res.isCrit) msg += ' 💥 暴擊命中！';
       if (res.effectivenessMsg) msg += ` ${res.effectivenessMsg}`;
       if (res.statusApplied) msg += ` 敵人陷入了【${STATUS_INFO[res.statusApplied].label}】！`;
+      if (res.statusBlockedByWish) msg += ' 🌟 敵方【星願守護】免疫負面狀態！';
       if (res.reflectDamage > 0) msg += ` 🦔 敵方尖刺外皮反彈了 ${res.reflectDamage} 傷害！`;
       setBattleLog(msg);
     }
@@ -7917,6 +8475,10 @@ function performEnemyAction(sk, onDone) {
 
   setTimeout(() => {
     battle.enemyOffset = { x: 0, y: 0 };
+    if (sk.fullscreenVfx) {
+      triggerBattleFullscreenVfx(sk.fullscreenVfx);
+      triggerBattleShake(7, 0.42);
+    }
     const res = computeAttack(enemyPig, playerPig, sk);
 
     if (res.immuneMsg) {
@@ -7937,6 +8499,10 @@ function performEnemyAction(sk, onDone) {
       if (res.shieldAdded) {
         spawnBattleParticles('star', 0.72, 0.44, 6);
         spawnBattleFx('🛡️ 護盾展開！', 0.72, 0.22, '#FF9F68', 'combo');
+      }
+      if (res.statBoosted) {
+        spawnBattleParticles('star', 0.72, 0.44, 7);
+        spawnBattleFx('✨ 能力提升！', 0.72, 0.16, '#FF75A0', 'combo');
       }
       setBattleLog(`${enemyTitle} 使用「${sk.name}」強化了自身！`);
       renderBattleUI();
@@ -7974,6 +8540,7 @@ function performEnemyAction(sk, onDone) {
     );
 
     let msg = `${enemyTitle} 的「${sk.name}」造成 ${res.damage} 傷害！`;
+    if (res.ignoredDefBuffs) msg += '（✨ 無視防禦加成！）';
     if (res.thickFatTriggered) msg += '（🐷 厚脂肪減傷！）';
     if (res.shieldBlocked) msg += '（護盾減傷！）';
     if (res.shieldAdded) {
@@ -7983,6 +8550,7 @@ function performEnemyAction(sk, onDone) {
     if (res.isCrit) msg += ' 💥 暴擊！';
     if (res.effectivenessMsg) msg += ` ${res.effectivenessMsg}`;
     if (res.statusApplied) msg += ` 我方陷入了【${STATUS_INFO[res.statusApplied].label}】！`;
+    if (res.statusBlockedByWish) msg += ' 🌟 我方【星願守護】免疫負面狀態！';
     const totalEnemyHeal = (res.lifestealHeal || 0) + (res.skillHealAmount || 0);
     if (totalEnemyHeal > 0 && enemyPig.hp > 0) {
       spawnBattleFx(`+${totalEnemyHeal}`, 0.72, 0.28, '#55B874', 'normal');
@@ -8077,16 +8645,36 @@ function finishTurnCycle() {
   const enemyPig = battle.enemy;
   const poisonEvents = [];
 
-  // 攜帶道具：黃金松露每回合回復 10%（豬豬族 15%）體力
+  // 攜帶道具：黃金松露 + 鈺鈺兔【星願守護】 + 夢境安眠暖流 + 自訂道館場地規則
   [
-    { pig: playerPig, xRatio: 0.28, yRatio: 0.60 },
-    { pig: enemyPig, xRatio: 0.72, yRatio: 0.30 }
-  ].forEach(({ pig, xRatio, yRatio }) => {
-    if (pig && pig.hp > 0 && pig.hp < pig.maxHp && pig.heldItem === 'gold_truffle') {
+    { pig: playerPig, xRatio: 0.28, yRatio: 0.60, isPlayer: true },
+    { pig: enemyPig, xRatio: 0.72, yRatio: 0.30, isPlayer: false }
+  ].forEach(({ pig, xRatio, yRatio, isPlayer }) => {
+    if (!pig || pig.hp <= 0) return;
+    if (pig.hp < pig.maxHp && pig.heldItem === 'gold_truffle') {
       const pct = getSpeciesGroup(pig) === 'pig' ? 0.15 : 0.10;
       const heal = Math.max(2, Math.round(pig.maxHp * pct));
       pig.hp = Math.min(pig.maxHp, pig.hp + heal);
       spawnBattleFx(`🍄 +${heal}`, xRatio, yRatio, '#E5A93B', 'normal');
+    }
+    if (pig.speciesId === 'yuyubun' && pig.hp < pig.maxHp) {
+      const heal = Math.max(3, Math.round(pig.maxHp * 0.10));
+      pig.hp = Math.min(pig.maxHp, pig.hp + heal);
+      spawnBattleFx(`🌟 星願 +${heal}`, xRatio, yRatio - 0.06, '#FF75A0', 'normal');
+    }
+    if (isPlayer && battle.isDreamMaze && battle.dreamBlessings.includes('regen_10') && pig.hp < pig.maxHp) {
+      const heal = Math.max(3, Math.round(pig.maxHp * 0.10));
+      pig.hp = Math.min(pig.maxHp, pig.hp + heal);
+      spawnBattleFx(`✨ 暖流 +${heal}`, xRatio, yRatio - 0.11, '#8CE99A', 'normal');
+    }
+    if (battle.isCustomGym && battle.customGymRule === 'regen' && pig.hp < pig.maxHp) {
+      const heal = Math.max(3, Math.round(pig.maxHp * 0.12));
+      pig.hp = Math.min(pig.maxHp, pig.hp + heal);
+      spawnBattleFx(`🌿 +${heal}`, xRatio, yRatio - 0.11, '#55B874', 'normal');
+    }
+    if (battle.isCustomGym && battle.customGymRule === 'storm' && !pig.status && !isStatusImmune(pig) && Math.random() < 0.50) {
+      pig.status = { type: 'wet', turns: STATUS_INFO.wet.turns };
+      spawnBattleFx('⛈️ 潮濕！', xRatio, yRatio - 0.08, '#48B9F0', 'normal');
     }
   });
 
@@ -8193,6 +8781,64 @@ function handleBattleVictory() {
     SoundFX.catchWin();
   }
 
+  if (battle.isDreamMaze) {
+    if (typeof dreamMazeState !== 'undefined' && dreamMazeState.cells[battle.dreamCellIndex]) {
+      dreamMazeState.cells[battle.dreamCellIndex].cleared = true;
+    }
+    if (battle.isDreamBoss) {
+      state.dreamMazeCleared = (state.dreamMazeCleared || 0) + 1;
+      const stoneId = EVO_STONE_ORDER[Math.floor(Math.random() * EVO_STONE_ORDER.length)];
+      const stoneObj = EVO_STONES_DB[stoneId];
+      state.bag.evoStones[stoneId] = (state.bag.evoStones[stoneId] || 0) + 1;
+      state.bag.miracleFruits += 1;
+      state.bag.wildTruffles += 2;
+      state.stats.wins = (state.stats.wins || 0) + 1;
+      if (typeof checkAchievements === 'function') checkAchievements();
+      setBattleLog(`🏆 擊敗夢魘守衛！獲得 ${stoneObj.icon}${stoneObj.name}、🌟奇蹟果實×1、🌰野生松露×2！${lvMsg}`);
+      setTimeout(() => endBattleToMap(true, false), battleDelay(1450));
+    } else {
+      state.stats.wins = (state.stats.wins || 0) + 1;
+      if (typeof checkAchievements === 'function') checkAchievements();
+      setBattleLog(`💤 擊退了夢境幻獸【${battle.enemy.name}】！獲得 ${gainedXp} 經驗值！${lvMsg}${dropStr}`);
+      setTimeout(() => endBattleToMap(true, false), battleDelay(1200));
+    }
+    return;
+  }
+
+  if (battle.isCustomGym) {
+    if (battle.bossIndex < battle.bossQueue.length - 1) {
+      setBattleLog(`守衛成功擊敗踢館者的【${battle.enemy.name}】！獲得 ${gainedXp} 經驗值！${lvMsg}`);
+      setTimeout(() => {
+        battle.bossIndex += 1;
+        battle.enemy = battle.bossQueue[battle.bossIndex];
+        battle.turnNumber = 1;
+        battle.enemy.statStage = 0;
+        state.dexSeen.add(battle.enemy.speciesId);
+        battle.phase = 'PLAYER_INPUT';
+        SoundFX.oink();
+        setTimeout(() => SoundFX.encounter(), battleDelay(150));
+        renderBattleUI();
+        setBattleLog(`⚔️ ${battle.customGymChallengerName} 派出了第 ${battle.bossIndex + 1} 隻【${battle.enemy.name}】！`);
+      }, battleDelay(1300));
+      return;
+    }
+
+    state.customGym.winStreak = (state.customGym.winStreak || 0) + 1;
+    state.customGym.totalWins = (state.customGym.totalWins || 0) + 1;
+    const stoneId = EVO_STONE_ORDER[Math.floor(Math.random() * EVO_STONE_ORDER.length)];
+    const stoneObj = EVO_STONES_DB[stoneId];
+    state.bag.evoStones[stoneId] = (state.bag.evoStones[stoneId] || 0) + 1;
+    state.bag.wildTruffles += 2;
+    if (state.customGym.winStreak % 3 === 0) state.bag.miracleFruits += 1;
+    if (state.customGym.winStreak === 5) state.bag.shinyIncense = (state.bag.shinyIncense || 0) + 1;
+    state.stats.wins = (state.stats.wins || 0) + 1;
+    if (typeof trackBountyProgress === 'function') trackBountyProgress('win_any', 1);
+    if (typeof checkAchievements === 'function') checkAchievements();
+    setBattleLog(`🏛️ 榮譽道館守衛大獲全勝（連勝 ${state.customGym.winStreak} 場）！獲得 ${stoneObj.icon}${stoneObj.name} 與 🌰×2！${lvMsg}`);
+    setTimeout(() => endBattleToMap(true, false), battleDelay(1450));
+    return;
+  }
+
   if (battle.isBoss) {
     const { owner: bossOwner, title: bossTitle } = getBossDisplayInfo(battle.bossNpc, battle.championStageIndex);
     if (battle.bossIndex < battle.bossQueue.length - 1) {
@@ -8259,6 +8905,19 @@ function handleBattleVictory() {
 }
 
 function handlePlayerFainted() {
+  if (battle.isDreamMaze) {
+    setBattleLog(`💤 ${getLeadPiggy().name} 在夢境迷宮力竭醒來了！先回到村莊治癒泉水休息吧～`);
+    setTimeout(() => {
+      state.currentMap = 'village';
+      player.x = 7 * TILE_SIZE + TILE_SIZE / 2;
+      player.y = 3 * TILE_SIZE + TILE_SIZE / 2;
+      triggerHealingFountain();
+      player.path = [];
+      player.trail = [];
+      endBattleToMap(false, false);
+    }, battleDelay(1200));
+    return;
+  }
   const aliveIdx = state.party.findIndex(p => p.hp > 0);
   if (aliveIdx >= 0) {
     if (state.battleAuto) {
@@ -8282,6 +8941,12 @@ function handlePlayerFainted() {
     renderBattleUI();
     openPartyModal(true);
   } else {
+    if (battle.isCustomGym) {
+      state.customGym.winStreak = 0;
+      setBattleLog(`🏛️ 道館守衛隊全員力盡…連勝紀錄歸零，回到榮譽道館重新整裝吧！`);
+      setTimeout(() => endBattleToMap(false, false), battleDelay(1200));
+      return;
+    }
     setBattleLog(
       state.currentMap === 'acorn_woods'
         ? '所有夥伴都累倒了，趕快回到林間治癒湧泉休息！'
@@ -8457,6 +9122,10 @@ function endBattleToMap(defeatedOrCaught, clearedBossNpc = false) {
   clearTimeout(autoBattleTimer);
   autoBattleTimer = null;
 
+  const wasDreamMaze = battle.isDreamMaze;
+  const wasDreamBoss = battle.isDreamBoss;
+  const wasCustomGym = battle.isCustomGym;
+
   if (defeatedOrCaught && battle.activeWildRef) {
     battle.activeWildRef.active = false;
     battle.activeWildRef.respawnTimer = 6.5;
@@ -8469,9 +9138,18 @@ function endBattleToMap(defeatedOrCaught, clearedBossNpc = false) {
     player.bossPromptCooldown = 3.0;
   }
 
-  state.party.forEach(p => { p.status = null; p.shieldTurns = 0; });
+  if (battle.customGymBackup) {
+    restoreCustomGymPartyIfNeeded();
+  }
+
+  state.party.forEach(p => { p.status = null; p.shieldTurns = 0; p.statStage = 0; });
   battle.isBoss = false;
   battle.altarKey = null;
+  battle.isDreamMaze = false;
+  battle.isDreamBoss = false;
+  battle.isCustomGym = false;
+  battle.customGymRule = null;
+  battle.fullscreenVfx = null;
 
   state.mode = 'EXPLORE';
   ChiptuneBGM.syncTrack();
@@ -8486,6 +9164,29 @@ function endBattleToMap(defeatedOrCaught, clearedBossNpc = false) {
     const msg = battle.sentToRanchMsg;
     battle.sentToRanchMsg = '';
     showToast(msg);
+  }
+
+  if (wasDreamMaze) {
+    if (defeatedOrCaught) {
+      if (wasDreamBoss && typeof dreamMazeState !== 'undefined') {
+        dreamMazeState.victory = true;
+      }
+      document.getElementById('dream-maze-modal').classList.remove('hidden');
+      if (typeof renderDreamMazeModal === 'function') renderDreamMazeModal();
+      if (wasDreamBoss && state.quests?.xiaoyou === 2) {
+        showToast('🎀 已通過「夢境迷宮」考驗！回櫻花樹下找小悠領取【#053 鈺鈺兔】吧！');
+      }
+    } else {
+      document.getElementById('dream-maze-modal').classList.add('hidden');
+      showToast('💤 領隊在夢境中力竭醒來了，已回到村莊泉水旁休息！');
+    }
+  } else if (wasCustomGym) {
+    if (typeof openCustomGymModal === 'function') openCustomGymModal();
+    showToast(
+      defeatedOrCaught
+        ? `🏛️ 守館成功！目前連勝 ${state.customGym.winStreak} 場！`
+        : '🏛️ 守館惜敗，連勝紀錄歸零，換個陣容再來挑戰！'
+    );
   }
 
   if (clearedBossNpc) {
@@ -8838,6 +9539,87 @@ function updateAndDrawBattle(dt, time) {
     ctx.restore();
   }
 
+  if (battle.fullscreenVfx) {
+    const vfx = battle.fullscreenVfx;
+    vfx.timer -= animDt;
+    if (vfx.timer <= 0) {
+      battle.fullscreenVfx = null;
+    } else {
+      const pRatio = 1 - vfx.timer / vfx.maxTimer;
+      const fade = vfx.timer < 0.35 ? vfx.timer / 0.35 : 1;
+      ctx.save();
+      ctx.globalAlpha = fade;
+      if (vfx.kind === 'meteors') {
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
+        bgGrad.addColorStop(0, 'rgba(32, 16, 68, 0.42)');
+        bgGrad.addColorStop(1, 'rgba(255, 180, 225, 0.14)');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, w, h);
+        vfx.particles.forEach(m => {
+          m.x += m.vx * animDt;
+          m.y += m.vy * animDt;
+          const mx = m.x * w;
+          const my = m.y * h;
+          ctx.strokeStyle = m.color;
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.moveTo(mx, my);
+          ctx.lineTo(mx - m.vx * m.len, my - m.vy * m.len);
+          ctx.stroke();
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.arc(mx, my, 3.6, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      } else if (vfx.kind === 'rainbowHearts') {
+        const ringCols = ['rgba(255,140,180,0.65)', 'rgba(255,215,110,0.65)', 'rgba(130,235,215,0.65)', 'rgba(180,150,255,0.65)'];
+        ringCols.forEach((c, idx) => {
+          ctx.strokeStyle = c;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(w * 0.5, h * 0.52, (pRatio * 220) + idx * 18, 0, Math.PI * 2);
+          ctx.stroke();
+        });
+        vfx.particles.forEach(pt => {
+          pt.y += pt.vy * animDt;
+          const px = pt.x * w + Math.sin(time * 4 + pt.phase) * 8;
+          const py = pt.y * h;
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.scale(pt.size * 0.08, pt.size * 0.08);
+          ctx.fillStyle = '#FF75A0';
+          ctx.beginPath();
+          ctx.moveTo(0, 4);
+          ctx.bezierCurveTo(-10, -4, -12, -14, -4, -14);
+          ctx.bezierCurveTo(-1, -14, 0, -10, 0, -8);
+          ctx.bezierCurveTo(0, -10, 1, -14, 4, -14);
+          ctx.bezierCurveTo(12, -14, 10, -4, 0, 4);
+          ctx.fill();
+          ctx.restore();
+        });
+      } else if (vfx.kind === 'sakuraStorm') {
+        ctx.fillStyle = 'rgba(255, 190, 220, 0.25)';
+        ctx.fillRect(0, 0, w, h);
+        vfx.particles.forEach(s => {
+          s.x += s.vx * animDt;
+          s.y += s.vy * animDt;
+          s.rot += animDt * 4;
+          if (s.x < -0.05) s.x = 1.05;
+          if (s.y > 1.05) s.y = -0.05;
+          ctx.save();
+          ctx.translate(s.x * w, s.y * h);
+          ctx.rotate(s.rot);
+          ctx.fillStyle = '#FF9ECA';
+          ctx.beginPath();
+          ctx.ellipse(0, 0, s.size * 1.4, s.size * 0.8, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        });
+      }
+      ctx.restore();
+    }
+  }
+
   ctx.restore();
 }
 
@@ -9100,7 +9882,7 @@ function openPartyModal(forceSwitch = false) {
     });
     actions.appendChild(healBtn);
 
-    if (!isLead && pig.hp > 0) {
+    if (!isLead && pig.hp > 0 && !(state.mode === 'BATTLE' && battle.isDreamMaze)) {
       const switchBtn = document.createElement('button');
       switchBtn.type = 'button';
       switchBtn.className = 'mini-action-btn lead';
@@ -9556,6 +10338,15 @@ ranchCanvas.addEventListener('pointerdown', (e) => {
     }
     document.getElementById('ranch-stage-badge').textContent =
       `🩷 ${hitActor.pig.isShiny ? '✨' : ''}${hitActor.pig.name} 開心地哼哼叫！`;
+    return;
+  }
+
+  if ((state.ranchFurniturePlaced || []).includes('truffle_pillow') && RANCH_FURNITURE_DB?.truffle_pillow) {
+    const pillow = RANCH_FURNITURE_DB.truffle_pillow;
+    if (Math.hypot(lx - pillow.xRatio * w, ly - pillow.yRatio * h) < 34 && typeof openDreamMazeModal === 'function') {
+      SoundFX.tap();
+      openDreamMazeModal();
+    }
   }
 });
 
@@ -10553,6 +11344,10 @@ function cookRecipe(recipeId, starRating = 1) {
   const starLabel = starRating >= 3 ? '★★★ 三星米其林級（效果翻倍！）' : starRating === 2 ? '★★☆ 二星主廚級' : '★☆☆ 一星家常級';
   const accInfo = rec.accessory ? `並戴上【${ACCESSORIES_DB[rec.accessory].name}】` : '';
   showToast(`${rec.icon} ${starLabel}！${pig.name} 享用${rec.name}，${extraMsg}${accInfo}！`);
+
+  if (starRating >= 3 && state.quests?.xiaoyou === 0) {
+    showToast('🎀 已完成【三星米其林夢幻甜點】！快去新手村櫻花樹下找小悠吧！');
+  }
 
   if (starRating >= 3 && (state.threeStarCookCount || 0) >= 10 && !state.souffleBearUnlocked) {
     state.souffleBearUnlocked = true;
@@ -13727,6 +14522,10 @@ function handleFishingAction() {
     updateExploreHud();
     saveGameState(true);
 
+    if (state.quests?.xiaoyou === 1 && (item.id === 'glow_pearl' || item.id === 'star_bottle')) {
+      showToast(`🎀 撈起了小悠尋找的【${item.name}】！快回新手村櫻花樹下回報吧！`);
+    }
+
     if (state.fishDex.size >= 10 && !state.whalePigUnlocked) {
       state.whalePigUnlocked = true;
       grantSpecialCreature('whalepig', 15, '🔮 湖底寶物圖鑑集滿 10 種！傳說【#051 深海珍珠鯨豬】被珍珠光輝吸引成為夥伴！');
@@ -14287,6 +15086,15 @@ function isQuestStageReady(questId, stageIdx) {
     if (stageIdx === 0) return state.fishDex.has('aurora_prism');
     if (stageIdx === 1) return state.party.some(p => ['aurofox', 'glaciopeng', 'frostseal'].includes(p.speciesId));
     if (stageIdx === 2) return Boolean(state.chapter7Badge) || state.fishDex.size >= 8;
+  } else if (questId === 'xiaoyou') {
+    if (stageIdx === 0) return (state.threeStarCookCount || 0) >= 1;
+    if (stageIdx === 1) {
+      return (state.fishBag?.glow_pearl || 0) >= 1 ||
+        (state.fishBag?.star_bottle || 0) >= 1 ||
+        state.fishDex.has('glow_pearl') ||
+        state.fishDex.has('star_bottle');
+    }
+    if (stageIdx === 2) return (state.dreamMazeCleared || 0) >= 1;
   }
   return false;
 }
@@ -14324,13 +15132,15 @@ function openQuestModal(questId) {
   }).join('');
 
   if (completedAll) {
-    document.getElementById('quest-goal-title').textContent = '💝 溫馨支線全篇圓滿完結！';
+    document.getElementById('quest-goal-title').textContent = q.isYuyubunQuest ? '🌸 星願花田的約定圓滿達成！' : '💝 溫馨支線全篇圓滿完結！';
     document.getElementById('quest-story-box').textContent = stageObj.completeText;
-    document.getElementById('quest-hint-box').textContent = `已贈予牧場紀念家具【${RANCH_FURNITURE_DB[q.rewardFurniture]?.name || ''}】，隨時可以到牧場欣賞喔！`;
+    document.getElementById('quest-hint-box').textContent = q.isYuyubunQuest
+      ? '專屬傳說神獸【#053 鈺鈺兔 (Yuyubun)】已經成為你永遠的奇幻夥伴囉！帶著牠一起在星願花田散步吧～'
+      : `已贈予牧場紀念家具【${RANCH_FURNITURE_DB[q.rewardFurniture]?.name || ''}】，隨時可以到牧場欣賞喔！`;
     document.getElementById('quest-reward-preview').textContent = '✨ 本段故事已全部完成';
     const actBtn = document.getElementById('btn-quest-action');
     actBtn.disabled = true;
-    actBtn.textContent = '💝 溫馨故事已圓滿完成';
+    actBtn.textContent = q.isYuyubunQuest ? '🐰 鈺鈺兔已成為永遠的夥伴' : '💝 溫馨故事已圓滿完成';
   } else {
     document.getElementById('quest-goal-title').textContent = `第 ${stageObj.stage} 話：${stageObj.goalTitle}`;
     document.getElementById('quest-story-box').textContent = stageObj.intro;
@@ -14376,6 +15186,23 @@ function completeActiveQuestStage() {
       if (!state.ranchFurniturePlaced.includes('aurora_lantern')) state.ranchFurniturePlaced.push('aurora_lantern');
       state.bag.evoStones.ice_stone = (state.bag.evoStones.ice_stone || 0) + 1;
     }
+  } else if (activeQuestId === 'xiaoyou') {
+    if (stageIdx === 0) {
+      state.bag.sweetBerries += 3;
+      state.bag.truffles += 3;
+    } else if (stageIdx === 1) {
+      state.bag.miracleFruits += 2;
+      state.bag.shinyIncense = (state.bag.shinyIncense || 0) + 1;
+    } else if (stageIdx === 2) {
+      state.quests.xiaoyou = 3;
+      SoundFX.evolve();
+      triggerHaptic([35, 30, 55, 30, 80]);
+      updateExploreHud();
+      saveGameState(true);
+      document.getElementById('quest-modal').classList.add('hidden');
+      openYuyubunJoinModal();
+      return;
+    }
   }
 
   const stageObj = q.stages[stageIdx];
@@ -14389,8 +15216,567 @@ function completeActiveQuestStage() {
   showToast(`💝 完成【${q.name}】第 ${stageObj.stage} 話！獲得 ${stageObj.rewardText}`);
 }
 
+/* -------------------------------------------------------------------------
+   9.16 v5.5 / v5.5.1「奇幻夢境迷宮」(6×6 Roguelike 無限隨機探索)
+   ------------------------------------------------------------------------- */
+const DREAM_GRID_DIM = 6;
+const dreamMazeState = {
+  floor: 1,
+  cells: [],
+  playerIdx: 30,
+  visited: new Set([30]),
+  blessings: [],
+  victory: false,
+  log: '點擊發亮金框的相鄰格子探索夢境！第 3 層終點藏有夢魘守衛與珍稀進化石！'
+};
+
+function generateDreamFloor(floorNum) {
+  const total = DREAM_GRID_DIM * DREAM_GRID_DIM;
+  const startIdx = 5 * DREAM_GRID_DIM + 0;
+  const exitIdx = 0 * DREAM_GRID_DIM + 5;
+
+  // 保證至少有一條從 (5,0) 到 (0,5) 的可通行路徑，絕不卡關
+  const steps = ['U','U','U','U','U','R','R','R','R','R'];
+  for (let i = steps.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [steps[i], steps[j]] = [steps[j], steps[i]];
+  }
+  const safePath = new Set([startIdx]);
+  let cr = 5, cc = 0;
+  steps.forEach(dir => {
+    if (dir === 'U') cr -= 1;
+    else cc += 1;
+    safePath.add(cr * DREAM_GRID_DIM + cc);
+  });
+
+  const cells = Array.from({ length: total }, (_, idx) => ({
+    idx,
+    type: 'floor',
+    cleared: false
+  }));
+  cells[startIdx].type = 'start';
+  cells[startIdx].cleared = true;
+  cells[exitIdx].type = floorNum >= 3 ? 'boss' : 'portal';
+
+  const offPath = [];
+  const otherOpen = [];
+  for (let i = 0; i < total; i++) {
+    if (i === startIdx || i === exitIdx) continue;
+    if (!safePath.has(i)) offPath.push(i);
+    otherOpen.push(i);
+  }
+  for (let i = offPath.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [offPath[i], offPath[j]] = [offPath[j], offPath[i]];
+  }
+  const wallSet = new Set(offPath.slice(0, Math.min(5, offPath.length)));
+  wallSet.forEach(wIdx => { cells[wIdx].type = 'wall'; });
+
+  const candidates = otherOpen.filter(i => !wallSet.has(i));
+  for (let i = candidates.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+  }
+  let cursor = 0;
+  for (let k = 0; k < 2 && cursor < candidates.length; k++, cursor++) {
+    cells[candidates[cursor]].type = 'chest';
+  }
+  for (let k = 0; k < 3 && cursor < candidates.length; k++, cursor++) {
+    cells[candidates[cursor]].type = 'monster';
+  }
+  if (cursor < candidates.length) {
+    cells[candidates[cursor]].type = 'spring';
+  }
+
+  dreamMazeState.floor = floorNum;
+  dreamMazeState.cells = cells;
+  dreamMazeState.playerIdx = startIdx;
+  dreamMazeState.visited = new Set([startIdx]);
+}
+
+function resetDreamMazeRun() {
+  dreamMazeState.blessings = [];
+  dreamMazeState.victory = false;
+  dreamMazeState.log = '💤 帶著領隊進入第 1 層夢境！點擊金框相鄰格前進探索吧！';
+  generateDreamFloor(1);
+}
+
+function openDreamMazeModal() {
+  const lead = getLeadPiggy();
+  if (!lead || lead.hp <= 0) {
+    showToast('領隊體力不足！先回泉水或使用蜂蜜蘋果回復再進入夢境吧～');
+    return;
+  }
+  if (!dreamMazeState.cells.length || dreamMazeState.victory) {
+    resetDreamMazeRun();
+  }
+  document.getElementById('dream-maze-modal').classList.remove('hidden');
+  renderDreamMazeModal();
+}
+
+function renderDreamMazeModal() {
+  const lead = getLeadPiggy();
+  document.getElementById('dream-maze-floor-label').textContent = dreamMazeState.victory
+    ? '🏆 夢境第 3 / 3 層・全通關！'
+    : `🌙 第 ${dreamMazeState.floor} / 3 層`;
+  if (lead) {
+    document.getElementById('dream-maze-lead-label').textContent = `${lead.name} HP ${lead.hp}/${lead.maxHp}`;
+    const pct = Math.max(0, Math.round((lead.hp / Math.max(1, lead.maxHp)) * 100));
+    const bar = document.getElementById('dream-maze-hp-bar');
+    bar.style.width = pct + '%';
+    bar.style.background = pct > 50 ? '#72EFDD' : pct > 25 ? '#FFD166' : '#FF758F';
+  }
+
+  const blessBar = document.getElementById('dream-blessing-bar');
+  if (dreamMazeState.blessings.length === 0) {
+    blessBar.innerHTML = '<span class="dream-blessing-pill">✨ 尚未獲得夢境祝福</span>';
+  } else {
+    blessBar.innerHTML = dreamMazeState.blessings.map(bid => {
+      const b = DREAM_BLESSINGS_DB[bid];
+      return b ? `<span class="dream-blessing-pill" title="${b.desc}">${b.icon} ${b.name}</span>` : '';
+    }).join('');
+  }
+
+  const gridEl = document.getElementById('dream-maze-grid');
+  gridEl.innerHTML = '';
+  const pr = Math.floor(dreamMazeState.playerIdx / DREAM_GRID_DIM);
+  const pc = dreamMazeState.playerIdx % DREAM_GRID_DIM;
+
+  dreamMazeState.cells.forEach((cell, idx) => {
+    const r = Math.floor(idx / DREAM_GRID_DIM);
+    const c = idx % DREAM_GRID_DIM;
+    const isCurrent = idx === dreamMazeState.playerIdx;
+    const isAdj = !dreamMazeState.victory && (Math.abs(r - pr) + Math.abs(c - pc) === 1) && cell.type !== 'wall';
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'dream-cell' +
+      (cell.type === 'wall' ? ' wall' : '') +
+      (dreamMazeState.visited.has(idx) ? ' visited' : '') +
+      (isAdj ? ' adjacent' : '') +
+      (isCurrent ? ' current' : '');
+    btn.disabled = !isAdj;
+
+    let icon = '·';
+    if (isCurrent) icon = '🐾';
+    else if (cell.type === 'wall') icon = '☁️';
+    else if (cell.type === 'chest') icon = cell.cleared ? '✓' : '🎁';
+    else if (cell.type === 'monster') icon = cell.cleared ? '✓' : '👾';
+    else if (cell.type === 'spring') icon = cell.cleared ? '✓' : '💧';
+    else if (cell.type === 'portal') icon = '🌀';
+    else if (cell.type === 'boss') icon = cell.cleared ? '🏆' : '👑';
+    btn.textContent = icon;
+
+    if (isAdj) {
+      btn.addEventListener('click', () => handleDreamCellTap(idx));
+    }
+    gridEl.appendChild(btn);
+  });
+
+  document.getElementById('dream-maze-log').textContent = dreamMazeState.log;
+}
+
+function startDreamMazeBattle(cellIdx, isBoss) {
+  const lead = getLeadPiggy();
+  const baseLv = lead ? Math.max(8, lead.level + dreamMazeState.floor - 1) : 12;
+  const spId = isBoss
+    ? NIGHTMARE_GUARDIAN_CONFIG.speciesId
+    : DREAM_MAZE_MONSTERS[Math.floor(Math.random() * DREAM_MAZE_MONSTERS.length)];
+  const enemyLv = isBoss ? Math.max(NIGHTMARE_GUARDIAN_CONFIG.minLevel, baseLv + 2) : baseLv;
+
+  document.getElementById('dream-maze-modal').classList.add('hidden');
+  state.mode = 'BATTLE';
+  battle.isBoss = false;
+  battle.altarKey = null;
+  battle.isDreamMaze = true;
+  battle.isDreamBoss = Boolean(isBoss);
+  battle.dreamBlessings = [...dreamMazeState.blessings];
+  battle.dreamCellIndex = cellIdx;
+  battle.isCustomGym = false;
+  battle.customGymRule = null;
+  battle.customGymBackup = null;
+  battle.championStageIndex = 0;
+  battle.bossNpc = 'bobbi';
+  battle.bossQueue = [];
+  battle.bossIndex = 0;
+  battle.activeWildRef = null;
+  battle.sentToRanchMsg = '';
+  battle.enemy = createPiggyInstance(spId, applyHardModeLevel(enemyLv, isBoss), !isBoss && Math.random() < 0.12);
+  resetBattleRuntime();
+  ChiptuneBGM.syncTrack();
+  state.dexSeen.add(spId);
+
+  SoundFX.oink();
+  setTimeout(() => (isBoss ? SoundFX.evolve() : SoundFX.encounter()), battleDelay(150));
+
+  const flash = document.getElementById('flash-overlay');
+  flash.classList.add('active');
+  setTimeout(() => {
+    document.getElementById('explore-screen').classList.add('hidden');
+    document.getElementById('battle-screen').classList.remove('hidden');
+    updateBattleSpeedAutoUI();
+    resizeCanvases();
+    renderBattleUI();
+    setBattleLog(
+      isBoss
+        ? `👑 夢境深處的【${NIGHTMARE_GUARDIAN_CONFIG.title}】現身了！攜帶著夢境祝福迎戰吧！`
+        : `💤 夢境第 ${dreamMazeState.floor} 層出現了夢境幻獸【${battle.enemy.name}】！單人領隊出戰！`
+    );
+    flash.classList.remove('active');
+  }, battleDelay(200));
+}
+
+function handleDreamCellTap(idx) {
+  const cell = dreamMazeState.cells[idx];
+  if (!cell || cell.type === 'wall' || dreamMazeState.victory) return;
+  dreamMazeState.playerIdx = idx;
+  dreamMazeState.visited.add(idx);
+  SoundFX.tap();
+
+  if (cell.type === 'chest' && !cell.cleared) {
+    cell.cleared = true;
+    const unowned = DREAM_BLESSING_ORDER.filter(id => !dreamMazeState.blessings.includes(id));
+    if (unowned.length > 0) {
+      const pick = unowned[Math.floor(Math.random() * unowned.length)];
+      dreamMazeState.blessings.push(pick);
+      const b = DREAM_BLESSINGS_DB[pick];
+      state.bag.truffles += 1;
+      dreamMazeState.log = `🎁 打開夢境寶箱！獲得祝福【${b.icon} ${b.name}】（${b.desc}）與 🍙×1！`;
+    } else {
+      const lead = getLeadPiggy();
+      if (lead) lead.hp = Math.min(lead.maxHp, lead.hp + Math.round(lead.maxHp * 0.25));
+      state.bag.wildTruffles += 1;
+      dreamMazeState.log = '🎁 打開夢境寶箱！回復 25% 體力並獲得 🌰 野生松露×1！';
+    }
+    SoundFX.catchWin();
+    saveGameState(false);
+    renderDreamMazeModal();
+  } else if (cell.type === 'spring' && !cell.cleared) {
+    cell.cleared = true;
+    const lead = getLeadPiggy();
+    if (lead) {
+      const heal = Math.max(8, Math.round(lead.maxHp * 0.5));
+      lead.hp = Math.min(lead.maxHp, lead.hp + heal);
+      lead.status = null;
+      dreamMazeState.log = `💧 在星光夢泉休息了一下！${lead.name} 回復了 ${heal} 點體力！`;
+    }
+    SoundFX.heal();
+    renderDreamMazeModal();
+  } else if (cell.type === 'monster' && !cell.cleared) {
+    startDreamMazeBattle(idx, false);
+  } else if (cell.type === 'portal') {
+    const nextFloor = dreamMazeState.floor + 1;
+    SoundFX.evolve();
+    generateDreamFloor(nextFloor);
+    dreamMazeState.log = `🌀 穿越傳送門來到第 ${nextFloor} / 3 層！${nextFloor === 3 ? '前方終點是夢魘守衛！' : '繼續收集夢境祝福吧！'}`;
+    renderDreamMazeModal();
+  } else if (cell.type === 'boss' && !cell.cleared) {
+    startDreamMazeBattle(idx, true);
+  } else {
+    dreamMazeState.log = '☁️ 腳下是軟綿綿的夢境雲朵，繼續前進吧！';
+    renderDreamMazeModal();
+  }
+}
+
+/* -------------------------------------------------------------------------
+   9.17 v5.5「玩家自訂榮譽道館」(Custom Gym Builder & 3v3 守館戰)
+   ------------------------------------------------------------------------- */
+function getCustomGymTier(streak = 0) {
+  let picked = CUSTOM_GYM_TIERS[0];
+  CUSTOM_GYM_TIERS.forEach(t => {
+    if (streak >= t.minStreak) picked = t;
+  });
+  return picked;
+}
+
+function ensureCustomGymDefenders() {
+  const allOwned = [...state.party, ...state.ranchPigs];
+  const uidMap = new Map(allOwned.map(p => [p.uid, p]));
+  state.customGym.defenders = (state.customGym.defenders || []).filter(uid => uidMap.has(uid)).slice(0, 3);
+  if (state.customGym.defenders.length === 0) {
+    allOwned.slice(0, 3).forEach(p => state.customGym.defenders.push(p.uid));
+  }
+}
+
+function openCustomGymModal() {
+  player.path = [];
+  player.targetPin = null;
+  ensureCustomGymDefenders();
+  renderCustomGymModal();
+  SoundFX.tap();
+  document.getElementById('custom-gym-modal').classList.remove('hidden');
+}
+
+function renderCustomGymModal() {
+  ensureCustomGymDefenders();
+  const allOwned = [...state.party, ...state.ranchPigs];
+  const uidMap = new Map(allOwned.map(p => [p.uid, p]));
+  const streak = state.customGym.winStreak || 0;
+  const tier = getCustomGymTier(streak);
+
+  document.getElementById('custom-gym-tier-title').textContent = `${tier.icon} ${tier.name}`;
+  document.getElementById('custom-gym-streak-text').textContent =
+    `目前連勝 ${streak} 場 · 累計守館 ${state.customGym.totalWins || 0} 勝 · ${tier.desc}`;
+  document.getElementById('custom-gym-tier-badge').textContent = tier.icon;
+
+  const slotsEl = document.getElementById('custom-gym-slots');
+  slotsEl.innerHTML = '';
+  for (let i = 0; i < 3; i++) {
+    const uid = state.customGym.defenders[i];
+    const pig = uid ? uidMap.get(uid) : null;
+    const slotBtn = document.createElement('button');
+    slotBtn.type = 'button';
+    slotBtn.className = 'custom-gym-slot' + (pig ? ' filled' : '');
+    if (pig) {
+      slotBtn.innerHTML = `
+        <canvas width="44" height="44" style="width:44px;height:44px;"></canvas>
+        <div style="font-size:11.5px;font-weight:900;color:var(--ink-main);">${pig.isShiny ? '✨' : ''}${pig.name}</div>
+        <div class="tabular-nums" style="font-size:10.5px;color:var(--ink-muted);">Lv.${pig.level} · 點擊移除</div>
+      `;
+      renderPiggyPortrait(slotBtn.querySelector('canvas'), pig.speciesId, 44, pig.isShiny, pig.accessory, getPigRenderOpts(pig));
+      slotBtn.addEventListener('click', () => {
+        SoundFX.tap();
+        state.customGym.defenders.splice(i, 1);
+        saveGameState(false);
+        renderCustomGymModal();
+      });
+    } else {
+      slotBtn.innerHTML = `<span style="font-size:20px;">➕</span><span>守衛位 ${i + 1}</span>`;
+    }
+    slotsEl.appendChild(slotBtn);
+  }
+
+  const rosterEl = document.getElementById('custom-gym-roster');
+  rosterEl.innerHTML = '';
+  allOwned.forEach(pig => {
+    const assigned = state.customGym.defenders.includes(pig.uid);
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'kitchen-pig-chip' + (assigned ? ' selected' : '');
+    chip.innerHTML = `
+      <canvas width="28" height="28" style="width:28px;height:28px;"></canvas>
+      <span>${pig.isShiny ? '✨' : ''}${pig.name} Lv.${pig.level}</span>
+    `;
+    renderPiggyPortrait(chip.querySelector('canvas'), pig.speciesId, 28, pig.isShiny, pig.accessory, getPigRenderOpts(pig));
+    chip.addEventListener('click', () => {
+      SoundFX.tap();
+      if (assigned) {
+        state.customGym.defenders = state.customGym.defenders.filter(id => id !== pig.uid);
+      } else {
+        if (state.customGym.defenders.length >= 3) {
+          state.customGym.defenders.shift();
+        }
+        state.customGym.defenders.push(pig.uid);
+      }
+      saveGameState(false);
+      renderCustomGymModal();
+    });
+    rosterEl.appendChild(chip);
+  });
+
+  const rulesEl = document.getElementById('custom-gym-rules');
+  rulesEl.innerHTML = '';
+  CUSTOM_GYM_RULE_ORDER.forEach(ruleId => {
+    const r = CUSTOM_GYM_RULES_DB[ruleId];
+    const active = state.customGym.rule === ruleId;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'custom-gym-rule-btn' + (active ? ' active' : '');
+    btn.innerHTML = `
+      <div>
+        <div style="font-size:12.5px;font-weight:900;">${r.icon} ${r.name}</div>
+        <div style="font-size:11px;font-weight:700;color:var(--ink-muted);margin-top:2px;">${r.desc}</div>
+      </div>
+      <span>${active ? '✅' : '○'}</span>
+    `;
+    btn.addEventListener('click', () => {
+      SoundFX.tap();
+      state.customGym.rule = ruleId;
+      saveGameState(false);
+      renderCustomGymModal();
+    });
+    rulesEl.appendChild(btn);
+  });
+
+  const startBtn = document.getElementById('btn-start-custom-gym');
+  startBtn.disabled = state.customGym.defenders.length === 0;
+}
+
+function startCustomGymDefenseBattle() {
+  ensureCustomGymDefenders();
+  const allOwned = [...state.party, ...state.ranchPigs];
+  const uidMap = new Map(allOwned.map(p => [p.uid, p]));
+  const pickedOrig = state.customGym.defenders.map(uid => uidMap.get(uid)).filter(Boolean);
+  if (pickedOrig.length === 0) {
+    showToast('請先指派至少 1 位守衛夥伴再開放踢館！');
+    return;
+  }
+
+  // 建立備份，並用健康狀態的守衛副本進入 3v3 守館戰
+  battle.customGymBackup = {
+    party: state.party,
+    ranchPigs: state.ranchPigs,
+    activeIndex: state.activeIndex
+  };
+  const defenderCopies = pickedOrig.map(orig => ({
+    ...orig,
+    skills: [...orig.skills],
+    learnedPool: [...(orig.learnedPool || orig.skills)],
+    hp: orig.maxHp,
+    status: null,
+    shieldTurns: 0,
+    statStage: 0
+  }));
+  state.party = defenderCopies;
+  state.activeIndex = 0;
+
+  const avgLv = Math.round(defenderCopies.reduce((s, p) => s + p.level, 0) / defenderCopies.length);
+  const challengerLv = Math.min(28, Math.max(8, avgLv + Math.min(5, Math.floor((state.customGym.winStreak || 0) / 2))));
+  const pool = SPECIES_ORDER.filter(id => id !== 'yuyubun');
+  const challengerTeam = [0, 1, 2].map(() => {
+    const spId = pool[Math.floor(Math.random() * pool.length)];
+    return createPiggyInstance(spId, applyHardModeLevel(challengerLv, true), Math.random() < 0.10);
+  });
+
+  state.mode = 'BATTLE';
+  battle.isBoss = true;
+  battle.altarKey = null;
+  battle.isDreamMaze = false;
+  battle.isDreamBoss = false;
+  battle.dreamBlessings = [];
+  battle.dreamCellIndex = -1;
+  battle.isCustomGym = true;
+  battle.customGymRule = state.customGym.rule || 'regen';
+  battle.customGymChallengerName = CUSTOM_GYM_CHALLENGER_NAMES[Math.floor(Math.random() * CUSTOM_GYM_CHALLENGER_NAMES.length)];
+  battle.championStageIndex = 0;
+  battle.bossNpc = 'bobbi';
+  battle.bossQueue = challengerTeam;
+  battle.bossIndex = 0;
+  battle.enemy = challengerTeam[0];
+  battle.activeWildRef = null;
+  battle.sentToRanchMsg = '';
+  resetBattleRuntime();
+  ChiptuneBGM.syncTrack();
+  state.dexSeen.add(battle.enemy.speciesId);
+
+  SoundFX.oink();
+  setTimeout(() => SoundFX.encounter(), battleDelay(150));
+
+  const ruleObj = CUSTOM_GYM_RULES_DB[battle.customGymRule] || CUSTOM_GYM_RULES_DB.regen;
+  const flash = document.getElementById('flash-overlay');
+  flash.classList.add('active');
+  setTimeout(() => {
+    document.getElementById('custom-gym-modal').classList.add('hidden');
+    document.getElementById('explore-screen').classList.add('hidden');
+    document.getElementById('battle-screen').classList.remove('hidden');
+    updateBattleSpeedAutoUI();
+    resizeCanvases();
+    renderBattleUI();
+    setBattleLog(`🏛️ ${battle.customGymChallengerName} 踢館來襲！道館規則【${ruleObj.icon} ${ruleObj.name}】啟動！`);
+    flash.classList.remove('active');
+  }, battleDelay(210));
+}
+
+/* -------------------------------------------------------------------------
+   9.18 v5.5.1 專屬傳說神獸 #053「鈺鈺兔」浪漫加入動畫與事件綁定
+   ------------------------------------------------------------------------- */
+const yuyubunJoinCanvas = document.getElementById('yuyubun-join-canvas');
+const yuyubunJoinCtx = yuyubunJoinCanvas ? yuyubunJoinCanvas.getContext('2d') : null;
+const yuyubunJoinPetals = Array.from({ length: 18 }, (_, i) => ({
+  x: Math.random(),
+  y: Math.random(),
+  vx: -0.08 - Math.random() * 0.08,
+  vy: 0.14 + Math.random() * 0.14,
+  rot: i * 0.7,
+  size: 3.5 + (i % 3) * 1.4
+}));
+
+function openYuyubunJoinModal() {
+  document.getElementById('yuyubun-join-modal').classList.remove('hidden');
+  resizeCanvases();
+  SoundFX.evolve();
+}
+
+function updateAndDrawYuyubunJoin(dt, time) {
+  if (!yuyubunJoinCanvas || !yuyubunJoinCtx) return;
+  const rect = yuyubunJoinCanvas.getBoundingClientRect();
+  const w = rect.width || 330;
+  const h = rect.height || 196;
+  const ctx = yuyubunJoinCtx;
+
+  ctx.clearRect(0, 0, w, h);
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, '#2B174D');
+  bg.addColorStop(0.55, '#72316F');
+  bg.addColorStop(1, '#FFD4E6');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // 流星雨背景
+  for (let i = 0; i < 4; i++) {
+    const progress = (time * 0.65 + i * 0.27) % 1;
+    const mx = w * (0.95 - progress * 0.85) + i * 24;
+    const my = h * (0.05 + progress * 0.55);
+    ctx.strokeStyle = 'rgba(255, 240, 175, 0.85)';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(mx, my);
+    ctx.lineTo(mx + 22, my - 14);
+    ctx.stroke();
+  }
+
+  // 櫻花花田地景
+  ctx.fillStyle = '#FFA3C8';
+  ctx.beginPath();
+  ctx.ellipse(w * 0.5, h * 0.94, w * 0.55, 34, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 星光躍出光圈
+  const haloR = 54 + Math.sin(time * 4) * 5;
+  const halo = ctx.createRadialGradient(w * 0.5, h * 0.52, 8, w * 0.5, h * 0.52, haloR);
+  halo.addColorStop(0, 'rgba(255, 250, 230, 0.92)');
+  halo.addColorStop(0.6, 'rgba(255, 195, 225, 0.42)');
+  halo.addColorStop(1, 'rgba(255, 195, 225, 0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(w * 0.5, h * 0.52, haloR, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 鈺鈺兔開心瞇眼跳躍登場
+  const hop = Math.abs(Math.sin(time * 3.4)) * 9;
+  drawPiggy(ctx, 'yuyubun', w * 0.5, h * 0.56 - hop, 1.75, {
+    time,
+    facing: 1,
+    joinSmile: true,
+    accessory: 'crown',
+    speciesId: 'yuyubun'
+  });
+
+  // 飄落粉色櫻花花瓣
+  yuyubunJoinPetals.forEach(p => {
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.rot += dt * 2.4;
+    if (p.x < -0.05) p.x = 1.05;
+    if (p.y > 1.05) p.y = -0.05;
+    ctx.save();
+    ctx.translate(p.x * w, p.y * h);
+    ctx.rotate(p.rot);
+    ctx.fillStyle = 'rgba(255, 185, 220, 0.92)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, p.size * 1.3, p.size * 0.75, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  });
+}
+
 // v5.0 UI 事件綁定
-if (fishBtnEl) fishBtnEl.addEventListener('click', () => { SoundFX.tap(); openFishingModal(); });
+if (fishBtnEl) {
+  fishBtnEl.addEventListener('click', () => {
+    SoundFX.tap();
+    openFishingModal();
+  });
+}
 const closeFishingBtn = document.getElementById('btn-close-fishing');
 if (closeFishingBtn) {
   closeFishingBtn.addEventListener('click', () => {
@@ -14399,41 +15785,134 @@ if (closeFishingBtn) {
   });
 }
 const fishingActionBtn = document.getElementById('btn-fishing-action');
-if (fishingActionBtn) fishingActionBtn.addEventListener('click', handleFishingAction);
-if (fishingCanvas) fishingCanvas.addEventListener('pointerdown', handleFishingAction);
+if (fishingActionBtn) {
+  fishingActionBtn.addEventListener('click', () => handleFishingAction());
+}
+if (fishingCanvas) {
+  fishingCanvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    handleFishingAction();
+  });
+}
 const openFishDexBtn = document.getElementById('btn-open-fish-dex');
-if (openFishDexBtn) openFishDexBtn.addEventListener('click', () => { SoundFX.tap(); openFishDexModal(); });
+if (openFishDexBtn) {
+  openFishDexBtn.addEventListener('click', () => {
+    SoundFX.tap();
+    openFishDexModal();
+  });
+}
 const closeFishDexBtn = document.getElementById('btn-close-fish-dex');
-if (closeFishDexBtn) closeFishDexBtn.addEventListener('click', () => {
-  SoundFX.tap();
-  document.getElementById('fish-dex-modal').classList.add('hidden');
-});
-
+if (closeFishDexBtn) {
+  closeFishDexBtn.addEventListener('click', () => {
+    SoundFX.tap();
+    document.getElementById('fish-dex-modal').classList.add('hidden');
+  });
+}
 const rhythmTapBtn = document.getElementById('btn-rhythm-tap');
-if (rhythmTapBtn) rhythmTapBtn.addEventListener('pointerdown', handleRhythmTap);
-if (rhythmCanvas) rhythmCanvas.addEventListener('pointerdown', handleRhythmTap);
+if (rhythmTapBtn) {
+  rhythmTapBtn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    handleRhythmTap();
+  });
+}
+if (rhythmCanvas) {
+  rhythmCanvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    handleRhythmTap();
+  });
+}
 const closeRhythmBtn = document.getElementById('btn-close-rhythm');
-if (closeRhythmBtn) closeRhythmBtn.addEventListener('click', () => {
-  SoundFX.tap();
-  finishCookingRhythm(true);
-});
-
+if (closeRhythmBtn) {
+  closeRhythmBtn.addEventListener('click', () => {
+    SoundFX.tap();
+    finishCookingRhythm(true);
+  });
+}
 const deskModeBtn = document.getElementById('btn-desk-mode');
-if (deskModeBtn) deskModeBtn.addEventListener('click', () => { SoundFX.tap(); toggleDeskMode(true); });
+if (deskModeBtn) {
+  deskModeBtn.addEventListener('click', () => {
+    SoundFX.tap();
+    toggleDeskMode(true);
+  });
+}
 const exitDeskModeBtn = document.getElementById('btn-exit-desk-mode');
-if (exitDeskModeBtn) exitDeskModeBtn.addEventListener('click', () => { SoundFX.tap(); toggleDeskMode(false); });
-
+if (exitDeskModeBtn) {
+  exitDeskModeBtn.addEventListener('click', () => {
+    SoundFX.tap();
+    toggleDeskMode(false);
+  });
+}
 const closeQuestBtn = document.getElementById('btn-close-quest');
-if (closeQuestBtn) closeQuestBtn.addEventListener('click', () => {
-  SoundFX.tap();
-  document.getElementById('quest-modal').classList.add('hidden');
-});
+if (closeQuestBtn) {
+  closeQuestBtn.addEventListener('click', () => {
+    SoundFX.tap();
+    document.getElementById('quest-modal').classList.add('hidden');
+  });
+}
 const questActionBtn = document.getElementById('btn-quest-action');
-if (questActionBtn) questActionBtn.addEventListener('click', completeActiveQuestStage);
+if (questActionBtn) {
+  questActionBtn.addEventListener('click', () => {
+    completeActiveQuestStage();
+  });
+}
+
+const openDreamMazeBtn = document.getElementById('btn-open-dream-maze');
+if (openDreamMazeBtn) {
+  openDreamMazeBtn.addEventListener('click', () => {
+    SoundFX.tap();
+    openDreamMazeModal();
+  });
+}
+const closeDreamMazeBtn = document.getElementById('btn-close-dream-maze');
+if (closeDreamMazeBtn) {
+  closeDreamMazeBtn.addEventListener('click', () => {
+    SoundFX.tap();
+    document.getElementById('dream-maze-modal').classList.add('hidden');
+  });
+}
+const restartDreamMazeBtn = document.getElementById('btn-dream-restart');
+if (restartDreamMazeBtn) {
+  restartDreamMazeBtn.addEventListener('click', () => {
+    SoundFX.tap();
+    resetDreamMazeRun();
+    renderDreamMazeModal();
+  });
+}
+const closeCustomGymBtn = document.getElementById('btn-close-custom-gym');
+if (closeCustomGymBtn) {
+  closeCustomGymBtn.addEventListener('click', () => {
+    SoundFX.tap();
+    player.customGymPromptCooldown = 3.2;
+    document.getElementById('custom-gym-modal').classList.add('hidden');
+  });
+}
+const startCustomGymBtn = document.getElementById('btn-start-custom-gym');
+if (startCustomGymBtn) {
+  startCustomGymBtn.addEventListener('click', () => {
+    SoundFX.tap();
+    startCustomGymDefenseBattle();
+  });
+}
+const confirmYuyubunJoinBtn = document.getElementById('btn-confirm-yuyubun-join');
+if (confirmYuyubunJoinBtn) {
+  confirmYuyubunJoinBtn.addEventListener('click', () => {
+    document.getElementById('yuyubun-join-modal').classList.add('hidden');
+    if (!state.yuyubunUnlocked) {
+      state.yuyubunUnlocked = true;
+      const yuyu = grantSpecialCreature('yuyubun', 20, '🐰 專屬傳說神獸 #053【鈺鈺兔】帶著小皇冠正式加入你的奇幻旅程！');
+      if (yuyu) {
+        yuyu.accessory = 'crown';
+        yuyu.affection = 5;
+        saveGameState(true);
+      }
+    }
+    if (typeof checkAchievements === 'function') checkAchievements();
+  });
+}
 
 function resizeCanvases() {
   const dpr = window.devicePixelRatio || 1;
-  [titleCanvas, mapCanvas, battleCanvas, ranchCanvas, pettingCanvas, raceCanvas, arenaCanvas, fishingCanvas, rhythmCanvas].forEach(cvs => {
+  [titleCanvas, mapCanvas, battleCanvas, ranchCanvas, pettingCanvas, raceCanvas, arenaCanvas, fishingCanvas, rhythmCanvas, yuyubunJoinCanvas].forEach(cvs => {
     if (!cvs) return;
     const rect = cvs.getBoundingClientRect();
     if (rect.width > 0 && rect.height > 0) {
@@ -14472,8 +15951,11 @@ function gameLoop(now) {
   const arenaModal = document.getElementById('arena-modal');
   const fishingModal = document.getElementById('fishing-modal');
   const rhythmModal = document.getElementById('cooking-rhythm-modal');
+  const yuyubunJoinModal = document.getElementById('yuyubun-join-modal');
 
-  if (petModal && !petModal.classList.contains('hidden')) {
+  if (yuyubunJoinModal && !yuyubunJoinModal.classList.contains('hidden')) {
+    updateAndDrawYuyubunJoin(dt, time);
+  } else if (petModal && !petModal.classList.contains('hidden')) {
     updateAndDrawPetting(dt, time);
   } else if (raceModal && !raceModal.classList.contains('hidden')) {
     updateAndDrawRace(dt, time);

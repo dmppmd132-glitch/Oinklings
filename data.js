@@ -631,7 +631,12 @@ const SKILLS_DB = {
   pearl_fountain:      { id: 'pearl_fountain',      name: '珍珠湧泉',     element: 'water',    power: 28, contact: false, inflictStatus: 'wet',       statusChance: 0.75, desc: '威力28 · 頭頂噴泉卷起閃耀珍珠水柱 · 75%附【潮濕】' },
   abyssal_psy_wave:    { id: 'abyssal_psy_wave',    name: '深海星波',     element: 'psychic',  power: 31, contact: false, inflictStatus: 'slowed',    statusChance: 0.65, spdDebuffTurns: 3, desc: '威力31 · 深海共鳴念力波動 · 65%附【減速】' },
   caramel_flame_puff:  { id: 'caramel_flame_puff',  name: '焦糖炙焰',     element: 'fire',     power: 30, contact: false, desc: '威力30 · 剛出爐的甜蜜炙熱旋風，徹底引爆【易燃】' },
-  strawberry_cream_heal:{ id:'strawberry_cream_heal',name:'莓果鮮奶油',   element: 'grass',    power: 0,  contact: false, healPct: 0.48, clearStatus: true, desc: '香甜草莓奶油治癒 · 回復 48% 體力並淨化異常' }
+  strawberry_cream_heal:{ id:'strawberry_cream_heal',name:'莓果鮮奶油',   element: 'grass',    power: 0,  contact: false, healPct: 0.48, clearStatus: true, desc: '香甜草莓奶油治癒 · 回復 48% 體力並淨化異常' },
+
+  // --- v5.5 #053 鈺鈺兔專屬傳說技能 ---
+  starlight_moon_cannon:  { id: 'starlight_moon_cannon',  name: '星河月光砲',   element: 'psychic',  power: 40, contact: false, ignoreDefBuffs: true, vfxType: 'meteors',       desc: '威力40 · 無視敵方防禦增益與護盾，降下璀璨流星雨！' },
+  sweet_miracle_blessing: { id: 'sweet_miracle_blessing', name: '甜蜜奇蹟祝福', element: 'grass',    power: 0,  contact: false, teamHealPct: 0.50, healPct: 0.50, clearStatus: true, statBoostStage: 1, vfxType: 'rainbowHearts', desc: '全隊回復50%體力・淨化異常並提升全能力一階！' },
+  dream_pink_storm:       { id: 'dream_pink_storm',       name: '夢幻粉紅風暴', element: 'grass',    power: 34, contact: false, dualStatusPool: ['sleep', 'wet'], statusChance: 0.85, vfxType: 'sakuraStorm', desc: '威力34 · 櫻花星風暴 · 高機率使敵方陷入【沉睡】或【潮濕】！' }
 };
 
 const SPECIES_DB = {
@@ -1038,6 +1043,19 @@ const SPECIES_DB = {
     habitat: '在節奏料理累積做出 10 道【三星米其林料理】後受香氣吸引現身・隱藏美食神獸',
     lore: '彷彿剛從烤箱端出、金黃蓬鬆又散發濃郁奶香的奇蹟小熊，頭頂戴著一顆鮮紅多汁的草莓，是所有廚師夢寐以求的守護神！',
     skills: ['caramel_flame_puff', 'strawberry_cream_heal', 'spore_powder', 'solar_roar']
+  },
+  yuyubun: {
+    id: 'yuyubun', dexNo: '#053', name: '鈺鈺兔', enName: 'Yuyubun', speciesGroup: 'rabbit',
+    element: 'psychic', subElement: 'grass', baseHp: 102, atk: 27, def: 25, spd: 28,
+    isLegendary: true, glowing: true,
+    exclusiveTrait: {
+      name: '星願守護',
+      icon: '🌟',
+      desc: '每回合自動回復 10% 體力，且完全免疫所有負面狀態異常！'
+    },
+    habitat: '完成新手村櫻花樹下【星願少女・小悠】的秘密約定支線後正式加入・專屬傳說神獸',
+    lore: '擁有粉白漸層絨毛、兩根繫著閃亮金色星星蝴蝶結的軟萌垂耳與精緻小皇冠，周身飄浮著粉色櫻花花瓣與星光光環的超萌專屬神獸。',
+    skills: ['starlight_moon_cannon', 'sweet_miracle_blessing', 'dream_pink_storm', 'moon_heal']
   }
 };
 
@@ -1063,7 +1081,7 @@ const SPECIES_ORDER = [
   'honeybear', 'frostbear',
   'flamegriff', 'volticorn', 'jadeturtle', 'starcat',
   'floradeer', 'solaleo', 'zephyhawk', 'genepig',
-  'whalepig', 'soufflebear'
+  'whalepig', 'soufflebear', 'yuyubun'
 ];
 const STARTER_SPECIES = ['mushroom', 'chili', 'bubble', 'cloud'];
 
@@ -1120,7 +1138,8 @@ const LEVEL_LEARN_SKILLS = {
   zephyhawk:     { 5: 'lullaby_song',         8: 'thunderbolt_100k', 12: 'unicorn_horn_bolt' },
   genepig:       { 5: 'earth_barrier',        8: 'steam_cannon',     12: 'aurora_storm' },
   whalepig:      { 5: 'future_sight',         8: 'aurora_breath',    12: 'meteor_impact' },
-  soufflebear:   { 5: 'sweet_honey_heal',     8: 'lava_jet',         12: 'spring_blossom_storm' }
+  soufflebear:   { 5: 'sweet_honey_heal',     8: 'lava_jet',         12: 'spring_blossom_storm' },
+  yuyubun:       { 5: 'future_sight',         8: 'spring_blossom_storm', 12: 'meteor_impact' }
 };
 
 // v1.2 個體性格系統（5 種可愛性格與能力修正）
@@ -1417,6 +1436,9 @@ const RANCH_BOUNDS = { minTx: 1, maxTx: 4, minTy: 9, maxTy: 11 };
 const RANCH_GATE_POS = { tx: 4, ty: 11 };
 const DOJO_BOUNDS = { minTx: 2, maxTx: 4, minTy: 2, maxTy: 3 };
 const DOJO_DOOR_POS = { tx: 3, ty: 4 };
+const CUSTOM_GYM_BOUNDS = { minTx: 12, maxTx: 13, minTy: 1, maxTy: 2 };
+const CUSTOM_GYM_DOOR_POS = { tx: 12, ty: 3 };
+const SAKURA_TREE_POS = { tx: 11, ty: 4 };
 const BOUNTY_BOARD_POS = { tx: 8, ty: 8 };
 const ARENA_NPC_POS = { tx: 11, ty: 2 };
 const VILLAGE_SPA_EXIT = { tx: 21, ty: 17 };
@@ -2122,7 +2144,7 @@ const FISH_DB = {
   }
 };
 
-const VILLAGER_QUESTS_ORDER = ['grandma', 'painter', 'traveler'];
+const VILLAGER_QUESTS_ORDER = ['grandma', 'painter', 'traveler', 'xiaoyou'];
 const VILLAGER_QUESTS_DB = {
   grandma: {
     id: 'grandma',
@@ -2241,6 +2263,124 @@ const VILLAGER_QUESTS_DB = {
         rewardText: '🏮 紀念家具【極光許願提燈】· ❄️ 冰之石×1'
       }
     ]
+  },
+  xiaoyou: {
+    id: 'xiaoyou',
+    mapId: 'village',
+    tx: 11,
+    ty: 5,
+    name: '星願少女・小悠',
+    title: '櫻花樹下的星願守護者 · 星願花田的秘密約定',
+    icon: '🎀',
+    tagColor: 'rgba(255, 232, 244, 0.98)',
+    accentColor: '#A8265B',
+    isYuyubunQuest: true,
+    stages: [
+      {
+        stage: 1,
+        goalTitle: '尋找甜蜜心意：親手製作 1 份【★★★ 三星米其林夢幻甜點】',
+        intro: '「你好呀～我是天天在櫻花樹下許願的小悠！傳說喜歡甜蜜香氣的夢幻兔神獸【#053 鈺鈺兔】正悄悄注視著這座花田呢……你能透過節奏料理，親手做 1 份『三星米其林級』的夢幻甜點（黃金松露舒芙蕾、莓果蜂蜜鬆餅或彩虹果凍布丁）來招待嗎？」',
+        hint: '打開右下角【🍳 料理】選擇甜點食譜，在 15 秒節奏烘焙衝出高連擊取得「★★★ 三星評級」吧！',
+        completeText: '「哇啊……好香甜蓬鬆的味道！櫻花瓣好像都跟著這股甜蜜氣息輕輕旋轉起來了呢！先收下這些點心當作謝禮吧～」',
+        rewardText: '🍓 香甜漿果×3 · 🍙 香甜松露×3'
+      },
+      {
+        stage: 2,
+        goalTitle: '收集湖畔星光：在星光湖畔尋寶獲得【🔮 發光珍珠】或【🍾 星光漂流瓶】',
+        intro: '「太棒了！接下來我們還需要一點點夜空與湖水的星光魔法～你能前往南方【星光靜謐湖畔】的水邊尋寶，撈起 1 顆閃亮的『發光珍珠』或『星光漂流瓶』嗎？（如果之前已經收進寶物圖鑑或背包，也可以直接回報喔！）」',
+        hint: '在「星光靜謐湖畔」水邊點擊【💎 湖畔尋寶】，收集到「發光珍珠」或「星光漂流瓶」即可提交！',
+        completeText: '「好耀眼、好溫柔的星光折射呀！小悠感覺櫻花樹周圍正聚集起暖呼呼的粉色星塵呢……！」',
+        rewardText: '🌟 奇蹟果實×2 · 🌸 閃光香薰×1'
+      },
+      {
+        stage: 3,
+        goalTitle: '通過夢境考驗：帶著隊長通關 1 次牧場【💤 夢境迷宮】',
+        intro: '「最後一個約定囉！櫻花樹精靈說，只有擁有保護夥伴勇氣的訓練家才能喚醒傳說神獸。請前往新手村左側的【🏡 豬豬牧場】，點擊【💤 夢境迷宮】獨自帶著隊長突破 3 層夢境並擊敗夢魘守衛吧！」',
+        hint: '進入新手村西方「豬豬牧場」，點擊上方【💤 夢境迷宮】（或牧場內的超大松露抱枕），通關第 3 層夢魘守衛即可回報！',
+        completeText: '「太不可思議了……櫻花樹與流星雨同時亮起來了！！你看，從星光之中跳出來的，就是一直守護著花田的——#053 鈺鈺兔！！」',
+        rewardText: '🐰 專屬傳說神獸 Lv.20【#053 鈺鈺兔】（含 👑小皇冠 ＋ 滿格親密度）正式加入！'
+      }
+    ]
   }
 };
+
+/* =========================================================================
+   v5.5 / v5.5.1「奇幻夢境迷宮」與「玩家自訂榮譽道館」資料
+   ========================================================================= */
+const DREAM_BLESSINGS_DB = {
+  atk_up_30: {
+    id: 'atk_up_30',
+    name: '星光蓄能',
+    icon: '⚔️',
+    desc: '迷宮內所有攻擊威力提升 30%'
+  },
+  vampire_15: {
+    id: 'vampire_15',
+    name: '櫻花汲取',
+    icon: '🩷',
+    desc: '攻擊命中時回復造成傷害的 15% 體力'
+  },
+  shield_25: {
+    id: 'shield_25',
+    name: '夢境微光盾',
+    icon: '🛡️',
+    desc: '迷宮內受到的所有傷害減少 25%'
+  },
+  crit_25: {
+    id: 'crit_25',
+    name: '幸運星芒',
+    icon: '💥',
+    desc: '迷宮內暴擊機率額外 +25%'
+  },
+  regen_10: {
+    id: 'regen_10',
+    name: '安眠暖流',
+    icon: '✨',
+    desc: '每回合結束時額外回復 10% 最大體力'
+  }
+};
+const DREAM_BLESSING_ORDER = Object.keys(DREAM_BLESSINGS_DB);
+
+const DREAM_MAZE_MONSTERS = [
+  'starowl', 'amethybat', 'lunabun', 'magepig', 'starcat', 'glowsnail', 'mystowl', 'jadebun'
+];
+
+const NIGHTMARE_GUARDIAN_CONFIG = {
+  speciesId: 'genepig',
+  title: '🌀 夢魘守衛・深淵幻獸',
+  minLevel: 16
+};
+
+const CUSTOM_GYM_RULES_DB = {
+  regen: {
+    id: 'regen',
+    name: '溫馨生命泉',
+    icon: '🌿',
+    desc: '每回合結束時，雙方參戰夥伴皆回復 12% 最大體力，適合持久耐力戰！'
+  },
+  storm: {
+    id: 'storm',
+    name: '永久雷雨天',
+    icon: '⛈️',
+    desc: '每回合結束時有 50% 機率令雙方沾染【💧 潮濕】，且水系與電系招式威力 +25%！'
+  },
+  turbo: {
+    id: 'turbo',
+    name: '雙倍極速戰',
+    icon: '⚡',
+    desc: '全場雙方速度 +50%，且所有攻擊傷害額外提升 25%，享受電光火石的快節奏！'
+  }
+};
+const CUSTOM_GYM_RULE_ORDER = ['regen', 'storm', 'turbo'];
+
+const CUSTOM_GYM_TIERS = [
+  { minStreak: 0, id: 'cabin',   name: '溫馨小木屋',   icon: '🪵', desc: '質樸溫暖的木造起點道館（2 連勝升級為星光彩繪館）' },
+  { minStreak: 2, id: 'painted', name: '星光彩繪館',   icon: '🌟', desc: '繽紛彩繪與星光旗幟閃耀的熱門道館（5 連勝升級為水晶宮殿）' },
+  { minStreak: 5, id: 'crystal', name: '華麗水晶宮殿', icon: '💎', desc: '連勝 5 場以上的傳奇水晶殿堂！閃爍七彩結晶光環！' }
+];
+
+const CUSTOM_GYM_CHALLENGER_NAMES = [
+  '踢館天才・小翔', '星夜挑戰者・蕾娜', '秘境旅人・凱爾', '甜點師傅・米娜', '極光獵人・洛伊'
+];
+
 
