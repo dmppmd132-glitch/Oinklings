@@ -313,6 +313,35 @@ const SoundFX = (() => {
       tone(659.25, 0.16, 'triangle', 0.11, 0.12);
       tone(783.99, 0.18, 'square', 0.07, 0.18);
       tone(1046.5, 0.28, 'sine', 0.12, 0.24);
+    },
+    splash: () => {
+      tone(290, 0.08, 'sine', 0.08, 0, 170);
+      tone(430, 0.09, 'triangle', 0.06, 0.05, 220);
+    },
+    bite: () => {
+      tone(740, 0.07, 'square', 0.08, 0, 980);
+      tone(1174, 0.14, 'triangle', 0.11, 0.06, 1396);
+    },
+    rhythmHit: (perfect) => {
+      if (perfect) {
+        tone(880, 0.07, 'triangle', 0.1, 0);
+        tone(1174.66, 0.1, 'sine', 0.09, 0.045);
+      } else {
+        tone(659.25, 0.08, 'triangle', 0.08, 0);
+      }
+    },
+    rhythmMiss: () => {
+      tone(190, 0.1, 'sawtooth', 0.05, 0, 135);
+    },
+    questClear: () => {
+      tone(523.25, 0.09, 'triangle', 0.09, 0);
+      tone(659.25, 0.09, 'triangle', 0.09, 0.08);
+      tone(783.99, 0.11, 'triangle', 0.1, 0.16);
+      tone(1046.5, 0.24, 'sine', 0.11, 0.24);
+    },
+    coinGift: () => {
+      tone(987.77, 0.07, 'sine', 0.09, 0);
+      tone(1318.51, 0.16, 'sine', 0.1, 0.065);
     }
   };
 })();
@@ -548,6 +577,12 @@ const state = {
   raccoonMerchant: null,
   photoAlbum: [],
   photoRewardsClaimed: 0,
+  fishDex: new Set(),
+  fishBag: {},
+  whalePigUnlocked: false,
+  threeStarCookCount: 0,
+  souffleBearUnlocked: false,
+  quests: { grandma: 0, painter: 0, traveler: 0 },
   stats: {
     steps: 0,
     combos: 0,
@@ -558,7 +593,8 @@ const state = {
     bounties: 0,
     catches: 0,
     racesWon: 0,
-    arenaWins: 0
+    arenaWins: 0,
+    fishCaught: 0
   }
 };
 
@@ -954,6 +990,12 @@ function saveGameState(immediate = false) {
         raccoonMerchant: state.raccoonMerchant ? { ...state.raccoonMerchant } : null,
         photoAlbum: (state.photoAlbum || []).map(p => ({ ...p })),
         photoRewardsClaimed: state.photoRewardsClaimed || 0,
+        fishDex: Array.from(state.fishDex || []),
+        fishBag: { ...(state.fishBag || {}) },
+        whalePigUnlocked: Boolean(state.whalePigUnlocked),
+        threeStarCookCount: state.threeStarCookCount || 0,
+        souffleBearUnlocked: Boolean(state.souffleBearUnlocked),
+        quests: { ...(state.quests || { grandma: 0, painter: 0, traveler: 0 }) },
         stats: { ...(state.stats || {}) }
       };
       localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
@@ -1071,6 +1113,23 @@ function loadGameState() {
       : null;
     state.photoAlbum = Array.isArray(data.photoAlbum) ? data.photoAlbum.map(p => ({ ...p })) : [];
     state.photoRewardsClaimed = typeof data.photoRewardsClaimed === 'number' ? data.photoRewardsClaimed : 0;
+    const rawFishDex = Array.isArray(data.fishDex) ? data.fishDex.filter(fid => Boolean(FISH_DB[fid])) : [];
+    state.fishDex = new Set(rawFishDex);
+    const cleanedFishBag = {};
+    if (data.fishBag && typeof data.fishBag === 'object') {
+      Object.entries(data.fishBag).forEach(([fid, cnt]) => {
+        if (FISH_DB[fid] && cnt > 0) cleanedFishBag[fid] = cnt;
+      });
+    }
+    state.fishBag = cleanedFishBag;
+    state.whalePigUnlocked = Boolean(data.whalePigUnlocked) || state.dexCaught.has('whalepig');
+    state.threeStarCookCount = typeof data.threeStarCookCount === 'number' ? data.threeStarCookCount : 0;
+    state.souffleBearUnlocked = Boolean(data.souffleBearUnlocked) || state.dexCaught.has('soufflebear');
+    state.quests = {
+      grandma: typeof data.quests?.grandma === 'number' ? data.quests.grandma : 0,
+      painter: typeof data.quests?.painter === 'number' ? data.quests.painter : 0,
+      traveler: typeof data.quests?.traveler === 'number' ? data.quests.traveler : 0
+    };
     state.stats = {
       steps: data.stats?.steps || 0,
       combos: data.stats?.combos || 0,
@@ -1081,7 +1140,8 @@ function loadGameState() {
       bounties: data.stats?.bounties || 0,
       catches: data.stats?.catches || 0,
       racesWon: data.stats?.racesWon || 0,
-      arenaWins: data.stats?.arenaWins || 0
+      arenaWins: data.stats?.arenaWins || 0,
+      fishCaught: data.stats?.fishCaught || 0
     };
     applySecretOrchardPassage(state.secretOrchardUnlocked);
     state.mode = 'TITLE';
@@ -1134,7 +1194,13 @@ function resetGameState() {
   state.raccoonMerchant = null;
   state.photoAlbum = [];
   state.photoRewardsClaimed = 0;
-  state.stats = { steps: 0, combos: 0, wins: 0, digs: 0, cooks: 0, pets: 0, bounties: 0, catches: 0, racesWon: 0, arenaWins: 0 };
+  state.fishDex = new Set();
+  state.fishBag = {};
+  state.whalePigUnlocked = false;
+  state.threeStarCookCount = 0;
+  state.souffleBearUnlocked = false;
+  state.quests = { grandma: 0, painter: 0, traveler: 0 };
+  state.stats = { steps: 0, combos: 0, wins: 0, digs: 0, cooks: 0, pets: 0, bounties: 0, catches: 0, racesWon: 0, arenaWins: 0, fishCaught: 0 };
   state.mode = 'STARTER';
   applySecretOrchardPassage(false);
   secretPassageFx = null;
@@ -1168,6 +1234,7 @@ function resetGameState() {
   player.buddyHearts = [];
 
   if (typeof toggleCameraMode === 'function') toggleCameraMode(false);
+  if (typeof toggleDeskMode === 'function') toggleDeskMode(false);
   spawnWildPiggies();
   refreshTitleScreen();
   updateDayNightUI();
@@ -1196,6 +1263,10 @@ function resetGameState() {
   document.getElementById('album-modal').classList.add('hidden');
   document.getElementById('race-modal').classList.add('hidden');
   document.getElementById('arena-modal').classList.add('hidden');
+  document.getElementById('fishing-modal').classList.add('hidden');
+  document.getElementById('fish-dex-modal').classList.add('hidden');
+  document.getElementById('cooking-rhythm-modal').classList.add('hidden');
+  document.getElementById('quest-modal').classList.add('hidden');
   document.getElementById('battle-screen').classList.add('hidden');
   document.getElementById('explore-screen').classList.remove('hidden');
   document.getElementById('starter-modal').classList.remove('hidden');
@@ -1975,12 +2046,12 @@ function drawPiggy(ctx, speciesId, cx, cy, scale = 1, opts = {}) {
     ctx.restore();
     return;
   }
-  if (speciesId === 'honeybear' || speciesId === 'frostbear') {
+  if (speciesId === 'honeybear' || speciesId === 'frostbear' || speciesId === 'soufflebear') {
     drawBearCreature(ctx, speciesId, outline, time, blink, opts);
     ctx.restore();
     return;
   }
-  if (['flamegriff', 'volticorn', 'jadeturtle', 'floradeer', 'solaleo', 'zephyhawk', 'genepig'].includes(speciesId)) {
+  if (['flamegriff', 'volticorn', 'jadeturtle', 'floradeer', 'solaleo', 'zephyhawk', 'genepig', 'whalepig'].includes(speciesId)) {
     drawMythicCreature(ctx, speciesId, outline, time, blink, opts);
     ctx.restore();
     return;
@@ -2934,19 +3005,42 @@ function drawPenguinCreature(ctx, speciesId, outline, time, blink, opts) {
 
 function drawBearCreature(ctx, speciesId, outline, time, blink, opts) {
   const isFrost = speciesId === 'frostbear';
+  const isSouffle = speciesId === 'soufflebear';
   const shiny = Boolean(opts.isShiny);
-  const fur = shiny ? (isFrost ? '#D6ECFF' : '#FFD9A8') : (isFrost ? '#EDF8FF' : '#B57B4C');
+  const fur = isSouffle
+    ? (shiny ? '#FFEAA0' : '#F4BA62')
+    : shiny ? (isFrost ? '#D6ECFF' : '#FFD9A8') : (isFrost ? '#EDF8FF' : '#B57B4C');
 
   ctx.fillStyle = fur; ctx.strokeStyle = outline; ctx.lineWidth = 2.5;
   ctx.beginPath(); ctx.arc(-11, -18, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   ctx.beginPath(); ctx.arc(11, -18, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.beginPath(); ctx.ellipse(0, 4, isFrost ? 22 : 19, isFrost ? 20 : 18, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(0, 4, isFrost ? 22 : 19.5, isFrost ? 20 : 18.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 
   if (isFrost) {
     // 極地冰晶鎧甲肩甲
     ctx.fillStyle = '#7CE0F4';
     ctx.beginPath(); ctx.moveTo(-22, -4); ctx.lineTo(-14, -14); ctx.lineTo(-8, -2); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(22, -4); ctx.lineTo(14, -14); ctx.lineTo(8, -2); ctx.closePath(); ctx.fill(); ctx.stroke();
+  } else if (isSouffle) {
+    // 舒芙蕾蓬鬆鮮奶油圍領與頭頂鮮紅草莓
+    ctx.fillStyle = '#FFFDF5';
+    ctx.beginPath();
+    ctx.arc(-8, -16, 6.5, 0, Math.PI * 2);
+    ctx.arc(0, -18, 7.2, 0, Math.PI * 2);
+    ctx.arc(8, -16, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    // 頭頂草莓
+    ctx.fillStyle = '#FF476F';
+    ctx.beginPath();
+    ctx.moveTo(-6, -21);
+    ctx.quadraticCurveTo(0, -34, 6, -21);
+    ctx.quadraticCurveTo(0, -17, -6, -21);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#52B788';
+    ctx.beginPath(); ctx.ellipse(-2.5, -28, 3.5, 1.8, -0.4, 0, Math.PI * 2); ctx.ellipse(2.5, -28, 3.5, 1.8, 0.4, 0, Math.PI * 2); ctx.fill();
+    // 焦糖烘焙腮紅
+    ctx.fillStyle = 'rgba(255, 120, 140, 0.55)';
+    ctx.beginPath(); ctx.arc(-7, -5, 3, 0, Math.PI * 2); ctx.arc(13, -5, 3, 0, Math.PI * 2); ctx.fill();
   } else {
     // 發光蜂蜜罐
     ctx.fillStyle = '#FFD166';
@@ -2961,7 +3055,7 @@ function drawBearCreature(ctx, speciesId, outline, time, blink, opts) {
   }
   ctx.fillStyle = outline;
   ctx.beginPath(); ctx.ellipse(6, -5, 2.8, 2, 0, 0, Math.PI * 2); ctx.fill();
-  drawCreatureEffectsAndAccessory(ctx, outline, time, opts, -7);
+  drawCreatureEffectsAndAccessory(ctx, outline, time, opts, isSouffle ? -14 : -7);
 }
 
 function drawMythicCreature(ctx, speciesId, outline, time, blink, opts) {
@@ -3037,6 +3131,50 @@ function drawMythicCreature(ctx, speciesId, outline, time, blink, opts) {
     ctx.fillStyle = '#FFE082';
     ctx.beginPath(); ctx.arc(7, -8, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     if (!blink) { ctx.fillStyle = outline; ctx.beginPath(); ctx.arc(11, -9, 2.4, 0, Math.PI * 2); ctx.fill(); }
+  } else if (speciesId === 'whalepig') {
+    // #051 深海珍珠鯨豬 (Whalepig)：藍鯨小豬＋頭頂噴泉頂著發光珍珠！
+    const bodyCol = shiny ? '#88E8FF' : '#4597D1';
+    const bellyCol = shiny ? '#F0FDFF' : '#DFF5FF';
+    // 鯨魚尾鰭
+    ctx.fillStyle = bodyCol;
+    ctx.beginPath();
+    ctx.moveTo(-16, 4);
+    ctx.quadraticCurveTo(-29, -8, -28, -14);
+    ctx.quadraticCurveTo(-22, -4, -18, 2);
+    ctx.quadraticCurveTo(-28, 10, -27, 16);
+    ctx.quadraticCurveTo(-20, 8, -15, 7);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    // 圓滾滾藍鯨身體
+    ctx.fillStyle = bodyCol;
+    ctx.beginPath(); ctx.ellipse(1, 3, 21, 16, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // 條紋白肚皮
+    ctx.fillStyle = bellyCol;
+    ctx.beginPath(); ctx.ellipse(3, 10, 16, 7.5, 0, 0, Math.PI); ctx.fill();
+    // 小小水豚豬鼻
+    ctx.fillStyle = '#FFACC7';
+    ctx.beginPath(); ctx.ellipse(15, 2, 7.5, 5.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = outline;
+    ctx.beginPath(); ctx.arc(13, 2, 1.3, 0, Math.PI * 2); ctx.arc(17, 2, 1.3, 0, Math.PI * 2); ctx.fill();
+    if (!blink) {
+      ctx.beginPath(); ctx.arc(7, -4, 2.6, 0, Math.PI * 2); ctx.fill();
+    }
+    // 頭頂小噴泉水柱
+    const spoutBob = Math.sin(time * 5.5) * 2;
+    ctx.strokeStyle = '#72EFDD';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(0, -13); ctx.quadraticCurveTo(-6, -24 + spoutBob, -10, -21 + spoutBob);
+    ctx.moveTo(0, -13); ctx.quadraticCurveTo(6, -24 + spoutBob, 10, -21 + spoutBob);
+    ctx.stroke();
+    // 浮在噴泉頂端的發光深海珍珠
+    const pGlow = 0.5 + 0.5 * Math.sin(time * 4.5);
+    ctx.fillStyle = `rgba(255, 245, 195, ${0.42 + pGlow * 0.35})`;
+    ctx.beginPath(); ctx.arc(0, -27 + spoutBob, 9, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#FFFDF5';
+    ctx.strokeStyle = '#72EFDD';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(0, -27 + spoutBob, 5.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   } else {
     // #050 冬之創世玄武豬 (Genepig)：玄武冰甲 + 背負發光冰晶世界樹！
     const bodyCol = shiny ? '#FFF0C2' : '#90E0EF';
@@ -3054,7 +3192,7 @@ function drawMythicCreature(ctx, speciesId, outline, time, blink, opts) {
     ctx.beginPath(); ctx.arc(10, 6, 1.3, 0, Math.PI * 2); ctx.arc(14, 6, 1.3, 0, Math.PI * 2); ctx.fill();
     if (!blink) { ctx.beginPath(); ctx.arc(6, 0, 2.7, 0, Math.PI * 2); ctx.arc(15, 0, 2.5, 0, Math.PI * 2); ctx.fill(); }
   }
-  drawCreatureEffectsAndAccessory(ctx, outline, time, opts, -9);
+  drawCreatureEffectsAndAccessory(ctx, outline, time, opts, speciesId === 'whalepig' ? -12 : -9);
 }
 
 function drawFarmerBobbi(ctx, cx, cy, time, scale = 1) {
@@ -3296,7 +3434,7 @@ function drawDojoMaster(ctx, cx, cy, time, scale = 1) {
   ctx.restore();
 }
 
-// 第五章 NPC「湖畔釣客・阿海」
+// 第五章 NPC「湖畔尋寶客・阿海」
 function drawFisherAhai(ctx, cx, cy, time, scale = 1) {
   const bob = Math.sin(time * 2.4 + 0.5) * 1.4;
   ctx.save(); ctx.translate(cx, cy - bob); ctx.scale(scale, scale);
@@ -3481,6 +3619,66 @@ function drawArenaNpc(ctx, cx, cy, time, scale = 1) {
   ctx.arc(3.6, -12, 1.8, 0, Math.PI * 2);
   ctx.fill();
 
+  ctx.restore();
+}
+
+// v5.0 村民支線 NPC 繪製：梅婆、畫家少女小彩、極光旅人蒼風
+function drawQuestVillagerNpc(ctx, questId, cx, cy, time, scale = 1) {
+  const bob = Math.sin(time * 2.6 + (questId === 'painter' ? 1 : questId === 'traveler' ? 2 : 0)) * 1.4;
+  ctx.save();
+  ctx.translate(cx, cy - bob);
+  ctx.scale(scale, scale);
+
+  ctx.fillStyle = 'rgba(59, 46, 42, 0.20)';
+  ctx.beginPath(); ctx.ellipse(0, 18 + bob, 14, 4.8, 0, 0, Math.PI * 2); ctx.fill();
+  const outline = '#4A352F';
+  ctx.lineWidth = 2.2;
+  ctx.strokeStyle = outline;
+
+  if (questId === 'grandma') {
+    // 暖橘針織開襟衫與白色圍裙
+    ctx.fillStyle = '#E8926B';
+    ctx.beginPath(); ctx.roundRect(-11, -3, 22, 18, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#FFFDF8';
+    ctx.beginPath(); ctx.roundRect(-7, 2, 14, 13, 4); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#FFE4CE';
+    ctx.beginPath(); ctx.arc(0, -13, 10.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // 銀白髮髻
+    ctx.fillStyle = '#EFECE8';
+    ctx.beginPath(); ctx.arc(0, -24, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, -17, 10.8, Math.PI, 0); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = outline;
+    ctx.beginPath(); ctx.arc(-3.6, -11.5, 1.6, 0, Math.PI * 2); ctx.arc(3.6, -11.5, 1.6, 0, Math.PI * 2); ctx.fill();
+  } else if (questId === 'painter') {
+    // 畫家背帶裙與貝雷帽＋手中調色盤
+    ctx.fillStyle = '#7AA8E8';
+    ctx.beginPath(); ctx.roundRect(-10, -3, 20, 18, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#FFE6D4';
+    ctx.beginPath(); ctx.arc(0, -13, 10.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#E0648B';
+    ctx.beginPath(); ctx.ellipse(-1, -21, 12.5, 5.5, -0.15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // 手上小調色盤
+    ctx.fillStyle = '#FFF2D6';
+    ctx.beginPath(); ctx.ellipse(12, 4, 6.5, 4.5, 0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#FF5D8F'; ctx.beginPath(); ctx.arc(10, 3, 1.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#38B6FF'; ctx.beginPath(); ctx.arc(14, 4, 1.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = outline;
+    ctx.beginPath(); ctx.arc(-3.5, -12, 1.7, 0, Math.PI * 2); ctx.arc(3.5, -12, 1.7, 0, Math.PI * 2); ctx.fill();
+  } else {
+    // 旅人長風衣與毛茸圍巾
+    ctx.fillStyle = '#3A748F';
+    ctx.beginPath(); ctx.roundRect(-11, -3, 22, 18, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#FF9F68';
+    ctx.beginPath(); ctx.roundRect(-10, -5, 20, 6, 3); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#FFE5D2';
+    ctx.beginPath(); ctx.arc(0, -13, 10.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#2B4C5E';
+    ctx.beginPath(); ctx.arc(0, -17, 11, Math.PI, 0); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#FFFDF8';
+    ctx.beginPath(); ctx.arc(0, -27, 3.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = outline;
+    ctx.beginPath(); ctx.arc(-3.6, -12, 1.7, 0, Math.PI * 2); ctx.arc(3.6, -12, 1.7, 0, Math.PI * 2); ctx.fill();
+  }
   ctx.restore();
 }
 
@@ -3724,6 +3922,12 @@ function isWalkable(tx, ty, mapId = state.currentMap) {
   if (tx < 0 || ty < 0 || tx >= MAP_COLS || ty >= MAP_ROWS) return false;
   const grid = getActiveMap(mapId);
   const t = grid[ty][tx];
+  if (typeof VILLAGER_QUESTS_DB !== 'undefined') {
+    for (const qId of VILLAGER_QUESTS_ORDER) {
+      const q = VILLAGER_QUESTS_DB[qId];
+      if (q && q.mapId === mapId && tx === q.tx && ty === q.ty) return false;
+    }
+  }
   if (mapId === 'lava_spa') {
     if ((tx === AMEI_POS.tx || tx === AMEI_POS.tx + 1) && ty === AMEI_POS.ty) return false;
     return t === 1 || t === 18 || t === 19 || t === 30;
@@ -4263,9 +4467,15 @@ function anyExploreModalOpen() {
     !document.getElementById('photo-result-modal').classList.contains('hidden') ||
     !document.getElementById('album-modal').classList.contains('hidden') ||
     !document.getElementById('race-modal').classList.contains('hidden') ||
-    !document.getElementById('arena-modal').classList.contains('hidden')
+    !document.getElementById('arena-modal').classList.contains('hidden') ||
+    !document.getElementById('fishing-modal').classList.contains('hidden') ||
+    !document.getElementById('fish-dex-modal').classList.contains('hidden') ||
+    !document.getElementById('cooking-rhythm-modal').classList.contains('hidden') ||
+    !document.getElementById('quest-modal').classList.contains('hidden')
   );
 }
+
+let pendingQuestId = null;
 
 mapCanvas.addEventListener('pointerdown', (e) => {
   if (state.mode !== 'EXPLORE' || anyExploreModalOpen()) return;
@@ -4273,6 +4483,13 @@ mapCanvas.addEventListener('pointerdown', (e) => {
   const rect = mapCanvas.getBoundingClientRect();
   const lx = e.clientX - rect.left;
   const ly = e.clientY - rect.top;
+
+  // v5.0 桌面生態缸觀賞模式：點擊中央禮物收集
+  if (typeof deskMode !== 'undefined' && deskMode) {
+    if (typeof handleDeskCanvasTap === 'function') handleDeskCanvasTap(lx, ly, rect.width, rect.height);
+    return;
+  }
+
   const worldX = lx + camera.x;
   const worldY = ly + camera.y;
   const goalTx = Math.floor(worldX / TILE_SIZE);
@@ -4299,6 +4516,37 @@ mapCanvas.addEventListener('pointerdown', (e) => {
 
   const curTx = Math.floor(player.x / TILE_SIZE);
   const curTy = Math.floor(player.y / TILE_SIZE);
+  pendingQuestId = null;
+
+  // v5.0 村民支線故事 NPC 點擊互動
+  if (typeof VILLAGER_QUESTS_DB !== 'undefined') {
+    const clickedQuestNpc = VILLAGER_QUESTS_ORDER
+      .map(id => VILLAGER_QUESTS_DB[id])
+      .find(q => q && q.mapId === state.currentMap && goalTx === q.tx && goalTy === q.ty);
+    if (clickedQuestNpc) {
+      const qx = (clickedQuestNpc.tx + 0.5) * TILE_SIZE;
+      const qy = (clickedQuestNpc.ty + 0.5) * TILE_SIZE;
+      if (Math.hypot(player.x - qx, player.y - qy) < TILE_SIZE * 2.2) {
+        if (typeof openQuestModal === 'function') openQuestModal(clickedQuestNpc.id);
+        return;
+      }
+      // 從遠處點擊時自動尋路到旁側並打開對話
+      const adj = [[0,1],[1,0],[-1,0],[0,-1]]
+        .map(([dx, dy]) => ({ tx: clickedQuestNpc.tx + dx, ty: clickedQuestNpc.ty + dy }))
+        .find(pt => isWalkable(pt.tx, pt.ty));
+      if (adj) {
+        const path = findPath(curTx, curTy, adj.tx, adj.ty);
+        if (path.length > 0) {
+          pendingQuestId = clickedQuestNpc.id;
+          player.path = path;
+          const last = path[path.length - 1];
+          player.targetPin = { x: last.tx * TILE_SIZE + TILE_SIZE / 2, y: last.ty * TILE_SIZE + TILE_SIZE / 2, life: 1.0 };
+          SoundFX.tap();
+          return;
+        }
+      }
+    }
+  }
 
   // v4.0 神秘旅行浣熊商人點擊互動
   if (state.raccoonMerchant && state.raccoonMerchant.mapId === state.currentMap) {
@@ -4642,10 +4890,10 @@ function openBossDialog(bossNpc = 'bobbi') {
       : '喔！居然能穿越黑暗來到水晶地底洞窟最深處！讓我用發掘自晶脈的三隻夥伴測試你的實力吧！';
     roster.innerHTML = `頭目陣容：#028 紫晶翼蝠 → #030 寶石礦工鼴 → #032 熔岩晶螺 (Lv.${applyHardModeLevel(16, true)})${hardNote}<br>※ 頭目戰不可逃跑、不可使用香甜松露`;
   } else if (bossNpc === 'ahai') {
-    titleEl.textContent = '🎣 湖畔釣客・阿海';
+    titleEl.textContent = '💎 湖畔尋寶客・阿海';
     desc.textContent = state.chapter5Badge
-      ? '哈哈，拿到【星湖大師徽章】的釣魚高手又來啦！想再跟我過幾招嗎？'
-      : '噓……魚兒正要上鉤呢！不過既然能走到星光湖畔的棧橋盡頭，就來一場水波與星光的 3v3 對決吧！';
+      ? '哈哈，拿到【星湖大師徽章】的尋寶高手又來啦！想再跟我過幾招嗎？'
+      : '噓……湖底的水結晶正閃閃發亮呢！不過既然能走到星光湖畔的棧橋盡頭，就來一場水波與星光的 3v3 對決吧！';
     roster.innerHTML = `頭目陣容：#022 浪花劍客獺 → #024 雷鳴大蟾蜍 → #026 占卜大貓頭鷹 (Lv.${applyHardModeLevel(15, true)})${hardNote}<br>※ 頭目戰不可逃跑、不可使用香甜松露`;
   } else if (bossNpc === 'dojo') {
     titleEl.textContent = '🥋 道場館主・阿拳';
@@ -4715,7 +4963,8 @@ function updateAndDrawOverworld(dt, time) {
 
   const dialogOpen = anyExploreModalOpen();
 
-  if (!dialogOpen && (kdx !== 0 || kdy !== 0)) {
+  if (!dialogOpen && !(typeof deskMode !== 'undefined' && deskMode) && (kdx !== 0 || kdy !== 0)) {
+    pendingQuestId = null;
     player.path = [];
     player.targetPin = null;
     const len = Math.hypot(kdx, kdy);
@@ -4819,6 +5068,24 @@ function updateAndDrawOverworld(dt, time) {
         updateExploreHud();
         showToast(`⛏️ 冒險步數累積滿 25 步！獲得 1 次牧場挖寶機會（現有 ${state.digAttempts} 次）`);
       }
+    }
+  }
+
+  // v5.0 遠端點擊村民 NPC 走到身旁時自動開啟支線故事
+  if (state.mode === 'EXPLORE' && !dialogOpen && pendingQuestId && typeof VILLAGER_QUESTS_DB !== 'undefined') {
+    const qNpc = VILLAGER_QUESTS_DB[pendingQuestId];
+    if (qNpc && qNpc.mapId === state.currentMap) {
+      const distQ = Math.hypot(player.x - (qNpc.tx + 0.5) * TILE_SIZE, player.y - (qNpc.ty + 0.5) * TILE_SIZE);
+      if (distQ < TILE_SIZE * 1.85) {
+        const targetId = pendingQuestId;
+        pendingQuestId = null;
+        player.path = [];
+        player.targetPin = null;
+        if (typeof openQuestModal === 'function') openQuestModal(targetId);
+        return;
+      }
+    } else {
+      pendingQuestId = null;
     }
   }
 
@@ -5868,6 +6135,27 @@ function updateAndDrawOverworld(dt, time) {
         ctx.strokeRect(px + 8, py + 5, 28, 7);
         ctx.fillRect(px + 8, py + 30, 28, 7);
         ctx.strokeRect(px + 8, py + 30, 28, 7);
+      } else if (tile === 52) {
+        // v5.0.1 極光雪原「極光冰晶冰湖」(可湖畔尋寶)
+        ctx.fillStyle = '#246696';
+        ctx.fillRect(px, py, TILE_SIZE, TILE_SIZE);
+        ctx.strokeStyle = 'rgba(205, 245, 255, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(px + 2, py + 2, TILE_SIZE - 4, TILE_SIZE - 4);
+        const wOff = Math.sin(time * 2.2 + tx + ty) * 2.4;
+        ctx.strokeStyle = 'rgba(155, 240, 255, 0.45)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(px + 9 + wOff, py + 17);
+        ctx.quadraticCurveTo(px + 22 + wOff, py + 14, px + 35 + wOff, py + 17);
+        ctx.moveTo(px + 12 - wOff, py + 29);
+        ctx.quadraticCurveTo(px + 22 - wOff, py + 26, px + 32 - wOff, py + 29);
+        ctx.stroke();
+        const tw = 0.4 + 0.5 * Math.sin(time * 3 + tx * 2 + ty);
+        ctx.fillStyle = `rgba(220, 255, 255, ${tw})`;
+        ctx.beginPath();
+        ctx.arc(px + 15 + (tx % 2) * 14, py + 22, 2.1, 0, Math.PI * 2);
+        ctx.fill();
       }
     }
   }
@@ -6326,7 +6614,7 @@ function updateAndDrawOverworld(dt, time) {
       draw: () => {
         drawFisherAhai(ctx, ahaiX, ahaiY, time, 1.05);
         ctx.font = 'bold 11px "PingFang TC", sans-serif';
-        const tag = state.chapter5Badge ? '🌙 釣客阿海' : '⚔️ 釣客阿海';
+        const tag = state.chapter5Badge ? '🌙 尋寶阿海' : '⚔️ 尋寶阿海';
         const tw = ctx.measureText(tag).width + 12;
         ctx.fillStyle = state.chapter5Badge ? 'rgba(220, 245, 255, 0.96)' : 'rgba(255, 232, 224, 0.95)';
         ctx.beginPath(); ctx.roundRect(ahaiX - tw / 2, ahaiY - 42, tw, 18, 6); ctx.fill();
@@ -6401,6 +6689,33 @@ function updateAndDrawOverworld(dt, time) {
     drawables.push({
       y: chY + 2,
       draw: () => drawPiggy(ctx, 'genepig', chX + 42, chY - 2, 0.86, { time, facing: -1, phase: 0.9, nightMode: nightNow })
+    });
+  }
+
+  // v5.0 繪製當前地圖的「村民溫馨支線」NPC
+  if (typeof VILLAGER_QUESTS_DB !== 'undefined') {
+    VILLAGER_QUESTS_ORDER.forEach(qId => {
+      const q = VILLAGER_QUESTS_DB[qId];
+      if (!q || q.mapId !== state.currentMap) return;
+      const qx = (q.tx + 0.5) * TILE_SIZE;
+      const qy = (q.ty + 0.5) * TILE_SIZE;
+      const stageDone = state.quests?.[q.id] || 0;
+      const readyNow = stageDone < 3 && typeof isQuestStageReady === 'function' && isQuestStageReady(q.id, stageDone);
+      drawables.push({
+        y: qy,
+        draw: () => {
+          drawQuestVillagerNpc(ctx, q.id, qx, qy, time, 1.03);
+          ctx.font = 'bold 11px "PingFang TC", sans-serif';
+          const badgePrefix = stageDone >= 3 ? '💝 ' : readyNow ? '❗ ' : '💬 ';
+          const tag = `${badgePrefix}${q.icon} ${q.name}`;
+          const tw = ctx.measureText(tag).width + 12;
+          ctx.fillStyle = readyNow ? 'rgba(255, 240, 180, 0.98)' : q.tagColor;
+          ctx.beginPath(); ctx.roundRect(qx - tw / 2, qy - 42, tw, 18, 6); ctx.fill();
+          ctx.fillStyle = q.accentColor;
+          ctx.textAlign = 'center';
+          ctx.fillText(tag, qx, qy - 29);
+        }
+      });
     });
   }
 
@@ -6727,6 +7042,14 @@ function updateAndDrawOverworld(dt, time) {
     });
     ctx.restore();
   }
+
+  // v5.0.1 湖畔尋寶浮動按鈕與桌面生態缸觀賞模式繪製
+  if (typeof updateFishingButtonVisibility === 'function') {
+    updateFishingButtonVisibility();
+  }
+  if (typeof deskMode !== 'undefined' && deskMode && typeof updateAndDrawDeskDiorama === 'function') {
+    updateAndDrawDeskDiorama(ctx, dt, time, nightNow);
+  }
 }
 
 /* =========================================================================
@@ -6769,7 +7092,7 @@ function getBossDisplayInfo(bossNpc, championStageIndex = 0) {
     amei:   { owner: '阿梅的', title: '溫泉老闆娘阿梅' },
     leo:    { owner: '里歐的', title: '森林管理員里歐' },
     dojo:   { owner: '阿拳的', title: '道場館主阿拳' },
-    ahai:   { owner: '阿海的', title: '湖畔釣客阿海' },
+    ahai:   { owner: '阿海的', title: '湖畔尋寶客阿海' },
     prof:   { owner: '博士的', title: '地底考古學家博士' },
     sherry: { owner: '雪莉的', title: '極光守護者雪莉' }
   };
@@ -8078,7 +8401,7 @@ function showChapterClearModal(bossNpc) {
   if (bossNpc === 'champion') {
     titleEl.textContent = '👑 Oinklings 總冠軍誕生！！';
     badgeTitleEl.textContent = '獲得最高榮譽【👑 冠軍獎盃】';
-    descEl.textContent = '你連續突破四大天王並戰勝了神秘總冠軍・阿爾法大師！已解鎖「二週目困難模式 (Lv.18-25)」與更多高難度挑戰，也能去世界各地收服 50 隻完整圖鑑！';
+    descEl.textContent = '你連續突破四大天王並戰勝了神秘總冠軍・阿爾法大師！已解鎖「二週目困難模式 (Lv.18-25)」與更多高難度挑戰，也能去世界各地收服全部 52 隻完整圖鑑！';
     drawMasterBadge(badgeCvs, 'champion');
   } else if (bossNpc === 'sherry') {
     titleEl.textContent = '❄️ 第七章通關！極光大師！';
@@ -8093,7 +8416,7 @@ function showChapterClearModal(bossNpc) {
   } else if (bossNpc === 'ahai') {
     titleEl.textContent = '🌊 第五章通關！星湖大師！';
     badgeTitleEl.textContent = '獲得榮譽徽章【星湖大師徽章】';
-    descEl.textContent = '你成功擊敗了湖畔釣客・阿海！接著可往湖畔北側通往【極光雪原】，或由熔岩溫泉南側潛入【水晶地底洞窟】！';
+    descEl.textContent = '你成功擊敗了湖畔尋寶客・阿海！接著可往湖畔北側通往【極光雪原】，或由熔岩溫泉南側潛入【水晶地底洞窟】！';
     drawMasterBadge(badgeCvs, 'lake');
   } else if (bossNpc === 'dojo') {
     titleEl.textContent = '🥋 道場試煉通關！武道大師！';
@@ -8953,7 +9276,8 @@ function renderRanchDecorTab() {
     const placed = (state.ranchFurniturePlaced || []).includes(fid);
     const needWild = f.cost.wildTruffles || 0;
     const needGold = f.cost.goldTruffle || 0;
-    const canAfford = !f.trophyOnly && state.bag.wildTruffles >= needWild && goldCount >= needGold;
+    const specialOnly = Boolean(f.trophyOnly || f.questOnly);
+    const canAfford = !specialOnly && state.bag.wildTruffles >= needWild && goldCount >= needGold;
 
     const costTags = [];
     if (needWild > 0) costTags.push(`🌰×${needWild}`);
@@ -8965,19 +9289,19 @@ function renderRanchDecorTab() {
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
         <div style="font-size:14.5px;font-weight:900;">${f.icon} ${f.name}</div>
         <span style="font-size:11.5px;font-weight:800;color:${owned ? '#2D7A47' : 'var(--ink-muted)'};">
-          ${placed ? '✨ 牧場擺放中' : owned ? '📦 已解鎖收起' : f.trophyOnly ? '🏆 森林賽跑第 1 名獲得' : `售價：${costTags.join(' ＋ ')}`}
+          ${placed ? '✨ 牧場擺放中' : owned ? '📦 已解鎖收起' : f.trophyOnly ? '🏆 森林賽跑第 1 名獲得' : f.questOnly ? `📖 ${f.questHint}` : `售價：${costTags.join(' ＋ ')}`}
         </span>
       </div>
       <div style="font-size:12px;font-weight:700;color:var(--ink-muted);line-height:1.45;">${f.desc}</div>
       <div style="display:flex;justify-content:flex-end;">
         <button type="button" class="mini-action-btn ${placed ? '' : owned ? 'lead' : 'heal'}" ${!owned && !canAfford ? 'disabled' : ''}>
-          ${placed ? '收起家具' : owned ? '✨ 擺放到草地' : f.trophyOnly ? '🏁 森林賽跑第1名解鎖' : canAfford ? `購買並擺放 (${costTags.join(' ')})` : '松露材料不足'}
+          ${placed ? '收起家具' : owned ? '✨ 擺放到草地' : f.trophyOnly ? '🏁 森林賽跑第1名解鎖' : f.questOnly ? `💬 ${f.questHint}` : canAfford ? `購買並擺放 (${costTags.join(' ')})` : '松露材料不足'}
         </button>
       </div>
     `;
     card.querySelector('button').addEventListener('click', () => {
       if (!owned) {
-        if (!canAfford || f.trophyOnly) return;
+        if (!canAfford || specialOnly) return;
         state.bag.wildTruffles -= needWild;
         if (needGold > 0) state.bag.heldItems.gold_truffle -= needGold;
         state.ranchFurnitureOwned.push(fid);
@@ -9133,6 +9457,48 @@ function drawRanchFurniture(ctx, w, h, time, nightNow) {
       const spk = 0.4 + 0.6 * Math.abs(Math.sin(time * 5));
       ctx.fillStyle = `rgba(255, 250, 190, ${spk})`;
       ctx.beginPath(); ctx.arc(fx + 5, fy - 12, 2.5, 0, Math.PI * 2); ctx.fill();
+    } else if (fid === 'grandma_teapot') {
+      // 梅婆贈送：暖心花茶木桌＋冒熱氣紅茶壺
+      ctx.strokeStyle = '#4A352F';
+      ctx.lineWidth = 1.9;
+      ctx.fillStyle = '#9C6B3B';
+      ctx.fillRect(fx - 3, fy + 2, 6, 12);
+      ctx.fillStyle = '#E8C59B';
+      ctx.beginPath(); ctx.ellipse(fx, fy + 1, 20, 9, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FFF7EB';
+      ctx.beginPath(); ctx.ellipse(fx, fy, 15, 6, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#E57A6B';
+      ctx.beginPath(); ctx.arc(fx - 2, fy - 5, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      const steam = (time * 0.8) % 1;
+      ctx.strokeStyle = `rgba(255, 255, 255, ${0.85 - steam * 0.7})`;
+      ctx.beginPath(); ctx.moveTo(fx - 2, fy - 12 - steam * 8); ctx.lineTo(fx, fy - 18 - steam * 8); ctx.stroke();
+    } else if (fid === 'painter_easel') {
+      // 小彩贈送：木頭畫架與極光溫泉寫生畫布
+      ctx.strokeStyle = '#4A352F';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(fx - 12, fy + 14); ctx.lineTo(fx, fy - 18); ctx.lineTo(fx + 12, fy + 14);
+      ctx.stroke();
+      ctx.fillStyle = '#FFFDF8';
+      ctx.beginPath(); ctx.roundRect(fx - 11, fy - 14, 22, 18, 3); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#72EFDD';
+      ctx.fillRect(fx - 8, fy - 11, 16, 6);
+      ctx.fillStyle = '#FF9EBB';
+      ctx.beginPath(); ctx.arc(fx - 2, fy - 2, 3.2, 0, Math.PI * 2); ctx.fill();
+    } else if (fid === 'aurora_lantern') {
+      // 蒼風贈送：極光許願提燈
+      const glow = ctx.createRadialGradient(fx, fy - 6, 2, fx, fy - 6, 30);
+      glow.addColorStop(0, 'rgba(114, 239, 221, 0.55)');
+      glow.addColorStop(0.6, 'rgba(140, 175, 255, 0.25)');
+      glow.addColorStop(1, 'rgba(114, 239, 221, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.arc(fx, fy - 6, 30, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#2B4C5E';
+      ctx.lineWidth = 2;
+      ctx.fillStyle = '#80FFDB';
+      ctx.beginPath(); ctx.roundRect(fx - 7, fy - 14, 14, 18, 4); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#3A748F';
+      ctx.beginPath(); ctx.moveTo(fx - 10, fy - 14); ctx.lineTo(fx, fy - 21); ctx.lineTo(fx + 10, fy - 14); ctx.closePath(); ctx.fill(); ctx.stroke();
     }
     ctx.restore();
   });
@@ -10004,7 +10370,16 @@ function renderKitchenModal() {
     <span>🌰 野生松露 ×${state.bag.wildTruffles}</span>
     <span>🫐 香甜漿果 ×${state.bag.sweetBerries}</span>
     <span>🌟 奇蹟果實 ×${state.bag.miracleFruits}</span>
+    <span>🍙 香甜松露 ×${state.bag.truffles}</span>
   `;
+
+  const mileBar = document.getElementById('kitchen-milestone-bar');
+  if (mileBar) {
+    const cook3Count = state.threeStarCookCount || 0;
+    mileBar.innerHTML = state.souffleBearUnlocked
+      ? `<div>🍰 甜點傳說達成！<strong>#052 蓬蓬舒芙蕾熊</strong> 已被香氣吸引加入冒險！</div><div style="font-size:11px;opacity:0.85;">累積三星米其林料理：${cook3Count} 道（三星烹飪效果全部翻倍！）</div>`
+      : `<div>🍰 三星米其林甜點進度：<strong>${Math.min(10, cook3Count)}/10 道</strong></div><div style="font-size:11px;opacity:0.9;">在 15 秒節奏料理衝出高連擊做出三星級美味，集滿 10 道將引來隱藏美食神獸 <strong>#052【蓬蓬舒芙蕾熊】</strong>！</div>`;
+  }
 
   renderPiggyPortrait(
     document.getElementById('kitchen-preview-canvas'),
@@ -10071,21 +10446,25 @@ function renderKitchenModal() {
       </div>
       <div style="font-size:12px;font-weight:700;color:var(--ink-muted);">${rec.effectDesc}</div>
       <button class="cook-btn" type="button" ${canCook ? '' : 'disabled'}>
-        ${canCook ? `🍳 烹飪並餵給 ${targetPig.name}` : '食材不足（打敗野生夥伴或採果樹可得）'}
+        ${canCook ? `🎵 開始 15秒節奏烘焙！` : '食材不足（打怪/採果/挖寶可得）'}
       </button>
     `;
-    card.querySelector('.cook-btn').addEventListener('click', () => cookRecipe(rec.id));
+    card.querySelector('.cook-btn').addEventListener('click', () => {
+      if (typeof startCookingRhythm === 'function') startCookingRhythm(rec.id);
+      else cookRecipe(rec.id, 1);
+    });
     recipeList.appendChild(card);
   });
 }
 
-function cookRecipe(recipeId) {
+function cookRecipe(recipeId, starRating = 1) {
   const rec = RECIPES_DB.find(r => r.id === recipeId);
   const pig = findPiggyByUid(selectedKitchenPigUid);
   if (!rec || !pig) return;
 
   for (const [k, req] of Object.entries(rec.cost)) {
-    if ((state.bag[k] || 0) < req) {
+    const have = state.bag[k] || 0;
+    if (have < req) {
       showToast('食材數量不足喔！');
       return;
     }
@@ -10094,21 +10473,64 @@ function cookRecipe(recipeId) {
     state.bag[k] -= req;
   }
 
+  const mult = starRating >= 3 ? 2 : 1;
   let extraMsg = '';
   if (rec.id === 'truffle_steak') {
-    pig.bonusAtk = (pig.bonusAtk || 0) + 2;
+    const addAtk = 2 * mult;
+    pig.bonusAtk = (pig.bonusAtk || 0) + addAtk;
     recalcPiggyStats(pig, false);
-    extraMsg = '基礎攻擊 +2';
+    extraMsg = `基礎攻擊 +${addAtk}`;
   } else if (rec.id === 'berry_soda') {
-    pig.bonusSpd = (pig.bonusSpd || 0) + 2;
+    const addSpd = 2 * mult;
+    pig.bonusSpd = (pig.bonusSpd || 0) + addSpd;
     recalcPiggyStats(pig, false);
-    extraMsg = '基礎速度 +2';
+    extraMsg = `基礎速度 +${addSpd}`;
   } else if (rec.id === 'miracle_stew') {
-    const needed = Math.max(20, pig.xpNext - pig.xp);
-    const res = awardPiggyXp(pig, needed, true);
+    let evolvedName = null;
+    for (let lvStep = 0; lvStep < mult; lvStep++) {
+      const needed = Math.max(20, pig.xpNext - pig.xp);
+      const res = awardPiggyXp(pig, needed, true);
+      if (res.evolvedToName) evolvedName = res.evolvedToName;
+    }
     pig.hp = pig.maxHp;
     pig.status = null;
-    extraMsg = res.evolvedToName ? `升級並進化成【${res.evolvedToName}】` : `升到 Lv.${pig.level} 並回滿血`;
+    extraMsg = evolvedName ? `連升並進化成【${evolvedName}】` : `升到 Lv.${pig.level} 並回滿血`;
+  } else if (rec.id === 'golden_truffle_souffle') {
+    const addAtk = 2 * mult;
+    const addSpd = 1 * mult;
+    pig.bonusAtk = (pig.bonusAtk || 0) + addAtk;
+    pig.bonusSpd = (pig.bonusSpd || 0) + addSpd;
+    recalcPiggyStats(pig, false);
+    pig.hp = pig.maxHp;
+    pig.status = null;
+    extraMsg = `攻 +${addAtk} · 速 +${addSpd} 並回滿體力`;
+  } else if (rec.id === 'berry_honey_pancake') {
+    const addSpd = 2 * mult;
+    pig.bonusSpd = (pig.bonusSpd || 0) + addSpd;
+    const res = awardPiggyXp(pig, 45 * mult, true);
+    recalcPiggyStats(pig, false);
+    pig.hp = pig.maxHp;
+    pig.status = null;
+    extraMsg = res.evolvedToName
+      ? `速 +${addSpd} · 進化成【${res.evolvedToName}】並回滿血`
+      : `速 +${addSpd} · 經驗 +${45 * mult} 並回滿體力`;
+  } else if (rec.id === 'rainbow_jelly_pudding') {
+    const addAtk = 1 * mult;
+    const addSpd = 1 * mult;
+    pig.bonusAtk = (pig.bonusAtk || 0) + addAtk;
+    pig.bonusSpd = (pig.bonusSpd || 0) + addSpd;
+    let evolvedName = null;
+    for (let lvStep = 0; lvStep < mult; lvStep++) {
+      const needed = Math.max(20, pig.xpNext - pig.xp);
+      const res = awardPiggyXp(pig, needed, true);
+      if (res.evolvedToName) evolvedName = res.evolvedToName;
+    }
+    recalcPiggyStats(pig, false);
+    pig.hp = pig.maxHp;
+    pig.status = null;
+    extraMsg = evolvedName
+      ? `攻/速 +${mult} · 進化成【${evolvedName}】並淨化回滿`
+      : `攻/速 +${mult} · 升到 Lv.${pig.level} 並淨化回滿`;
   }
 
   if (rec.accessory && ACCESSORIES_DB[rec.accessory]) {
@@ -10116,6 +10538,9 @@ function cookRecipe(recipeId) {
   }
 
   state.stats.cooks = (state.stats.cooks || 0) + 1;
+  if (starRating >= 3) {
+    state.threeStarCookCount = (state.threeStarCookCount || 0) + 1;
+  }
   if (typeof trackBountyProgress === 'function') trackBountyProgress('cook_recipe', 1);
   if (typeof checkAchievements === 'function') checkAchievements();
 
@@ -10124,8 +10549,15 @@ function cookRecipe(recipeId) {
   updateExploreHud();
   saveGameState(true);
   renderKitchenModal();
+
+  const starLabel = starRating >= 3 ? '★★★ 三星米其林級（效果翻倍！）' : starRating === 2 ? '★★☆ 二星主廚級' : '★☆☆ 一星家常級';
   const accInfo = rec.accessory ? `並戴上【${ACCESSORIES_DB[rec.accessory].name}】` : '';
-  showToast(`${rec.icon} ${pig.name} 享用了${rec.name}！${extraMsg}${accInfo}！`);
+  showToast(`${rec.icon} ${starLabel}！${pig.name} 享用${rec.name}，${extraMsg}${accInfo}！`);
+
+  if (starRating >= 3 && (state.threeStarCookCount || 0) >= 10 && !state.souffleBearUnlocked) {
+    state.souffleBearUnlocked = true;
+    grantSpecialCreature('soufflebear', 15, '🍰 料理香氣飄徹雲霄！隱藏美食神獸【#052 蓬蓬舒芙蕾熊】被吸引加入了！');
+  }
   processPendingSkillLearns();
 }
 
@@ -10363,7 +10795,7 @@ function openDexModal() {
     { got: state.chapter2Badge, icon: '♨️', name: '溫泉大師徽章', done: '第二章通關榮耀 · 已擊敗溫泉老闆娘阿梅', todo: '第二章：熔岩溫泉鄉挑戰「阿梅」' },
     { got: state.chapter3Badge, icon: '🌰', name: '橡果大師徽章', done: '第三章通關榮耀 · 已擊敗森林管理員里歐', todo: '第三章：迷霧橡果森林挑戰「里歐」' },
     { got: state.chapter4Badge, icon: '🥋', name: '道場大師徽章', done: '道場試煉榮耀 · 已擊敗道場館主阿拳', todo: '第四徽章：新手村技能道場挑戰「館主阿拳」' },
-    { got: state.chapter5Badge, icon: '🌊', name: '星湖大師徽章', done: '第五章通關榮耀 · 已擊敗湖畔釣客阿海', todo: '第五章：星光靜謐湖畔挑戰「阿海」' },
+    { got: state.chapter5Badge, icon: '🌊', name: '星湖大師徽章', done: '第五章通關榮耀 · 已擊敗湖畔尋寶客阿海', todo: '第五章：星光靜謐湖畔挑戰「阿海」' },
     { got: state.chapter6Badge, icon: '💎', name: '晶洞大師徽章', done: '第六章通關榮耀 · 已擊敗考古學家博士', todo: '第六章：水晶地底洞窟挑戰「博士」' },
     { got: state.chapter7Badge, icon: '❄️', name: '極光大師徽章', done: '第七章通關榮耀 · 已擊敗極光守護者雪莉', todo: '第七章：極光冰晶雪原挑戰「雪莉」' },
     { got: state.championTrophy, icon: '👑', name: 'Oinklings 總冠軍獎盃', done: '最高殿堂榮耀 · 已制霸四大天王與總冠軍', todo: '集齊 7 枚徽章後前往村北【冠軍神殿】挑戰聯盟！' }
@@ -13148,9 +13580,860 @@ function updateAndDrawTitle(time) {
   }
 }
 
+function grantSpecialCreature(speciesId, level, toastText) {
+  const sp = SPECIES_DB[speciesId];
+  if (!sp) return null;
+  const newPig = createPiggyInstance(speciesId, level, Math.random() < 0.08);
+  state.dexSeen.add(speciesId);
+  state.dexCaught.add(speciesId);
+  if (newPig.isShiny) state.dexShiny.add(speciesId);
+  if (state.party.length < MAX_PARTY_SIZE) {
+    state.party.push(newPig);
+  } else {
+    state.ranchPigs.push(newPig);
+  }
+  SoundFX.evolve();
+  triggerHaptic([40, 30, 60]);
+  if (typeof checkAchievements === 'function') checkAchievements();
+  updateExploreHud();
+  refreshTitleScreen();
+  saveGameState(true);
+  showToast(toastText || `🌟 傳說夥伴 ${sp.dexNo}【${sp.name}】加入了！`);
+  return newPig;
+}
+
+/* -------------------------------------------------------------------------
+   9.12 v5.0.1「湖底奇幻寶物圖鑑」（純收藏＆飾品材料 ＋ #051 深海珍珠鯨豬）
+   ------------------------------------------------------------------------- */
+const fishingCanvas = document.getElementById('fishing-canvas');
+const fishingCtx = fishingCanvas ? fishingCanvas.getContext('2d') : null;
+const fishBtnEl = document.getElementById('btn-fish');
+
+const fishingState = {
+  waterType: 'lake', // 'lake' | 'snow'
+  phase: 'idle',     // 'idle' | 'waiting' | 'bite' | 'result'
+  timer: 0,
+  bobberSink: 0,
+  lastCatch: null,
+  ripples: []
+};
+
+function isPlayerNearWater() {
+  if (state.mode !== 'EXPLORE') return null;
+  const tx = Math.floor(player.x / TILE_SIZE);
+  const ty = Math.floor(player.y / TILE_SIZE);
+  if (state.currentMap === 'starlight_lake') {
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (STARLIGHT_LAKE_MAP[ty + dy]?.[tx + dx] === 31) return 'lake';
+      }
+    }
+  } else if (state.currentMap === 'aurora_snowfield') {
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (AURORA_SNOWFIELD_MAP[ty + dy]?.[tx + dx] === 52) return 'snow';
+      }
+    }
+  }
+  return null;
+}
+
+function updateFishingButtonVisibility() {
+  if (!fishBtnEl) return;
+  const near = isPlayerNearWater();
+  const hide = !near || deskMode || anyExploreModalOpen() || cameraMode;
+  fishBtnEl.classList.toggle('hidden', hide);
+}
+
+function rollCaughtFish(waterType) {
+  const pool = FISH_ORDER
+    .map(id => FISH_DB[id])
+    .filter(f => f && (f.water === 'both' || f.water === waterType));
+  const totalW = pool.reduce((s, f) => s + f.weight, 0);
+  let r = Math.random() * totalW;
+  for (const f of pool) {
+    r -= f.weight;
+    if (r <= 0) return f;
+  }
+  return pool[0];
+}
+
+function openFishingModal() {
+  const near = isPlayerNearWater();
+  if (!near) return;
+  player.path = [];
+  player.targetPin = null;
+  fishingState.waterType = near;
+  fishingState.phase = 'idle';
+  fishingState.timer = 0;
+  fishingState.bobberSink = 0;
+  fishingState.lastCatch = null;
+  fishingState.ripples = [];
+
+  document.getElementById('fishing-modal-title').textContent = near === 'snow' ? '💎 極光冰湖尋寶' : '💎 星光湖畔尋寶';
+  document.getElementById('fishing-status-text').textContent = '點擊下方【拋線尋寶】或水波畫面尋找湖底奇幻寶物吧！';
+  document.getElementById('btn-fishing-action').textContent = '💎 拋線尋寶！';
+  document.getElementById('fish-dex-mini-count').textContent = state.fishDex.size;
+  document.getElementById('fishing-modal').classList.remove('hidden');
+  resizeCanvases();
+}
+
+function handleFishingAction() {
+  if (fishingState.phase === 'idle' || fishingState.phase === 'result') {
+    fishingState.phase = 'waiting';
+    fishingState.timer = 1.5 + Math.random() * 2.0;
+    fishingState.bobberSink = 0;
+    fishingState.lastCatch = null;
+    fishingState.ripples.push({ r: 6, alpha: 1 });
+    SoundFX.splash();
+    document.getElementById('fishing-status-text').textContent = '⏳ 浮標飄在水面上晃動……感應湖底寶物波動中！';
+    document.getElementById('btn-fishing-action').textContent = '⏳ 感應水結晶波動中……';
+  } else if (fishingState.phase === 'waiting') {
+    // 太早拉起
+    fishingState.phase = 'idle';
+    SoundFX.tap();
+    document.getElementById('fishing-status-text').textContent = '💨 太早拉起了！水底還沒傳來寶物感應，再試一次吧～';
+    document.getElementById('btn-fishing-action').textContent = '💎 重新拋線尋寶！';
+  } else if (fishingState.phase === 'bite') {
+    // 成功撈起湖底寶物！
+    const item = rollCaughtFish(fishingState.waterType);
+    fishingState.phase = 'result';
+    fishingState.lastCatch = item;
+    fishingState.ripples.push({ r: 10, alpha: 1 });
+
+    const isNew = !state.fishDex.has(item.id);
+    state.fishDex.add(item.id);
+    state.fishBag[item.id] = (state.fishBag[item.id] || 0) + 1;
+    state.stats.fishCaught = (state.stats.fishCaught || 0) + 1;
+
+    let extraBonus = '';
+    if (item.id === 'ancient_chest') {
+      state.bag.wildTruffles += 2;
+      state.bag.truffles += 2;
+      if (Math.random() < 0.45) {
+        state.bag.miracleFruits += 1;
+        extraBonus = '（打開寶箱獲得 🌰×2 🍙×2 🌟×1！）';
+      } else {
+        extraBonus = '（打開寶箱獲得 🌰×2 🍙×2！）';
+      }
+    }
+
+    SoundFX.catchWin();
+    triggerHaptic([35, 25, 55]);
+    document.getElementById('fish-dex-mini-count').textContent = state.fishDex.size;
+    document.getElementById('fishing-status-text').innerHTML =
+      `🎉 撈起了 ${isNew ? '<span style="color:#E56343;">【新圖鑑！】</span>' : ''}<strong>${item.icon} ${item.name}</strong>（${item.rarity}）${extraBonus}`;
+    document.getElementById('btn-fishing-action').textContent = '💎 再撈一次！';
+    updateExploreHud();
+    saveGameState(true);
+
+    if (state.fishDex.size >= 10 && !state.whalePigUnlocked) {
+      state.whalePigUnlocked = true;
+      grantSpecialCreature('whalepig', 15, '🔮 湖底寶物圖鑑集滿 10 種！傳說【#051 深海珍珠鯨豬】被珍珠光輝吸引成為夥伴！');
+    }
+  }
+}
+
+function updateAndDrawFishing(dt, time) {
+  if (!fishingCanvas || !fishingCtx) return;
+  const rect = fishingCanvas.getBoundingClientRect();
+  const w = rect.width || 340;
+  const h = rect.height || 210;
+  const ctx = fishingCtx;
+
+  if (fishingState.phase === 'waiting') {
+    fishingState.timer -= dt;
+    if (fishingState.timer <= 0) {
+      fishingState.phase = 'bite';
+      fishingState.timer = 1.85; // 給手機玩家充足反應視窗
+      fishingState.ripples.push({ r: 8, alpha: 1 });
+      SoundFX.bite();
+      triggerHaptic([45, 30, 65]);
+      document.getElementById('fishing-status-text').innerHTML = '<span style="color:#D9381E;font-size:15px;">❗ 感應到閃亮寶物！快點擊拉起！！</span>';
+      document.getElementById('btn-fishing-action').textContent = '❗ 立刻拉起！！';
+    }
+  } else if (fishingState.phase === 'bite') {
+    fishingState.timer -= dt;
+    if (fishingState.timer <= 0) {
+      fishingState.phase = 'idle';
+      SoundFX.rhythmMiss();
+      document.getElementById('fishing-status-text').textContent = '💦 哎呀！水流把寶物沖滑走了……再拋一次線吧！';
+      document.getElementById('btn-fishing-action').textContent = '💎 再試一次！';
+    }
+  }
+
+  for (let i = fishingState.ripples.length - 1; i >= 0; i--) {
+    const rp = fishingState.ripples[i];
+    rp.r += 38 * dt;
+    rp.alpha -= 0.75 * dt;
+    if (rp.alpha <= 0) fishingState.ripples.splice(i, 1);
+  }
+  if (fishingState.phase === 'waiting' && Math.random() < dt * 1.8) {
+    fishingState.ripples.push({ r: 5, alpha: 0.7 });
+  }
+
+  ctx.clearRect(0, 0, w, h);
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  if (fishingState.waterType === 'snow') {
+    grad.addColorStop(0, '#5FA8D3');
+    grad.addColorStop(1, '#1B4965');
+  } else {
+    grad.addColorStop(0, '#2C538A');
+    grad.addColorStop(1, '#14264C');
+  }
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // 水面微光與水底結晶倒影
+  for (let i = 0; i < 4; i++) {
+    const fx = ((time * (22 + i * 7) + i * 95) % (w + 60)) - 30;
+    const fy = h * (0.45 + (i % 3) * 0.16) + Math.sin(time * 2 + i) * 5;
+    ctx.fillStyle = 'rgba(130, 225, 255, 0.24)';
+    ctx.beginPath(); ctx.ellipse(fx, fy, 9, 5, 0, 0, Math.PI * 2); ctx.fill();
+  }
+
+  const bx = w * 0.5;
+  const by = h * 0.58 + (fishingState.phase === 'bite' ? 11 + Math.sin(time * 26) * 4 : Math.sin(time * 3.5) * 3);
+
+  // 尋寶線
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(w * 0.12, h * 0.08);
+  ctx.quadraticCurveTo(w * 0.34, h * 0.26, bx, by - 8);
+  ctx.stroke();
+
+  // 水波紋
+  fishingState.ripples.forEach(rp => {
+    ctx.strokeStyle = `rgba(215, 250, 255, ${Math.max(0, rp.alpha)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(bx, h * 0.60, rp.r, rp.r * 0.42, 0, 0, Math.PI * 2); ctx.stroke();
+  });
+
+  // 可愛紅白浮標
+  if (fishingState.phase !== 'idle') {
+    ctx.save();
+    ctx.strokeStyle = '#3B2E2A';
+    ctx.lineWidth = 2;
+    ctx.fillStyle = '#E5484D';
+    ctx.beginPath(); ctx.arc(bx, by - 4, 8, Math.PI, 0); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#FFFDF8';
+    ctx.beginPath(); ctx.arc(bx, by - 4, 8, 0, Math.PI); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
+  // 感應到大驚嘆號
+  if (fishingState.phase === 'bite') {
+    ctx.save();
+    const pop = 1 + Math.sin(time * 22) * 0.1;
+    ctx.translate(bx, by - 36);
+    ctx.scale(pop, pop);
+    ctx.fillStyle = '#FFD166';
+    ctx.strokeStyle = '#4A352F';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(0, 0, 18, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#C92A2A';
+    ctx.font = '900 22px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('！', 0, 1);
+    ctx.restore();
+  }
+
+  // 若剛撈到寶物顯示大圖示
+  if (fishingState.phase === 'result' && fishingState.lastCatch) {
+    ctx.save();
+    const bounce = Math.abs(Math.sin(time * 4)) * 6;
+    ctx.fillStyle = 'rgba(255, 253, 248, 0.92)';
+    ctx.strokeStyle = '#4A352F';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.arc(w * 0.5, h * 0.36 - bounce, 30, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.font = '32px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(fishingState.lastCatch.icon, w * 0.5, h * 0.36 - bounce + 2);
+    ctx.restore();
+  }
+}
+
+function openFishDexModal() {
+  document.getElementById('fish-dex-count').textContent = state.fishDex.size;
+  const mEl = document.getElementById('fish-dex-milestone-text');
+  if (mEl) {
+    mEl.textContent = state.whalePigUnlocked
+      ? '🎉 已集滿 10 種喚醒隱藏星海神獸 #051【深海珍珠鯨豬】！'
+      : `純收藏與飾品材料（非食物）· 集滿 10 種將喚醒 #051【深海珍珠鯨豬】（目前 ${state.fishDex.size}/10）`;
+  }
+  const grid = document.getElementById('fish-dex-grid');
+  grid.innerHTML = '';
+  FISH_ORDER.forEach(fid => {
+    const f = FISH_DB[fid];
+    const caught = state.fishDex.has(fid);
+    const bagCnt = state.fishBag?.[fid] || 0;
+    const waterLabel = f.water === 'lake' ? '🌙 星光湖畔' : f.water === 'snow' ? '❄️ 雪原冰湖' : '💎 雙水域共通';
+    const card = document.createElement('div');
+    card.className = 'fish-dex-card' + (caught ? ' caught' : '');
+    card.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
+        <span style="font-size:22px;">${caught ? f.icon : '❓'}</span>
+        <span style="font-size:10.5px;font-weight:800;padding:2px 6px;border-radius:99px;background:rgba(59,46,42,0.08);">${f.rarity}</span>
+      </div>
+      <div style="font-size:13.5px;font-weight:900;">${caught ? f.name : '未發現寶物'}</div>
+      <div style="font-size:10.5px;font-weight:800;color:#236B8E;">${waterLabel}${bagCnt > 0 ? ` · 飾品收藏×${bagCnt}` : ''}</div>
+      <div style="font-size:11px;font-weight:600;color:var(--ink-muted);line-height:1.38;">${caught ? f.lore : '前往對應水域尋寶即可收錄圖鑑！'}</div>
+    `;
+    grid.appendChild(card);
+  });
+  document.getElementById('fish-dex-modal').classList.remove('hidden');
+}
+
+/* -------------------------------------------------------------------------
+   9.13 v5.0.1「奇幻節奏甜點音遊」（15秒節拍烘焙 ＋ #052 蓬蓬舒芙蕾熊）
+   ------------------------------------------------------------------------- */
+const rhythmCanvas = document.getElementById('rhythm-canvas');
+const rhythmCtx = rhythmCanvas ? rhythmCanvas.getContext('2d') : null;
+
+const rhythmGame = {
+  active: false,
+  recipeId: null,
+  elapsed: 0,
+  duration: 15.0,
+  notes: [],
+  nextBeatIdx: 0,
+  beatInterval: 0.52, // 輕快 8-bit ~115 BPM
+  combo: 0,
+  maxCombo: 0,
+  hits: 0,
+  perfects: 0,
+  totalNotes: 0,
+  popTexts: [],
+  lastBeatPlayed: -1
+};
+
+function startCookingRhythm(recipeId) {
+  const rec = RECIPES_DB.find(r => r.id === recipeId);
+  if (!rec) return;
+  for (const [k, req] of Object.entries(rec.cost)) {
+    const have = state.bag[k] || 0;
+    if (have < req) {
+      showToast('食材數量不足喔！');
+      return;
+    }
+  }
+
+  rhythmGame.active = true;
+  rhythmGame.recipeId = recipeId;
+  rhythmGame.elapsed = 0;
+  rhythmGame.duration = 15.0;
+  rhythmGame.notes = [];
+  rhythmGame.nextBeatIdx = 0;
+  rhythmGame.combo = 0;
+  rhythmGame.maxCombo = 0;
+  rhythmGame.hits = 0;
+  rhythmGame.perfects = 0;
+  rhythmGame.popTexts = [];
+  rhythmGame.lastBeatPlayed = -1;
+
+  // 預先生成 15 秒內節拍音符（1.2s 起每 0.52s 一拍，共約 25 拍）
+  const leadIn = 1.15;
+  let t = 1.25;
+  while (t <= 14.35) {
+    rhythmGame.notes.push({ hitTime: t, spawnTime: t - leadIn, judged: false });
+    t += rhythmGame.beatInterval;
+  }
+  rhythmGame.totalNotes = rhythmGame.notes.length;
+
+  document.getElementById('rhythm-recipe-title').textContent = `${rec.icon} ${rec.name} · 節奏烘焙`;
+  document.getElementById('rhythm-feedback-text').textContent = '跟著 8-bit 音樂節拍，圈縮到鍋鏟中央時點擊！';
+  document.getElementById('cooking-rhythm-modal').classList.remove('hidden');
+  resizeCanvases();
+}
+
+function playRhythmMetronomeBeat(beatIdx) {
+  if (SoundFX.isMuted()) return;
+  const c = SoundFX.getContext();
+  if (!c) return;
+  const melody = [523.25, 659.25, 783.99, 659.25, 587.33, 698.46, 880.0, 783.99];
+  const freq = melody[beatIdx % melody.length];
+  const now = c.currentTime;
+  const osc = c.createOscillator();
+  const gain = c.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(freq, now);
+  gain.gain.setValueAtTime(0.001, now);
+  gain.gain.linearRampToValueAtTime(0.05, now + 0.01);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+  osc.connect(gain);
+  gain.connect(c.destination);
+  osc.start(now);
+  osc.stop(now + 0.12);
+}
+
+function handleRhythmTap() {
+  if (!rhythmGame.active) return;
+  let best = null;
+  let bestAbs = 999;
+  for (const n of rhythmGame.notes) {
+    if (n.judged) continue;
+    const diff = Math.abs(rhythmGame.elapsed - n.hitTime);
+    if (diff < bestAbs) {
+      bestAbs = diff;
+      best = n;
+    }
+  }
+
+  if (best && bestAbs <= 0.27) {
+    best.judged = true;
+    const isPerfect = bestAbs <= 0.135;
+    rhythmGame.hits += 1;
+    if (isPerfect) rhythmGame.perfects += 1;
+    rhythmGame.combo += 1;
+    rhythmGame.maxCombo = Math.max(rhythmGame.maxCombo, rhythmGame.combo);
+    SoundFX.rhythmHit(isPerfect);
+    triggerHaptic(isPerfect ? 18 : 10);
+    rhythmGame.popTexts.push({
+      text: isPerfect ? 'PERFECT!! ✨' : 'GOOD! 🍰',
+      color: isPerfect ? '#E56343' : '#2D7A47',
+      life: 0.7
+    });
+    document.getElementById('rhythm-feedback-text').textContent =
+      isPerfect ? `✨ 完美烘焙！連續 ${rhythmGame.combo} Combo！` : `👍 節奏不錯！繼續保持連擊！`;
+  } else {
+    rhythmGame.combo = 0;
+    SoundFX.rhythmMiss();
+    rhythmGame.popTexts.push({ text: '空拍💦', color: '#8C7A72', life: 0.55 });
+  }
+}
+
+function finishCookingRhythm(cancelled = false) {
+  const recId = rhythmGame.recipeId;
+  rhythmGame.active = false;
+  document.getElementById('cooking-rhythm-modal').classList.add('hidden');
+  if (cancelled || !recId) return;
+
+  const accuracy = rhythmGame.totalNotes > 0
+    ? (rhythmGame.perfects * 1.0 + (rhythmGame.hits - rhythmGame.perfects) * 0.72) / rhythmGame.totalNotes
+    : 0;
+  const starRating = accuracy >= 0.70 || rhythmGame.maxCombo >= 15 ? 3 : accuracy >= 0.38 ? 2 : 1;
+  cookRecipe(recId, starRating);
+}
+
+function updateAndDrawRhythm(dt, time) {
+  if (!rhythmCanvas || !rhythmCtx || !rhythmGame.active) return;
+  rhythmGame.elapsed += dt;
+  const curBeat = Math.floor(rhythmGame.elapsed / rhythmGame.beatInterval);
+  if (curBeat > rhythmGame.lastBeatPlayed && rhythmGame.elapsed < rhythmGame.duration) {
+    rhythmGame.lastBeatPlayed = curBeat;
+    playRhythmMetronomeBeat(curBeat);
+  }
+
+  for (const n of rhythmGame.notes) {
+    if (!n.judged && rhythmGame.elapsed - n.hitTime > 0.27) {
+      n.judged = true;
+      rhythmGame.combo = 0;
+    }
+  }
+  for (let i = rhythmGame.popTexts.length - 1; i >= 0; i--) {
+    rhythmGame.popTexts[i].life -= dt;
+    if (rhythmGame.popTexts[i].life <= 0) rhythmGame.popTexts.splice(i, 1);
+  }
+
+  const remain = Math.max(0, rhythmGame.duration - rhythmGame.elapsed);
+  const accNow = rhythmGame.totalNotes > 0 ? (rhythmGame.hits / Math.max(1, rhythmGame.notes.filter(n => n.judged).length)) : 0;
+  const curStars = rhythmGame.maxCombo >= 15 || (rhythmGame.hits >= 10 && accNow >= 0.70) ? '★★★' : rhythmGame.hits >= 5 ? '★★☆' : '★☆☆';
+  document.getElementById('rhythm-timer-label').textContent = `⏳ ${remain.toFixed(1)}s`;
+  document.getElementById('rhythm-combo-label').textContent = `🔥 ${rhythmGame.combo} Combo`;
+  document.getElementById('rhythm-star-label').textContent = curStars;
+
+  const rect = rhythmCanvas.getBoundingClientRect();
+  const w = rect.width || 340;
+  const h = rect.height || 230;
+  const ctx = rhythmCtx;
+  ctx.clearRect(0, 0, w, h);
+
+  // 溫馨廚房背景＋中央料理大鍋
+  const cx = w * 0.56;
+  const cy = h * 0.56;
+  const beatBounce = Math.abs(Math.sin((rhythmGame.elapsed / rhythmGame.beatInterval) * Math.PI)) * 6;
+
+  // 可愛小豬跟著節拍在鍋旁搖擺
+  const targetPig = findPiggyByUid(selectedKitchenPigUid) || getLeadPiggy();
+  if (targetPig) {
+    const swayAngle = Math.sin((rhythmGame.elapsed / rhythmGame.beatInterval) * Math.PI) * 0.14;
+    ctx.save();
+    ctx.translate(w * 0.22, h * 0.65 - beatBounce * 0.8);
+    ctx.rotate(swayAngle);
+    drawPiggy(ctx, targetPig.speciesId, 0, 0, 0.92, getPigRenderOpts(targetPig, { time, facing: 1 }));
+    ctx.restore();
+  }
+
+  // 鍋子與灶火
+  ctx.save();
+  ctx.fillStyle = '#FF6F3C';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 44, 28 + beatBounce * 0.6, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#52423C';
+  ctx.strokeStyle = '#2B201C';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.roundRect(cx - 42, cy - 2, 84, 42, [8, 8, 22, 22]); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#FFE082';
+  ctx.beginPath(); ctx.ellipse(cx, cy - 2, 38, 11, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+  // 中央鍋鏟判定圓圈
+  ctx.strokeStyle = '#E56343';
+  ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(cx, cy - 24, 26, 0, Math.PI * 2); ctx.stroke();
+  ctx.font = '24px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('🍳', cx, cy - 23);
+
+  // 縮放節拍音符圓圈
+  rhythmGame.notes.forEach(n => {
+    if (n.judged) return;
+    if (rhythmGame.elapsed < n.spawnTime) return;
+    const progress = (rhythmGame.elapsed - n.spawnTime) / (n.hitTime - n.spawnTime);
+    const radius = Math.max(12, 26 + (1 - progress) * 70);
+    ctx.strokeStyle = progress > 0.82 ? '#FF4D6D' : '#FFB703';
+    ctx.lineWidth = 3.5;
+    ctx.globalAlpha = Math.min(1, progress * 1.4);
+    ctx.beginPath(); ctx.arc(cx, cy - 24, radius, 0, Math.PI * 2); ctx.stroke();
+  });
+  ctx.globalAlpha = 1;
+
+  // 浮動判定字
+  rhythmGame.popTexts.forEach(pt => {
+    ctx.fillStyle = pt.color;
+    ctx.globalAlpha = Math.min(1, pt.life * 1.6);
+    ctx.font = '900 18px "PingFang TC", sans-serif';
+    ctx.fillText(pt.text, cx, cy - 66 - (0.7 - pt.life) * 28);
+  });
+  ctx.restore();
+
+  if (rhythmGame.elapsed >= rhythmGame.duration) {
+    finishCookingRhythm(false);
+  }
+}
+
+/* -------------------------------------------------------------------------
+   9.14 v5.0「全自動生態缸 / 桌面掛機模式」（Cozy Desk Companion Mode）
+   ------------------------------------------------------------------------- */
+let deskMode = false;
+const deskDiorama = {
+  giftTimer: 7.0,
+  activeGift: null, // { id, icon, label, qty, bornAt }
+  berryArcTimer: 2.5,
+  berryToss: null,  // { t, duration }
+  pigEatJump: 0
+};
+
+const DESK_GIFT_POOL = [
+  { key: 'wildTruffles',  icon: '🌰', label: '野生松露', qty: 1 },
+  { key: 'sweetBerries',  icon: '🫐', label: '香甜漿果', qty: 1 },
+  { key: 'apples',        icon: '🍎', label: '紅蘋果',   qty: 1 },
+  { key: 'truffles',      icon: '🍙', label: '香甜松露', qty: 1 },
+  { key: 'gold_truffle',  icon: '🍄', label: '黃金松露', qty: 1, isHeld: true }
+];
+
+function toggleDeskMode(forceState) {
+  const next = typeof forceState === 'boolean' ? forceState : !deskMode;
+  deskMode = next;
+  document.body.classList.toggle('desk-mode', deskMode);
+  const exitBtn = document.getElementById('btn-exit-desk-mode');
+  if (exitBtn) exitBtn.classList.toggle('hidden', !deskMode);
+  if (deskMode) {
+    if (cameraMode && typeof toggleCameraMode === 'function') toggleCameraMode(false);
+    player.path = [];
+    player.targetPin = null;
+    deskDiorama.giftTimer = 5.5;
+    showToast('🌿 已進入【桌面生態缸觀賞模式】！小動物們會自己生活並送出驚喜禮物喔～');
+  }
+  updateFishingButtonVisibility();
+  resizeCanvases();
+}
+
+function handleDeskCanvasTap(lx, ly, w, h) {
+  if (!deskDiorama.activeGift) return;
+  const gx = w * 0.5;
+  const gy = h * 0.54;
+  if (Math.hypot(lx - gx, ly - gy) < 54) {
+    const g = deskDiorama.activeGift;
+    if (g.isHeld) {
+      state.bag.heldItems[g.key] = (state.bag.heldItems[g.key] || 0) + g.qty;
+    } else {
+      state.bag[g.key] = (state.bag[g.key] || 0) + g.qty;
+    }
+    deskDiorama.activeGift = null;
+    deskDiorama.giftTimer = 11.0;
+    SoundFX.coinGift();
+    triggerHaptic([20, 20, 40]);
+    updateExploreHud();
+    saveGameState(true);
+    showToast(`🎁 收到小夥伴推來的禮物：【${g.icon} ${g.label} ×${g.qty}】！`);
+  }
+}
+
+function updateAndDrawDeskDiorama(ctx, dt, time, nightNow) {
+  const vw = camera.width || 380;
+  const vh = camera.height || 640;
+
+  // 1. 樹上松鼠丟果子給小豬吃
+  deskDiorama.berryArcTimer -= dt;
+  if (deskDiorama.berryArcTimer <= 0 && !deskDiorama.berryToss) {
+    deskDiorama.berryToss = { t: 0, duration: 1.1 };
+    deskDiorama.berryArcTimer = 4.2;
+  }
+  if (deskDiorama.berryToss) {
+    deskDiorama.berryToss.t += dt;
+    if (deskDiorama.berryToss.t >= deskDiorama.berryToss.duration) {
+      deskDiorama.berryToss = null;
+      deskDiorama.pigEatJump = 0.65;
+    }
+  }
+  if (deskDiorama.pigEatJump > 0) deskDiorama.pigEatJump = Math.max(0, deskDiorama.pigEatJump - dt);
+
+  ctx.save();
+  // 左側樹冠與松鼠丟果子動畫
+  const treeX = Math.max(54, vw * 0.14);
+  const treeY = vh * 0.30;
+  ctx.fillStyle = '#7A4F2B';
+  ctx.fillRect(treeX - 6, treeY + 6, 12, 42);
+  ctx.fillStyle = nightNow ? '#3B6E47' : '#58B368';
+  ctx.beginPath(); ctx.arc(treeX, treeY, 26, 0, Math.PI * 2); ctx.fill();
+  drawPiggy(ctx, 'acornrel', treeX + 4, treeY - 12, 0.44, { time, facing: 1, phase: 0.4, nightMode: nightNow });
+
+  const eaterX = treeX + 48;
+  const eaterY = treeY + 46 - (deskDiorama.pigEatJump > 0 ? Math.sin((deskDiorama.pigEatJump / 0.65) * Math.PI) * 10 : 0);
+  drawPiggy(ctx, 'mushroom', eaterX, eaterY, 0.46, { time, facing: -1, phase: 1.2, nightMode: nightNow, specialAction: deskDiorama.pigEatJump > 0 ? 'eat_berry' : null });
+
+  if (deskDiorama.berryToss) {
+    const p = deskDiorama.berryToss.t / deskDiorama.berryToss.duration;
+    const bx = (treeX + 8) + (eaterX - (treeX + 8)) * p;
+    const by = (treeY - 8) + (eaterY - (treeY - 8)) * p - Math.sin(p * Math.PI) * 32;
+    ctx.fillStyle = '#E63946';
+    ctx.beginPath(); ctx.arc(bx, by, 4.5, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // 2. 水池旁仰泳發呆的水獺
+  const otterX = vw * 0.80 + Math.sin(time * 0.8) * 18;
+  const otterY = vh * 0.32 + Math.cos(time * 1.1) * 6;
+  ctx.fillStyle = 'rgba(92, 200, 240, 0.48)';
+  ctx.beginPath(); ctx.ellipse(vw * 0.80, vh * 0.34, 42, 18, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.ellipse(otterX, otterY + 5, 16 + Math.sin(time * 3) * 3, 6, 0, 0, Math.PI * 2); ctx.stroke();
+  drawPiggy(ctx, 'shellotter', otterX, otterY, 0.44, { time, facing: Math.cos(time * 0.8) >= 0 ? 1 : -1, phase: 2.1, nightMode: nightNow });
+
+  // 3. 屋頂眨眼睛打瞌睡的星夜貓頭鷹（夜晚發光）
+  const owlX = vw * 0.50;
+  const owlY = Math.max(58, vh * 0.16);
+  ctx.fillStyle = '#B85A42';
+  ctx.strokeStyle = '#4A352F';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(owlX - 32, owlY + 14); ctx.lineTo(owlX, owlY - 4); ctx.lineTo(owlX + 32, owlY + 14); ctx.closePath(); ctx.fill(); ctx.stroke();
+  drawPiggy(ctx, 'starowl', owlX, owlY - 8, 0.44, { time, facing: 1, phase: 0.7, nightMode: nightNow, specialAction: nightNow ? null : 'nap_sleep' });
+
+  // 4. 定時把撿到的松露／果子／道具推到螢幕中央送給玩家
+  if (!deskDiorama.activeGift) {
+    deskDiorama.giftTimer -= dt;
+    if (deskDiorama.giftTimer <= 0) {
+      const picked = DESK_GIFT_POOL[Math.floor(Math.random() * DESK_GIFT_POOL.length)];
+      deskDiorama.activeGift = { ...picked, bornAt: time };
+    }
+  } else {
+    const gx = vw * 0.50;
+    const gy = vh * 0.54;
+    const pulse = 1 + Math.sin(time * 4.5) * 0.08;
+    const g = deskDiorama.activeGift;
+    drawPiggy(ctx, getLeadPiggy()?.speciesId || 'truffle', gx - 34, gy + 4, 0.52, { time, facing: 1, nightMode: nightNow });
+    ctx.save();
+    ctx.translate(gx, gy);
+    ctx.scale(pulse, pulse);
+    ctx.fillStyle = 'rgba(255, 248, 205, 0.94)';
+    ctx.strokeStyle = '#C98A16';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.arc(0, 0, 24, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.font = '24px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(g.icon, 0, 1);
+    ctx.restore();
+    ctx.fillStyle = 'rgba(45, 34, 28, 0.80)';
+    ctx.beginPath(); ctx.roundRect(gx - 68, gy + 28, 136, 22, 999); ctx.fill();
+    ctx.fillStyle = '#FFFDF8';
+    ctx.font = 'bold 11px "PingFang TC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`👆 點擊領取 ${g.label}`, gx, gy + 42.5);
+  }
+  ctx.restore();
+}
+
+/* -------------------------------------------------------------------------
+   9.15 v5.0「村民溫馨短篇支線故事」系統
+   ------------------------------------------------------------------------- */
+let activeQuestId = null;
+
+function isQuestStageReady(questId, stageIdx) {
+  if (questId === 'grandma') {
+    if (stageIdx === 0) return state.fishDex.has('rainbow_water_fruit');
+    if (stageIdx === 1) return (state.threeStarCookCount || 0) >= 1;
+    if (stageIdx === 2) return (state.stats?.cooks || 0) >= 3 && (state.threeStarCookCount || 0) >= 2;
+  } else if (questId === 'painter') {
+    if (stageIdx === 0) return (state.photoAlbum || []).length >= 2;
+    if (stageIdx === 1) return state.fishDex.size >= 4;
+    if (stageIdx === 2) return Boolean(state.chapter2Badge) || state.dexCaught.size >= 15;
+  } else if (questId === 'traveler') {
+    if (stageIdx === 0) return state.fishDex.has('aurora_prism');
+    if (stageIdx === 1) return state.party.some(p => ['aurofox', 'glaciopeng', 'frostseal'].includes(p.speciesId));
+    if (stageIdx === 2) return Boolean(state.chapter7Badge) || state.fishDex.size >= 8;
+  }
+  return false;
+}
+
+function openQuestModal(questId) {
+  const q = VILLAGER_QUESTS_DB[questId];
+  if (!q) return;
+  activeQuestId = questId;
+  player.path = [];
+  player.targetPin = null;
+
+  const doneCount = Math.min(3, state.quests?.[questId] || 0);
+  const completedAll = doneCount >= 3;
+  const stageObj = completedAll ? q.stages[2] : q.stages[doneCount];
+  const ready = !completedAll && isQuestStageReady(questId, doneCount);
+
+  document.getElementById('quest-npc-name').textContent = `${q.icon} ${q.name}`;
+  document.getElementById('quest-npc-subtitle').textContent = q.title;
+
+  const npcCanvas = document.getElementById('quest-npc-canvas');
+  if (npcCanvas) {
+    const dpr = window.devicePixelRatio || 1;
+    npcCanvas.width = 64 * dpr;
+    npcCanvas.height = 64 * dpr;
+    const c = npcCanvas.getContext('2d');
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, 64, 64);
+    drawQuestVillagerNpc(c, questId, 32, 38, 0.4, 1.35);
+  }
+
+  document.getElementById('quest-stage-pills').innerHTML = [0, 1, 2].map(idx => {
+    const cls = idx < doneCount ? 'done' : idx === doneCount && !completedAll ? 'active' : '';
+    const txt = idx < doneCount ? `第${idx + 1}話✔` : `第${idx + 1}話`;
+    return `<span class="quest-stage-pill ${cls}">${txt}</span>`;
+  }).join('');
+
+  if (completedAll) {
+    document.getElementById('quest-goal-title').textContent = '💝 溫馨支線全篇圓滿完結！';
+    document.getElementById('quest-story-box').textContent = stageObj.completeText;
+    document.getElementById('quest-hint-box').textContent = `已贈予牧場紀念家具【${RANCH_FURNITURE_DB[q.rewardFurniture]?.name || ''}】，隨時可以到牧場欣賞喔！`;
+    document.getElementById('quest-reward-preview').textContent = '✨ 本段故事已全部完成';
+    const actBtn = document.getElementById('btn-quest-action');
+    actBtn.disabled = true;
+    actBtn.textContent = '💝 溫馨故事已圓滿完成';
+  } else {
+    document.getElementById('quest-goal-title').textContent = `第 ${stageObj.stage} 話：${stageObj.goalTitle}`;
+    document.getElementById('quest-story-box').textContent = stageObj.intro;
+    document.getElementById('quest-hint-box').textContent = `💡 提示：${stageObj.hint}`;
+    document.getElementById('quest-reward-preview').textContent = `🎁 階段謝禮：${stageObj.rewardText}`;
+    const actBtn = document.getElementById('btn-quest-action');
+    actBtn.disabled = !ready;
+    actBtn.textContent = ready ? '✨ 交付委託・領取溫馨謝禮！' : '⏳ 條件尚未達成（完成提示後再回來吧）';
+  }
+
+  SoundFX.tap();
+  document.getElementById('quest-modal').classList.remove('hidden');
+}
+
+function completeActiveQuestStage() {
+  if (!activeQuestId) return;
+  const q = VILLAGER_QUESTS_DB[activeQuestId];
+  const stageIdx = state.quests?.[activeQuestId] || 0;
+  if (!q || stageIdx >= 3 || !isQuestStageReady(activeQuestId, stageIdx)) return;
+
+  if (activeQuestId === 'grandma') {
+    if (stageIdx === 0) { state.bag.truffles += 3; state.bag.wildTruffles += 2; }
+    else if (stageIdx === 1) { state.bag.miracleFruits += 2; }
+    else if (stageIdx === 2) {
+      if (!state.ranchFurnitureOwned.includes('grandma_teapot')) state.ranchFurnitureOwned.push('grandma_teapot');
+      if (!state.ranchFurniturePlaced.includes('grandma_teapot')) state.ranchFurniturePlaced.push('grandma_teapot');
+      state.bag.evoStones.light_stone = (state.bag.evoStones.light_stone || 0) + 1;
+    }
+  } else if (activeQuestId === 'painter') {
+    if (stageIdx === 0) { state.bag.sweetBerries += 3; state.bag.apples += 3; }
+    else if (stageIdx === 1) { state.bag.shinyIncense = (state.bag.shinyIncense || 0) + 1; }
+    else if (stageIdx === 2) {
+      if (!state.ranchFurnitureOwned.includes('painter_easel')) state.ranchFurnitureOwned.push('painter_easel');
+      if (!state.ranchFurniturePlaced.includes('painter_easel')) state.ranchFurniturePlaced.push('painter_easel');
+      state.bag.evoStones.thunder_stone = (state.bag.evoStones.thunder_stone || 0) + 1;
+      state.bag.evoStones.dark_stone = (state.bag.evoStones.dark_stone || 0) + 1;
+    }
+  } else if (activeQuestId === 'traveler') {
+    if (stageIdx === 0) { state.bag.truffles += 4; }
+    else if (stageIdx === 1) { state.bag.miracleFruits += 2; }
+    else if (stageIdx === 2) {
+      if (!state.ranchFurnitureOwned.includes('aurora_lantern')) state.ranchFurnitureOwned.push('aurora_lantern');
+      if (!state.ranchFurniturePlaced.includes('aurora_lantern')) state.ranchFurniturePlaced.push('aurora_lantern');
+      state.bag.evoStones.ice_stone = (state.bag.evoStones.ice_stone || 0) + 1;
+    }
+  }
+
+  const stageObj = q.stages[stageIdx];
+  state.quests[activeQuestId] = stageIdx + 1;
+  SoundFX.questClear();
+  triggerHaptic([30, 25, 60]);
+  if (typeof checkAchievements === 'function') checkAchievements();
+  updateExploreHud();
+  saveGameState(true);
+  openQuestModal(activeQuestId);
+  showToast(`💝 完成【${q.name}】第 ${stageObj.stage} 話！獲得 ${stageObj.rewardText}`);
+}
+
+// v5.0 UI 事件綁定
+if (fishBtnEl) fishBtnEl.addEventListener('click', () => { SoundFX.tap(); openFishingModal(); });
+const closeFishingBtn = document.getElementById('btn-close-fishing');
+if (closeFishingBtn) {
+  closeFishingBtn.addEventListener('click', () => {
+    SoundFX.tap();
+    document.getElementById('fishing-modal').classList.add('hidden');
+  });
+}
+const fishingActionBtn = document.getElementById('btn-fishing-action');
+if (fishingActionBtn) fishingActionBtn.addEventListener('click', handleFishingAction);
+if (fishingCanvas) fishingCanvas.addEventListener('pointerdown', handleFishingAction);
+const openFishDexBtn = document.getElementById('btn-open-fish-dex');
+if (openFishDexBtn) openFishDexBtn.addEventListener('click', () => { SoundFX.tap(); openFishDexModal(); });
+const closeFishDexBtn = document.getElementById('btn-close-fish-dex');
+if (closeFishDexBtn) closeFishDexBtn.addEventListener('click', () => {
+  SoundFX.tap();
+  document.getElementById('fish-dex-modal').classList.add('hidden');
+});
+
+const rhythmTapBtn = document.getElementById('btn-rhythm-tap');
+if (rhythmTapBtn) rhythmTapBtn.addEventListener('pointerdown', handleRhythmTap);
+if (rhythmCanvas) rhythmCanvas.addEventListener('pointerdown', handleRhythmTap);
+const closeRhythmBtn = document.getElementById('btn-close-rhythm');
+if (closeRhythmBtn) closeRhythmBtn.addEventListener('click', () => {
+  SoundFX.tap();
+  finishCookingRhythm(true);
+});
+
+const deskModeBtn = document.getElementById('btn-desk-mode');
+if (deskModeBtn) deskModeBtn.addEventListener('click', () => { SoundFX.tap(); toggleDeskMode(true); });
+const exitDeskModeBtn = document.getElementById('btn-exit-desk-mode');
+if (exitDeskModeBtn) exitDeskModeBtn.addEventListener('click', () => { SoundFX.tap(); toggleDeskMode(false); });
+
+const closeQuestBtn = document.getElementById('btn-close-quest');
+if (closeQuestBtn) closeQuestBtn.addEventListener('click', () => {
+  SoundFX.tap();
+  document.getElementById('quest-modal').classList.add('hidden');
+});
+const questActionBtn = document.getElementById('btn-quest-action');
+if (questActionBtn) questActionBtn.addEventListener('click', completeActiveQuestStage);
+
 function resizeCanvases() {
   const dpr = window.devicePixelRatio || 1;
-  [titleCanvas, mapCanvas, battleCanvas, ranchCanvas, pettingCanvas, raceCanvas, arenaCanvas].forEach(cvs => {
+  [titleCanvas, mapCanvas, battleCanvas, ranchCanvas, pettingCanvas, raceCanvas, arenaCanvas, fishingCanvas, rhythmCanvas].forEach(cvs => {
     if (!cvs) return;
     const rect = cvs.getBoundingClientRect();
     if (rect.width > 0 && rect.height > 0) {
@@ -13187,6 +14470,8 @@ function gameLoop(now) {
   const petModal = document.getElementById('petting-modal');
   const raceModal = document.getElementById('race-modal');
   const arenaModal = document.getElementById('arena-modal');
+  const fishingModal = document.getElementById('fishing-modal');
+  const rhythmModal = document.getElementById('cooking-rhythm-modal');
 
   if (petModal && !petModal.classList.contains('hidden')) {
     updateAndDrawPetting(dt, time);
@@ -13194,6 +14479,10 @@ function gameLoop(now) {
     updateAndDrawRace(dt, time);
   } else if (arenaModal && !arenaModal.classList.contains('hidden')) {
     updateAndDrawArena(dt, time);
+  } else if (fishingModal && !fishingModal.classList.contains('hidden')) {
+    updateAndDrawFishing(dt, time);
+  } else if (rhythmModal && !rhythmModal.classList.contains('hidden')) {
+    updateAndDrawRhythm(dt, time);
   } else if (state.mode === 'TITLE') {
     updateAndDrawTitle(time);
   } else if (state.mode === 'EXPLORE' || state.mode === 'STARTER') {

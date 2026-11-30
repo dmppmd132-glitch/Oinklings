@@ -2499,6 +2499,189 @@
       opacity: 1;
     }
 
+    /* =========================================================================
+       10. v5.0.1 奇幻湖畔尋寶、節奏甜點音遊、桌面生態缸觀賞模式與村民支線樣式
+       ========================================================================= */
+    body.desk-mode .game-shell {
+      width: 100% !important;
+      height: 100% !important;
+      border-radius: 0 !important;
+      border: none !important;
+      box-shadow: none !important;
+    }
+
+    body.desk-mode #explore-screen .top-hud,
+    body.desk-mode #explore-screen .explore-footer,
+    body.desk-mode #explore-screen .camera-side-controls,
+    body.desk-mode #explore-screen .camera-viewfinder,
+    body.desk-mode #explore-screen #shiny-radar-pill,
+    body.desk-mode #explore-screen #btn-fish {
+      display: none !important;
+    }
+
+    .desk-exit-btn {
+      position: absolute;
+      right: calc(var(--safe-right) + 14px);
+      bottom: calc(var(--safe-bottom) + 14px);
+      z-index: 35;
+      min-height: 40px;
+      padding: 0 13px;
+      border-radius: 999px;
+      background: rgba(35, 28, 26, 0.54);
+      backdrop-filter: blur(8px);
+      border: 1.5px solid rgba(255, 253, 248, 0.36);
+      color: #FFFDF8;
+      font-size: 12px;
+      font-weight: 800;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+    }
+
+    .desk-exit-btn.hidden {
+      display: none;
+    }
+
+    .fish-action-pill {
+      position: absolute;
+      left: 50%;
+      bottom: calc(var(--safe-bottom) + 92px);
+      transform: translateX(-50%);
+      z-index: 22;
+      min-height: 46px;
+      padding: 0 18px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #72EFDD 0%, #38B6FF 100%);
+      border: 2.5px solid #163E5C;
+      color: #0D2B45;
+      font-size: 15px;
+      font-weight: 900;
+      box-shadow: 0 4px 0 #163E5C, 0 8px 18px rgba(22, 62, 92, 0.28);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      animation: fishFloat 1.6s ease-in-out infinite;
+    }
+
+    .fish-action-pill.hidden {
+      display: none;
+    }
+
+    @keyframes fishFloat {
+      0%, 100% { transform: translateX(-50%) translateY(0); }
+      50% { transform: translateX(-50%) translateY(-4px); }
+    }
+
+    .fish-stage-wrap {
+      position: relative;
+      width: 100%;
+      height: 210px;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 2px solid rgba(59, 46, 42, 0.18);
+      background: #1E3A6E;
+    }
+
+    #fishing-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: manipulation;
+    }
+
+    .fish-dex-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 9px;
+    }
+
+    .fish-dex-card {
+      background: #FFFFFF;
+      border: 1.5px solid rgba(59, 46, 42, 0.14);
+      border-radius: 14px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .fish-dex-card.caught {
+      background: linear-gradient(180deg, #F4FCFF 0%, #FFFFFF 100%);
+      border-color: #45B8D9;
+    }
+
+    .rhythm-stage-wrap {
+      position: relative;
+      width: 100%;
+      height: 230px;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 2.5px solid #4A352F;
+      background: linear-gradient(180deg, #FFF5DB 0%, #FFE0B5 100%);
+    }
+
+    #rhythm-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: manipulation;
+    }
+
+    .rhythm-tap-btn {
+      width: 100%;
+      min-height: 62px;
+      border-radius: 16px;
+      background: linear-gradient(180deg, #FF9E64 0%, #E56343 100%);
+      border: 2.5px solid #4A352F;
+      color: #FFFDF8;
+      font-size: 18px;
+      font-weight: 900;
+      box-shadow: 0 4px 0 #4A352F;
+    }
+
+    .rhythm-tap-btn:active:not(:disabled) {
+      transform: translateY(2px) scale(0.98);
+      box-shadow: 0 2px 0 #4A352F;
+    }
+
+    .kitchen-milestone-card {
+      background: linear-gradient(135deg, #FFF5DF 0%, #FFE5EC 100%);
+      border: 1.5px solid #E58C52;
+      border-radius: 14px;
+      padding: 9px 12px;
+      font-size: 12px;
+      font-weight: 800;
+      color: #6B3210;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .quest-stage-pills {
+      display: flex;
+      gap: 6px;
+    }
+
+    .quest-stage-pill {
+      flex: 1;
+      text-align: center;
+      padding: 5px 4px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 900;
+      background: rgba(59, 46, 42, 0.08);
+      color: var(--ink-muted);
+    }
+
+    .quest-stage-pill.done {
+      background: #D8F5E0;
+      color: #1F6E3D;
+    }
+
+    .quest-stage-pill.active {
+      background: #FFE5B5;
+      color: #7D4400;
+      border: 1.5px solid #D98B2B;
+    }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         transition-duration: 0.01ms !important;
@@ -2528,7 +2711,7 @@
         </div>
 
         <div class="title-actions">
-          <div class="title-save-info" id="title-save-info">帶著奇幻小豬與 50 種夥伴探索七大冒險區域</div>
+          <div class="title-save-info" id="title-save-info">帶著奇幻小豬與 52 種夥伴探索七大冒險區域</div>
           <button class="hardmode-toggle-btn hidden" id="btn-title-hardmode" type="button">🔥 二週目困難模式：關閉 (Lv.18-25)</button>
           <button class="title-cta-btn" id="btn-title-start" type="button">點擊開始冒險</button>
           <button class="title-secondary-btn hidden" id="btn-title-reset" type="button">🔄 重置存檔（重新開始新冒險）</button>
@@ -2568,7 +2751,11 @@
         <div class="camera-side-controls">
           <button class="camera-side-btn" id="btn-toggle-camera" type="button" aria-pressed="false">📷 拍照</button>
           <button class="camera-side-btn" id="btn-open-album" type="button">🖼️ 相簿</button>
+          <button class="camera-side-btn" id="btn-desk-mode" type="button">🌿 觀賞模式</button>
         </div>
+
+        <button class="fish-action-pill hidden" id="btn-fish" type="button">💎 湖畔尋寶</button>
+        <button class="desk-exit-btn hidden" id="btn-exit-desk-mode" type="button">✕ 退出觀賞</button>
 
         <div class="camera-viewfinder hidden" id="camera-viewfinder" aria-hidden="true">
           <div class="camera-vf-top">
@@ -2678,7 +2865,7 @@
           </div>
           <div class="sheet-body">
             <p style="margin:0 0 4px;font-size:13px;color:var(--ink-muted);line-height:1.45;">
-              歡迎來到「蘑菇新手村」！挑一隻喜愛的小豬跟班一起散步探索、觸發屬性連鎖反應並收集全部 50 種奇幻夥伴圖鑑吧。
+              歡迎來到「蘑菇新手村」！挑一隻喜愛的小豬跟班一起散步探索、觸發屬性連鎖反應並收集全部 52 種奇幻夥伴圖鑑吧。
             </p>
             <div class="starter-grid" id="starter-grid"></div>
           </div>
@@ -2808,7 +2995,7 @@
       <div class="modal-backdrop hidden" id="dex-modal">
         <div class="sheet-panel">
           <div class="sheet-header">
-            <h2 class="sheet-title">📖 奇幻夥伴圖鑑 (<span id="dex-count" class="tabular-nums">0</span>/50)</h2>
+            <h2 class="sheet-title">📖 奇幻夥伴圖鑑 (<span id="dex-count" class="tabular-nums">0</span>/52)</h2>
             <button class="sheet-close" id="btn-close-dex" type="button" aria-label="關閉圖鑑視窗">✕</button>
           </div>
           <div class="sheet-body" id="dex-list"></div>
@@ -2827,7 +3014,9 @@
               <span>🌰 野生松露 ×0</span>
               <span>🫐 香甜漿果 ×0</span>
               <span>🌟 奇蹟果實 ×0</span>
+              <span>🍙 香甜松露 ×0</span>
             </div>
+            <div class="kitchen-milestone-card" id="kitchen-milestone-bar"></div>
 
             <div class="kitchen-preview-box" id="kitchen-preview-box">
               <canvas id="kitchen-preview-canvas" width="76" height="76" style="width:76px;height:76px;flex-shrink:0;"></canvas>
@@ -3196,6 +3385,100 @@
         </div>
         <div class="arena-flash-overlay" id="arena-flash-overlay"></div>
       </section>
+
+      <!-- 奇幻湖畔尋寶互動視窗 (v5.0.1) -->
+      <div class="modal-backdrop center hidden" id="fishing-modal">
+        <div class="sheet-panel" style="max-width:380px;max-height:90%;">
+          <div class="sheet-header" style="background:linear-gradient(135deg,#DDF6FF,#BDE4FA);">
+            <div>
+              <h2 class="sheet-title" id="fishing-modal-title">💎 湖畔奇幻尋寶</h2>
+              <div id="fishing-subtitle" style="font-size:11.5px;font-weight:700;color:#184D6E;margin-top:2px;">觀察水波浮標晃動，出現「！」時立刻拉起湖底寶物！</div>
+            </div>
+            <button class="sheet-close" id="btn-close-fishing" type="button" aria-label="關閉尋寶視窗">✕</button>
+          </div>
+          <div class="sheet-body">
+            <div class="fish-stage-wrap">
+              <canvas id="fishing-canvas"></canvas>
+            </div>
+            <div id="fishing-status-text" style="font-size:13px;font-weight:800;text-align:center;color:var(--ink-main);min-height:36px;display:flex;align-items:center;justify-content:center;">
+              點擊下方按鈕向水波中央拋出尋寶線吧！
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button class="cook-btn" id="btn-fishing-action" type="button" style="flex:1.5;">💎 拋線尋寶！</button>
+              <button class="mini-action-btn" id="btn-open-fish-dex" type="button" style="flex:1;min-height:46px;">💎 寶物圖鑑 (<span id="fish-dex-mini-count">0</span>/12)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 湖底奇幻寶物圖鑑視窗 (v5.0.1) -->
+      <div class="modal-backdrop hidden" id="fish-dex-modal">
+        <div class="sheet-panel" style="max-height:88%;">
+          <div class="sheet-header" style="background:linear-gradient(135deg,#E2F8FF,#CBEBFF);">
+            <div>
+              <h2 class="sheet-title">💎 湖底奇幻寶物圖鑑 (<span id="fish-dex-count" class="tabular-nums">0</span>/12)</h2>
+              <div id="fish-dex-milestone-text" style="font-size:11.5px;font-weight:700;color:#184D6E;margin-top:2px;">純收藏與飾品材料（非食物）· 集滿 10 種將喚醒 #051【深海珍珠鯨豬】！</div>
+            </div>
+            <button class="sheet-close" id="btn-close-fish-dex" type="button" aria-label="關閉寶物圖鑑">✕</button>
+          </div>
+          <div class="sheet-body">
+            <div class="fish-dex-grid" id="fish-dex-grid"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 奇幻節奏甜點音遊視窗 (v5.0.1) -->
+      <div class="modal-backdrop center hidden" id="cooking-rhythm-modal">
+        <div class="sheet-panel" style="max-width:380px;max-height:92%;">
+          <div class="sheet-header" style="background:linear-gradient(135deg,#FFEBC9,#FFD4A8);">
+            <div>
+              <h2 class="sheet-title" id="rhythm-recipe-title">🍰 節奏烘焙料理</h2>
+              <div id="rhythm-subtitle" style="font-size:11.5px;font-weight:700;color:#6E3800;margin-top:2px;">圓圈縮到鍋鏟中央時點擊螢幕翻炒烘焙！</div>
+            </div>
+            <button class="sheet-close" id="btn-close-rhythm" type="button" aria-label="關閉料理音遊">✕</button>
+          </div>
+          <div class="sheet-body">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:900;background:var(--bg-soft);padding:7px 11px;border-radius:12px;">
+              <span id="rhythm-timer-label" class="tabular-nums">⏳ 15.0s</span>
+              <span id="rhythm-combo-label" class="tabular-nums" style="color:#D95F43;">🔥 0 Combo</span>
+              <span id="rhythm-star-label" style="color:#C98200;">★☆☆</span>
+            </div>
+            <div class="rhythm-stage-wrap">
+              <canvas id="rhythm-canvas"></canvas>
+            </div>
+            <div id="rhythm-feedback-text" style="font-size:13px;font-weight:800;text-align:center;color:var(--ink-main);min-height:22px;">
+              跟著小豬與節拍一起做出夢幻甜點吧！高連擊可做三星米其林級！
+            </div>
+            <button class="rhythm-tap-btn" id="btn-rhythm-tap" type="button">🍳 節拍翻炒！(點擊)</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 村民溫馨支線故事視窗 (v5.0) -->
+      <div class="modal-backdrop center hidden" id="quest-modal">
+        <div class="sheet-panel" style="max-width:375px;max-height:88%;">
+          <div class="sheet-header" style="background:linear-gradient(135deg,#FFF2E6,#FFE1CC);">
+            <div>
+              <h2 class="sheet-title" id="quest-npc-name">👵 梅婆的委託</h2>
+              <div id="quest-npc-subtitle" style="font-size:11.5px;font-weight:700;color:var(--ink-muted);margin-top:2px;">村民溫馨短篇故事</div>
+            </div>
+            <button class="sheet-close" id="btn-close-quest" type="button" aria-label="關閉村民故事">✕</button>
+          </div>
+          <div class="sheet-body">
+            <div style="display:flex;align-items:center;gap:12px;background:var(--bg-soft);border-radius:14px;padding:10px 12px;">
+              <canvas id="quest-npc-canvas" width="64" height="64" style="width:64px;height:64px;flex-shrink:0;"></canvas>
+              <div style="flex:1;min-width:0;">
+                <div class="quest-stage-pills" id="quest-stage-pills"></div>
+                <div id="quest-goal-title" style="font-size:13px;font-weight:900;color:#4A352F;margin-top:6px;"></div>
+              </div>
+            </div>
+            <div id="quest-story-box" style="background:#FFFDF8;border:1.5px solid rgba(59,46,42,0.14);border-radius:14px;padding:11px 12px;font-size:13px;font-weight:700;line-height:1.58;color:var(--ink-main);"></div>
+            <div id="quest-hint-box" style="font-size:12px;font-weight:700;color:#6E4B32;background:#FFF6E5;border-radius:12px;padding:8px 10px;line-height:1.45;"></div>
+            <div id="quest-reward-preview" style="font-size:12px;font-weight:800;color:#2D7A47;text-align:center;"></div>
+            <button class="cook-btn" id="btn-quest-action" type="button">✨ 交付任務領取謝禮</button>
+          </div>
+        </div>
+      </div>
 
       <!-- 轉場白閃、相機白閃、成就解鎖橫幅與提示吐司 -->
       <div class="flash-overlay" id="flash-overlay"></div>

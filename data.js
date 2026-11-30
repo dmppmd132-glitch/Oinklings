@@ -442,7 +442,7 @@ const ACHIEVEMENTS_DB = [
 ];
 
 // v3.5 牧場主題家具佈置系統（可用野生松露／黃金松露購買並擺放於牧場草地）
-const RANCH_FURNITURE_ORDER = ['trampoline', 'pond', 'campfire', 'truffle_pillow', 'golden_trophy'];
+const RANCH_FURNITURE_ORDER = ['trampoline', 'pond', 'campfire', 'truffle_pillow', 'golden_trophy', 'grandma_teapot', 'painter_easel', 'aurora_lantern'];
 const RANCH_FURNITURE_DB = {
   trampoline: {
     id: 'trampoline',
@@ -489,6 +489,39 @@ const RANCH_FURNITURE_DB = {
     trophyOnly: true,
     cost: { wildTruffles: 0, goldTruffle: 0 },
     desc: '在「森林障礙大賽跑」奪得冠軍的閃耀紀念獎盃，夥伴看到都會跑去繞圈慶祝！'
+  },
+  grandma_teapot: {
+    id: 'grandma_teapot',
+    name: '奶奶的暖心茶桌',
+    icon: '🫖',
+    xRatio: 0.14,
+    yRatio: 0.54,
+    questOnly: true,
+    questHint: '完成新手村【梅婆】3階段支線獲得',
+    cost: { wildTruffles: 0, goldTruffle: 0 },
+    desc: '散發淡淡紅茶甜香的圓木花茶桌，夥伴們最喜歡在茶壺旁愜意午睡。'
+  },
+  painter_easel: {
+    id: 'painter_easel',
+    name: '畫家少女的畫架',
+    icon: '🎨',
+    xRatio: 0.86,
+    yRatio: 0.78,
+    questOnly: true,
+    questHint: '完成熔岩溫泉鄉【小彩】3階段支線獲得',
+    cost: { wildTruffles: 0, goldTruffle: 0 },
+    desc: '擺放著色彩繽紛寫生畫作的木頭畫架，偶爾會有夥伴跑來當小模特兒！'
+  },
+  aurora_lantern: {
+    id: 'aurora_lantern',
+    name: '極光許願提燈',
+    icon: '🏮',
+    xRatio: 0.52,
+    yRatio: 0.43,
+    questOnly: true,
+    questHint: '完成極光雪原【蒼風】3階段支線獲得',
+    cost: { wildTruffles: 0, goldTruffle: 0 },
+    desc: '封存了雪原七彩極光的晶瑩提燈，入夜後會在牧場草地灑下柔美光暈。'
   }
 };
 
@@ -592,7 +625,13 @@ const SKILLS_DB = {
   earth_barrier:       { id: 'earth_barrier',       name: '大地防護',     element: 'earth',    power: 0,  contact: false, shieldTurns: 2, healPct: 0.25, desc: '堅岩防護盾 2 回合＋回復 25% 體力' },
   sweet_honey_heal:    { id: 'sweet_honey_heal',    name: '甜蜜治癒',     element: 'earth',    power: 0,  contact: false, healPct: 0.42, clearStatus: true, desc: '品嚐發光蜂蜜 · 回復 42% 體力並淨化狀態' },
   bear_paw_slap:       { id: 'bear_paw_slap',       name: '熊掌拍擊',     element: 'earth',    power: 21, contact: true,  desc: '威力21 · 近身 · 厚實熊掌重拍' },
-  grand_earthquake:    { id: 'grand_earthquake',    name: '大地地震',     element: 'earth',    power: 30, contact: false, desc: '威力30 · 撼動地層的強力大地衝擊波' }
+  grand_earthquake:    { id: 'grand_earthquake',    name: '大地地震',     element: 'earth',    power: 30, contact: false, desc: '威力30 · 撼動地層的強力大地衝擊波' },
+
+  // --- v5.0 隱藏神獸專屬技能 ---
+  pearl_fountain:      { id: 'pearl_fountain',      name: '珍珠湧泉',     element: 'water',    power: 28, contact: false, inflictStatus: 'wet',       statusChance: 0.75, desc: '威力28 · 頭頂噴泉卷起閃耀珍珠水柱 · 75%附【潮濕】' },
+  abyssal_psy_wave:    { id: 'abyssal_psy_wave',    name: '深海星波',     element: 'psychic',  power: 31, contact: false, inflictStatus: 'slowed',    statusChance: 0.65, spdDebuffTurns: 3, desc: '威力31 · 深海共鳴念力波動 · 65%附【減速】' },
+  caramel_flame_puff:  { id: 'caramel_flame_puff',  name: '焦糖炙焰',     element: 'fire',     power: 30, contact: false, desc: '威力30 · 剛出爐的甜蜜炙熱旋風，徹底引爆【易燃】' },
+  strawberry_cream_heal:{ id:'strawberry_cream_heal',name:'莓果鮮奶油',   element: 'grass',    power: 0,  contact: false, healPct: 0.48, clearStatus: true, desc: '香甜草莓奶油治癒 · 回復 48% 體力並淨化異常' }
 };
 
 const SPECIES_DB = {
@@ -983,6 +1022,22 @@ const SPECIES_DB = {
     habitat: '集齊 7 枚徽章後現身於【極光冰晶雪原冰湖神殿】・終極創世神獸',
     lore: '背負著閃耀冰晶世界樹與永恆玄武岩甲的傳說創世神豬！看似呆萌可愛卻擁有冰封極地與重塑大地的無窮神力。',
     skills: ['genesis_world_tree', 'absolute_zero_cannon', 'grand_earthquake', 'mud_splash']
+  },
+  whalepig: {
+    id: 'whalepig', dexNo: '#051', name: '深海珍珠鯨豬', enName: 'Whalepig', speciesGroup: 'mythic',
+    element: 'water', subElement: 'psychic', baseHp: 96, atk: 25, def: 24, spd: 22,
+    isLegendary: true, glowing: true,
+    habitat: '收集滿 10 種【湖底奇幻寶物圖鑑】後於湖畔／冰湖現身・隱藏星海神獸',
+    lore: '圓滾滾的藍鯨造型奇幻小豬，頭頂噴泉常年頂著一顆溫潤發光的奇幻珍珠，只有真正愛護湖泊的尋寶夥伴才能遇見牠。',
+    skills: ['pearl_fountain', 'abyssal_psy_wave', 'moon_heal', 'aqua_veil']
+  },
+  soufflebear: {
+    id: 'soufflebear', dexNo: '#052', name: '蓬蓬舒芙蕾熊', enName: 'Soufflebear', speciesGroup: 'bear',
+    element: 'fire', subElement: 'grass', baseHp: 94, atk: 27, def: 22, spd: 23,
+    isLegendary: true, glowing: true,
+    habitat: '在節奏料理累積做出 10 道【三星米其林料理】後受香氣吸引現身・隱藏美食神獸',
+    lore: '彷彿剛從烤箱端出、金黃蓬鬆又散發濃郁奶香的奇蹟小熊，頭頂戴著一顆鮮紅多汁的草莓，是所有廚師夢寐以求的守護神！',
+    skills: ['caramel_flame_puff', 'strawberry_cream_heal', 'spore_powder', 'solar_roar']
   }
 };
 
@@ -1007,7 +1062,8 @@ const SPECIES_ORDER = [
   'scarfpeng', 'glaciopeng',
   'honeybear', 'frostbear',
   'flamegriff', 'volticorn', 'jadeturtle', 'starcat',
-  'floradeer', 'solaleo', 'zephyhawk', 'genepig'
+  'floradeer', 'solaleo', 'zephyhawk', 'genepig',
+  'whalepig', 'soufflebear'
 ];
 const STARTER_SPECIES = ['mushroom', 'chili', 'bubble', 'cloud'];
 
@@ -1062,7 +1118,9 @@ const LEVEL_LEARN_SKILLS = {
   floradeer:     { 5: 'healing_light',        8: 'future_sight',     12: 'meteor_impact' },
   solaleo:       { 5: 'amber_dust',           8: 'griffin_flare',    12: 'lava_jet' },
   zephyhawk:     { 5: 'lullaby_song',         8: 'thunderbolt_100k', 12: 'unicorn_horn_bolt' },
-  genepig:       { 5: 'earth_barrier',        8: 'steam_cannon',     12: 'aurora_storm' }
+  genepig:       { 5: 'earth_barrier',        8: 'steam_cannon',     12: 'aurora_storm' },
+  whalepig:      { 5: 'future_sight',         8: 'aurora_breath',    12: 'meteor_impact' },
+  soufflebear:   { 5: 'sweet_honey_heal',     8: 'lava_jet',         12: 'spring_blossom_storm' }
 };
 
 // v1.2 個體性格系統（5 種可愛性格與能力修正）
@@ -1125,6 +1183,30 @@ const RECIPES_DB = [
     icon: '🍲',
     cost: { miracleFruits: 1, wildTruffles: 1 },
     effectDesc: '直接提升 1 級＋回滿血 · 戴上【小皇冠】',
+    accessory: 'crown'
+  },
+  {
+    id: 'golden_truffle_souffle',
+    name: '黃金松露舒芙蕾',
+    icon: '🍮',
+    cost: { wildTruffles: 2, sweetBerries: 1 },
+    effectDesc: '基礎攻擊 +2、速度 +1 且回復全體力（三星米其林效果翻倍！）',
+    accessory: 'chef_hat'
+  },
+  {
+    id: 'berry_honey_pancake',
+    name: '莓果蜂蜜鬆餅',
+    icon: '🥞',
+    cost: { sweetBerries: 2, wildTruffles: 1 },
+    effectDesc: '基礎速度 +2、獲得 45 EXP 且回滿體力（三星米其林效果翻倍！）',
+    accessory: 'pink_bow'
+  },
+  {
+    id: 'rainbow_jelly_pudding',
+    name: '彩虹果凍布丁',
+    icon: '🍧',
+    cost: { miracleFruits: 1, sweetBerries: 1 },
+    effectDesc: '基礎攻擊 +1、速度 +1、升 1 級並淨化回復（三星米其林效果翻倍！）',
     accessory: 'crown'
   }
 ];
@@ -1280,7 +1362,7 @@ const CRYSTAL_CAVERN_MAP = [
 // 第七章「極光冰晶雪原 (Aurora Snowfield)」地圖代碼：
 // 1雪地石徑, 42冰晶樹／雪松壁(不可通行), 43純白深雪叢(可遇敵),
 // 44極光晶雪地(可遇敵), 45極光冰晶治癒湧泉, 46返回星光靜謐湖畔南側入口,
-// 47雪原圓頂冰屋(不可通行，門前為第7道館頭目雪莉)
+// 47雪原圓頂冰屋(不可通行，門前為第7道館頭目雪莉), 52極光冰晶冰湖(可湖畔尋寶)
 const AURORA_SNOWFIELD_MAP = [
   [42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42,42],
   [42,43,43,44,44,42,44,44,47,47,47,47,47,44,44,42,43,43,44,44,43,42],
@@ -1297,8 +1379,8 @@ const AURORA_SNOWFIELD_MAP = [
   [42,44,43,43,1, 1, 43,44,44,1, 1, 1, 44,44,43,43,44,1, 44,44,43,42],
   [42,43,43,44,1, 44,44,42,43,43,1, 43,43,42,44,44,43,1, 43,43,43,42],
   [42,43,44,44,1, 1, 1, 43,43,44,1, 44,43,43,1, 1, 1, 1, 43,44,44,42],
-  [42,44,44,43,43,44,1, 44,44,1, 1, 1, 44,44,1, 43,43,1, 44,44,43,42],
-  [42,44,43,43,44,44,1, 1, 1, 1, 43,1, 1, 1, 1, 43,44,1, 44,43,43,42],
+  [42,44,44,43,43,44,1, 44,44,1, 1, 1, 44,44,1, 52,52,1, 44,44,43,42],
+  [42,44,43,43,44,44,1, 1, 1, 1, 43,1, 1, 1, 1, 52,52,1, 44,43,43,42],
   [42,43,43,44,44,43,43,44,44,1, 44,44,43,43,44,44,43,1, 43,43,44,42],
   [42,43,44,44,43,43,44,44,43,1, 1, 1, 43,44,44,43,43,1, 43,44,44,42],
   [42,44,44,43,43,44,44,43,43,44,44,43,43,44,44,43,43,1, 44,44,43,42],
@@ -1372,7 +1454,7 @@ const LEO_BOSS_TEAM = [
   { speciesId: 'spikeking', level: 14 }
 ];
 
-// 第 5 位道館頭目「湖畔釣客・阿海」王牌陣容（Lv.15 三打三）
+// 第 5 位道館頭目「湖畔尋寶客・阿海」王牌陣容（Lv.15 三打三）
 const AHAI_BOSS_TEAM = [
   { speciesId: 'bladeotter', level: 15 },
   { speciesId: 'thundtoad',  level: 15 },
@@ -1783,7 +1865,7 @@ const EXPEDITION_DIARY_TEMPLATES = {
     '{name} 聞著松露香氣一路挖呀挖，挖出了一整籃新鮮果實！'
   ],
   ship: [
-    '{name} 在深海沉船甲板上跳起踢踏舞，意外電暈了一條路過的大魚！',
+    '{name} 在神秘沉船甲板上跳起踢踏舞，意外從船長木箱踢出一串亮晶晶的發光珍珠！',
     '{name} 戴上生鏽的船長望遠鏡，結果裡面飛出一顆閃閃發光的果實！'
   ],
   volcano: [
@@ -1970,3 +2052,195 @@ const UNISON_COMBOS_DB = [
     desc: '任意雙人默契聯手！同步衝刺發動全場雙重撞擊並小幅振奮回復！'
   }
 ];
+
+/* =========================================================================
+   v5.0.1「湖底奇幻寶物圖鑑與夢幻甜點」系統資料（12 種湖畔寶物水結晶 ＋ 3 位村民支線）
+   ========================================================================= */
+const FISH_ORDER = [
+  'star_droplet',
+  'crystal_shell',
+  'moonstone_shard',
+  'star_bottle',
+  'rainbow_water_fruit',
+  'lotus_dew_gem',
+  'glow_pearl',
+  'frost_crystal_core',
+  'aurora_prism',
+  'snow_sapphire',
+  'ancient_gold_truffle',
+  'ancient_chest'
+];
+
+const FISH_DB = {
+  star_droplet: {
+    id: 'star_droplet', name: '星光水滴晶', icon: '💧', water: 'lake', rarity: '普通', weight: 15,
+    color: '#72EFDD', lore: '凝結了星光湖畔夜露的清澈水結晶，純作收藏與蝴蝶結飾品鑲嵌材料，不能食用喔！'
+  },
+  crystal_shell: {
+    id: 'crystal_shell', name: '水晶貝殼', icon: '🐚', water: 'both', rarity: '普通', weight: 15,
+    color: '#F5D0FE', lore: '湖底自然礦化而成的半透明空殼寶物，純粹作為飾品雕刻與風鈴收藏材料，不當食物。'
+  },
+  moonstone_shard: {
+    id: 'moonstone_shard', name: '月光石碎片', icon: '🌙', water: 'lake', rarity: '普通', weight: 14,
+    color: '#9CC8FF', lore: '吸收月華而散發柔白微光的湖底礦石碎片，磨成小吊墜戴在夥伴身上超可愛！'
+  },
+  star_bottle: {
+    id: 'star_bottle', name: '星光漂流瓶', icon: '🍾', water: 'both', rarity: '稀有', weight: 12,
+    color: '#FFE082', lore: '裝著閃亮星砂與古老祝福紙條的玻璃瓶，是湖畔最受歡迎的夢幻紀念收藏品！'
+  },
+  rainbow_water_fruit: {
+    id: 'rainbow_water_fruit', name: '彩虹水滴果', icon: '🌈', water: 'lake', rarity: '稀有', weight: 11,
+    color: '#FF85A1', lore: '晶瑩剔透如彩虹玻璃珠般的湖畔結晶果實，純供觀賞與茶具點綴裝飾，梅婆一直想收藏！'
+  },
+  lotus_dew_gem: {
+    id: 'lotus_dew_gem', name: '睡蓮露珠石', icon: '🪷', water: 'lake', rarity: '珍稀', weight: 9,
+    color: '#FF9EBB', lore: '晨曦時凝結在湖面睡蓮上的結晶寶石，據說是製作小皇冠飾品最頂級的鑲嵌材料。'
+  },
+  glow_pearl: {
+    id: 'glow_pearl', name: '發光珍珠', icon: '🔮', water: 'both', rarity: '超稀有', weight: 7,
+    color: '#E0AAFF', lore: '圓潤無瑕、在夜裡會自行散發溫柔月光的奇幻珍珠，是深海珍珠鯨豬最愛頂在頭上的寶貝！'
+  },
+  frost_crystal_core: {
+    id: 'frost_crystal_core', name: '霜結晶寶石', icon: '🧊', water: 'snow', rarity: '普通', weight: 14,
+    color: '#A5E8FF', lore: '在雪原冰湖底層慢慢凝結的六角冰鑽，觸感清涼剔透，適合作為冰冠飾品材料。'
+  },
+  aurora_prism: {
+    id: 'aurora_prism', name: '極光稜鏡石', icon: '💠', water: 'snow', rarity: '稀有', weight: 11,
+    color: '#9CF6E6', lore: '封存了一縷翡翠色與粉紫色極光的湖底水結晶，蒼風夢寐以求想親眼欣賞的極地寶物！'
+  },
+  snow_sapphire: {
+    id: 'snow_sapphire', name: '冰湖藍寶石', icon: '💎', water: 'snow', rarity: '珍稀', weight: 9,
+    color: '#5CE1E6', lore: '宛如極地夜空般深邃澄澈的純淨藍寶石，在雪地陽光下閃耀著星辰光彩。'
+  },
+  ancient_gold_truffle: {
+    id: 'ancient_gold_truffle', name: '古代黃金松露', icon: '🍄', water: 'snow', rarity: '超稀有', weight: 6,
+    color: '#FFD166', lore: '被冰湖礦脈封存千年的化石級黃金松露擺飾，純收藏珍品不可食用，是頂級尋寶家的夢幻逸品！'
+  },
+  ancient_chest: {
+    id: 'ancient_chest', name: '古代寶箱', icon: '🧰', water: 'both', rarity: '傳說彩蛋', weight: 5,
+    color: '#FFB703', lore: '沉睡在湖底多年的木頭寶箱！撈上來打開時常能獲得野生松露或奇蹟果實！'
+  }
+};
+
+const VILLAGER_QUESTS_ORDER = ['grandma', 'painter', 'traveler'];
+const VILLAGER_QUESTS_DB = {
+  grandma: {
+    id: 'grandma',
+    mapId: 'village',
+    tx: 5,
+    ty: 6,
+    name: '梅婆',
+    title: '熱愛夢幻甜點與湖畔寶物的老奶奶',
+    icon: '👵',
+    tagColor: 'rgba(255, 240, 232, 0.96)',
+    accentColor: '#A8482B',
+    rewardFurniture: 'grandma_teapot',
+    rewardStone: 'light_stone',
+    stages: [
+      {
+        stage: 1,
+        goalTitle: '在星光湖畔撈起【🌈 彩虹水滴果】',
+        intro: '「哎呀，是可愛的小訓練家呀～奶奶我最近在收集閃閃發亮的湖畔飾品材料，好想把星光湖畔七彩透明的【彩虹水滴果】鑲在花茶壺蓋上喔……你去湖畔尋寶時，能幫我撈一顆並登錄圖鑑嗎？」',
+        hint: '前往南方「星光靜謐湖畔」水邊點擊【💎 湖畔尋寶】，撈起「彩虹水滴果」即可回報！',
+        completeText: '「天哪，這就是那顆七彩晶瑩的彩虹水滴果！光看著它折射出的夢幻光芒，心情就像吃了一口舒芙蕾一樣幸福，先收下這些松露點心吧！」',
+        rewardText: '🍙 香甜松露×3 · 🌰 野生松露×2'
+      },
+      {
+        stage: 2,
+        goalTitle: '透過節奏料理做出 1 道【★★★ 三星夢幻甜點】',
+        intro: '「多虧你找到彩虹水滴果！對了，聽說村子裡的料理鍋只要跟著節拍抓準時機烘焙翻炒，就能做出閃閃發光的『三星米其林級』黃金松露舒芙蕾與夢幻甜點，能讓奶奶見識一次嗎？」',
+        hint: '點擊右下角【🍳 料理】，在 15 秒節奏打擊中衝出高連擊取得「★★★ 三星評級」！',
+        completeText: '「這股奶香與松露甜香簡直飄滿整個新手村呀！蓬鬆軟綿又香甜不膩，這顆我珍藏的奇蹟果實就當作甜點小費囉！」',
+        rewardText: '🌟 奇蹟果實×2'
+      },
+      {
+        stage: 3,
+        goalTitle: '累積烹飪甜點料理 3 次且做出至少 2 道【三星級】',
+        intro: '「看著你認真烘焙甜點的樣子，讓奶奶想起了年輕時和老伴一起在村口開夢幻甜點茶屋的時光呢……再幫奶奶多做幾道拿手點心與鬆餅分享給小豬們吧！」',
+        hint: '累計料理次數達 3 次，且「三星料理」累積達 2 道即可完成最終篇章！',
+        completeText: '「嗚嗚……實在太香甜、太溫暖了！這張陪伴我們數十年的花茶桌，現在最適合擺在充滿小豬歡笑聲的牧場裡啦！」',
+        rewardText: '🫖 紀念家具【奶奶的暖心茶桌】· ✨ 光之石×1'
+      }
+    ]
+  },
+  painter: {
+    id: 'painter',
+    mapId: 'lava_spa',
+    tx: 4,
+    ty: 11,
+    name: '小彩',
+    title: '迷路的畫家少女',
+    icon: '🎨',
+    tagColor: 'rgba(255, 236, 246, 0.96)',
+    accentColor: '#9C2760',
+    rewardFurniture: 'painter_easel',
+    rewardStone: 'thunder_stone',
+    bonusStone: 'dark_stone',
+    stages: [
+      {
+        stage: 1,
+        goalTitle: '用拍立得收集至少 2 張【奇幻生態相片】',
+        intro: '「嗚哇～寫生太入迷結果在溫泉霧氣裡迷路了！我想畫一幅充滿生命力的作品，你能開啟右側【📷 拍照】幫我拍下 2 張野生夥伴的生態寫真嗎？」',
+        hint: '點擊地圖右側【📷 拍照】切換相機模式，點擊草地上的野生夥伴拍照累積 2 張！',
+        completeText: '「哇！！這兩張拍立得的色調也太活潑了吧！看來我的靈感顏料又湧出來了呢～」',
+        rewardText: '🫐 香甜漿果×3 · 🍎 紅蘋果×3'
+      },
+      {
+        stage: 2,
+        goalTitle: '收集至少 4 種不同的【湖底奇幻寶物圖鑑】',
+        intro: '「可是調色盤裡還是缺了那種清透又神祕的湖水藍與珍珠光澤……你能去湖泊或冰湖尋寶，收集至少 4 種不同的湖底寶物與水結晶，讓我臨摹牠們的折射光彩嗎？」',
+        hint: '於星光湖畔或極光雪原冰湖點擊【💎 湖畔尋寶】，讓【湖底寶物圖鑑】達到 4/12 種！',
+        completeText: '「太夢幻了！水結晶的藍綠色與發光珍珠的粉彩交織在一起，畫布一下子就亮起來了！這瓶閃光香薰送給你當謝禮！」',
+        rewardText: '🌸 閃光香薰×1'
+      },
+      {
+        stage: 3,
+        goalTitle: '擊敗熔岩溫泉鄉館主阿梅 或 捕獲圖鑑達 15 種',
+        intro: '「最後只差氣勢磅礴的火山暖橘色與冒險感了！如果你贏過溫泉鄉的阿梅老闆娘，或帶著超過 15 種圖鑑夥伴回來，我的代表作就能完成了！」',
+        hint: '挑戰「熔岩溫泉鄉」老闆娘阿梅獲勝，或讓圖鑑收服數達 15 隻！',
+        completeText: '「完成了——！這幅《蒸汽與星光之歌》能畫出來全是你的功勞！我的木頭畫架就送給你的牧場，讓夥伴們也當小畫家吧！」',
+        rewardText: '🎨 紀念家具【畫家少女的畫架】· ⚡ 雷之石×1 · 🌑 暗之石×1'
+      }
+    ]
+  },
+  traveler: {
+    id: 'traveler',
+    mapId: 'aurora_snowfield',
+    tx: 14,
+    ty: 10,
+    name: '蒼風',
+    title: '想看極光的旅行者',
+    icon: '🧣',
+    tagColor: 'rgba(226, 248, 255, 0.96)',
+    accentColor: '#13577A',
+    rewardFurniture: 'aurora_lantern',
+    rewardStone: 'ice_stone',
+    stages: [
+      {
+        stage: 1,
+        goalTitle: '在雪原冰湖撈起【💠 極光稜鏡石】',
+        intro: '「呼……從溫暖南方跋山涉水來到極光雪原，就是為了親眼見證極地奇景！聽說下方冰湖裡沉睡著封存了極光光輝的【極光稜鏡石】，能幫我從湖底撈起來看一眼嗎？」',
+        hint: '走到雪原下方東南側的藍色「極光冰湖」旁，點擊【💎 湖畔尋寶】撈起「極光稜鏡石」！',
+        completeText: '「喔喔！結晶映出的光澤簡直就像水面下的迷你極光！謝謝你幫我邁出圓夢的第一步！」',
+        rewardText: '🍙 香甜松露×4'
+      },
+      {
+        stage: 2,
+        goalTitle: '隊伍中帶著【九尾極光狐 / 冰川紳士企鵝 / 冰晶海豹】任一隻',
+        intro: '「真想看見更耀眼的極光呀……聽說只有與極寒共鳴的【九尾極光狐】、【冰川紳士企鵝】或【冰晶海豹】才能引動極光光輝，能帶其中一隻來見我嗎？」',
+        hint: '將雪狐／企鵝進化，或用冰之石進化貝殼小獺成冰晶海豹，並編入出戰隊伍！',
+        completeText: '「哇啊……那道垂落天際的翡翠色極光真的被喚出來了！！你跟你的夥伴簡直是奇蹟的旅伴！」',
+        rewardText: '🌟 奇蹟果實×2'
+      },
+      {
+        stage: 3,
+        goalTitle: '贏得雪原第 7 徽章 或 湖底寶物圖鑑達 8 種',
+        intro: '「旅程即將迎來最美的一章了！若你能通過守護者雪莉的冰原試煉，或是收集滿 8 種湖底奇幻寶物圖鑑，我便要把這趟旅行最珍貴的寶物託付給你！」',
+        hint: '擊敗極光雪原「守護者雪莉」取得第 7 枚徽章，或湖底寶物圖鑑達 8/12 種！',
+        completeText: '「旅程最美的風景果然是沿途遇見的溫柔夥伴呀！這盞封存了整片極光的【極光許願提燈】就送給你裝飾牧場吧！」',
+        rewardText: '🏮 紀念家具【極光許願提燈】· ❄️ 冰之石×1'
+      }
+    ]
+  }
+};
+
