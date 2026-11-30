@@ -1499,26 +1499,31 @@
 
     .ranch-tabs {
       display: flex;
-      gap: 8px;
-      padding: 8px calc(var(--safe-right) + 14px);
+      gap: 5px;
+      padding: 7px calc(var(--safe-right) + 10px);
       background: var(--bg-paper);
       border-bottom: 1.5px solid var(--line-soft);
       flex-shrink: 0;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
     }
 
     .ranch-tab-btn {
-      flex: 1;
-      min-height: 44px;
-      border-radius: 12px;
+      flex: 1 0 auto;
+      min-width: 62px;
+      min-height: 40px;
+      padding: 0 7px;
+      border-radius: 11px;
       background: var(--bg-soft);
       border: 1.5px solid rgba(59, 46, 42, 0.14);
-      font-size: 13px;
+      font-size: 11.5px;
       font-weight: 800;
       color: var(--ink-muted);
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 6px;
+      gap: 3px;
+      white-space: nowrap;
     }
 
     .ranch-tab-btn.active {
@@ -2065,6 +2070,435 @@
       background: #F4FBF6;
     }
 
+    /* =========================================================================
+       9. v4.0 + v4.5 相機拍立得、浣熊商人、熱氣球遠征、美容院、森林賽跑與 2v2 競技場樣式
+       ========================================================================= */
+    .camera-side-controls {
+      position: absolute;
+      right: calc(var(--safe-right) + 12px);
+      top: 50%;
+      transform: translateY(-50%);
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .camera-side-btn {
+      min-height: 44px;
+      min-width: 68px;
+      padding: 6px 10px;
+      border-radius: 14px;
+      background: rgba(255, 253, 248, 0.92);
+      backdrop-filter: blur(8px);
+      border: 1.5px solid rgba(59, 46, 42, 0.18);
+      box-shadow: 0 4px 12px rgba(59, 46, 42, 0.12);
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--ink-main);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+
+    .camera-side-btn.active {
+      background: linear-gradient(180deg, #FFE8A3 0%, #FFB74D 100%);
+      border-color: #9C4F00;
+      color: #4A2400;
+      box-shadow: 0 0 0 2px rgba(255, 183, 77, 0.45), 0 4px 14px rgba(156, 79, 0, 0.25);
+    }
+
+    .camera-viewfinder {
+      position: absolute;
+      inset: calc(var(--safe-top) + 74px) 16px calc(var(--safe-bottom) + 116px) 16px;
+      z-index: 16;
+      pointer-events: none;
+      border: 2px dashed rgba(255, 253, 248, 0.72);
+      border-radius: 18px;
+      box-shadow: inset 0 0 0 2px rgba(59, 46, 42, 0.18);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 10px 12px;
+    }
+
+    .camera-viewfinder.hidden {
+      display: none;
+    }
+
+    .camera-vf-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      font-weight: 900;
+      color: #FFFDF8;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+    }
+
+    .camera-vf-reticle {
+      align-self: center;
+      width: 68px;
+      height: 68px;
+      border: 2px solid rgba(255, 245, 190, 0.85);
+      border-radius: 14px;
+      box-shadow: 0 0 12px rgba(0, 0, 0, 0.2);
+    }
+
+    .camera-vf-bottom {
+      align-self: center;
+      background: rgba(45, 34, 28, 0.78);
+      color: #FFFDF8;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 800;
+    }
+
+    .camera-flash-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 48;
+      background: #FFFFFF;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.14s ease;
+    }
+
+    .camera-flash-overlay.active {
+      opacity: 0.92;
+    }
+
+    .polaroid-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .polaroid-card {
+      background: #FFFDF8;
+      border: 1.5px solid rgba(59, 46, 42, 0.16);
+      border-radius: 12px;
+      padding: 8px 8px 10px;
+      box-shadow: 0 4px 12px rgba(59, 46, 42, 0.10);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      text-align: center;
+    }
+
+    .polaroid-frame {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      border-radius: 8px;
+      background: linear-gradient(180deg, #DDF2D4 0%, #BCE3AC 100%);
+      border: 1px solid rgba(59, 46, 42, 0.12);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .polaroid-frame.three-star {
+      background: linear-gradient(135deg, #FFF7CC 0%, #FFDDF0 100%);
+      border-color: #E5A93B;
+    }
+
+    .expedition-card {
+      background: #FFFFFF;
+      border: 1.5px solid rgba(59, 46, 42, 0.14);
+      border-radius: 16px;
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .expedition-card.active {
+      border-color: #3E8EC9;
+      background: #F2F9FF;
+    }
+
+    .expedition-diary-box {
+      background: #FFFDF3;
+      border: 1.5px dashed #D49A2A;
+      border-radius: 14px;
+      padding: 10px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #5C3A06;
+      line-height: 1.55;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .raccoon-item-card {
+      background: #FFFFFF;
+      border: 1.5px solid rgba(59, 46, 42, 0.15);
+      border-radius: 16px;
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .salon-workspace {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      background: #FFFFFF;
+      border: 1.5px solid rgba(59, 46, 42, 0.14);
+      border-radius: 16px;
+      padding: 12px;
+    }
+
+    .salon-canvas-wrap {
+      position: relative;
+      width: 192px;
+      height: 192px;
+      border-radius: 16px;
+      border: 2px solid #7A5438;
+      background-image:
+        linear-gradient(45deg, #EFEAE2 25%, transparent 25%),
+        linear-gradient(-45deg, #EFEAE2 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #EFEAE2 75%),
+        linear-gradient(-45deg, transparent 75%, #EFEAE2 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+      background-color: #FFFDF8;
+      overflow: hidden;
+      box-shadow: inset 0 2px 6px rgba(59, 46, 42, 0.08);
+    }
+
+    #diy-salon-canvas {
+      width: 192px;
+      height: 192px;
+      display: block;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .salon-palette-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .salon-color-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 2.5px solid rgba(59, 46, 42, 0.28);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      font-weight: 900;
+    }
+
+    .salon-color-btn.active {
+      border-color: #3B2E2A;
+      transform: scale(1.12);
+      box-shadow: 0 0 0 3px rgba(255, 165, 82, 0.5);
+    }
+
+    .salon-slot-row {
+      display: flex;
+      gap: 8px;
+      width: 100%;
+    }
+
+    .salon-slot-btn {
+      flex: 1;
+      min-height: 40px;
+      border-radius: 11px;
+      background: var(--bg-soft);
+      border: 1.5px solid rgba(59, 46, 42, 0.16);
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--ink-main);
+    }
+
+    .salon-slot-btn.active {
+      background: #FFEAF2;
+      border-color: #D95382;
+      color: #8A1C46;
+    }
+
+    .ranch-race-launch-btn {
+      min-height: 40px;
+      padding: 0 11px;
+      border-radius: 12px;
+      background: linear-gradient(180deg, #FFE48A 0%, #FFB84D 100%);
+      border: 1.5px solid #8F5B00;
+      color: #4A2800;
+      font-size: 12.5px;
+      font-weight: 900;
+      white-space: nowrap;
+      box-shadow: 0 2px 0 #8F5B00;
+    }
+
+    .race-stage-wrap {
+      width: 100%;
+      height: 210px;
+      border-radius: 16px;
+      overflow: hidden;
+      border: 2px solid rgba(59, 46, 42, 0.18);
+      background: #C7E8B5;
+      position: relative;
+    }
+
+    #race-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .race-cheer-btn {
+      width: 100%;
+      min-height: 54px;
+      border-radius: 15px;
+      background: linear-gradient(180deg, #FF9D4D 0%, #E56343 100%);
+      border: 2px solid #4A352F;
+      color: #FFFDF8;
+      font-size: 16px;
+      font-weight: 900;
+      box-shadow: 0 4px 0 #4A352F;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 6px 12px;
+    }
+
+    .race-cheer-btn:disabled {
+      opacity: 0.62;
+      box-shadow: none;
+      transform: translateY(2px);
+    }
+
+    .race-cheer-track {
+      width: 78%;
+      height: 6px;
+      border-radius: 99px;
+      background: rgba(59, 46, 42, 0.22);
+      overflow: hidden;
+    }
+
+    .race-cheer-fill {
+      height: 100%;
+      width: 100%;
+      background: #FFF3B0;
+      transition: width 0.08s linear;
+    }
+
+    .arena-backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: 43;
+      background: var(--bg-soft);
+      display: flex;
+      flex-direction: column;
+      transition: opacity 0.22s ease;
+    }
+
+    .arena-backdrop.hidden {
+      opacity: 0;
+      pointer-events: none;
+      visibility: hidden;
+    }
+
+    .arena-stage-wrap {
+      position: relative;
+      flex: 0 0 44%;
+      min-height: 235px;
+      overflow: hidden;
+      border-bottom: 2px solid rgba(59, 46, 42, 0.14);
+    }
+
+    #arena-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .arena-hud-strip {
+      position: absolute;
+      left: 8px;
+      right: 8px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      pointer-events: none;
+    }
+
+    .arena-hud-strip.top {
+      top: calc(var(--safe-top) + 46px);
+    }
+
+    .arena-hud-strip.bottom {
+      bottom: 8px;
+    }
+
+    .arena-mini-card {
+      background: rgba(255, 253, 248, 0.92);
+      border: 1.5px solid rgba(59, 46, 42, 0.16);
+      border-radius: 12px;
+      padding: 5px 8px;
+      font-size: 11px;
+      font-weight: 800;
+      box-shadow: 0 3px 10px rgba(59, 46, 42, 0.10);
+    }
+
+    .arena-mini-card.active-turn {
+      border-color: #E56343;
+      box-shadow: 0 0 0 2px rgba(229, 99, 67, 0.26);
+    }
+
+    .arena-unison-btn {
+      width: 100%;
+      min-height: 46px;
+      border-radius: 13px;
+      background: linear-gradient(135deg, #FFF0A8 0%, #FFB84D 50%, #FF82A9 100%);
+      border: 2px solid #7A3B00;
+      color: #421B00;
+      font-size: 13.5px;
+      font-weight: 900;
+      box-shadow: 0 3px 0 #7A3B00, 0 0 14px rgba(255, 184, 77, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .arena-unison-btn.hidden {
+      display: none;
+    }
+
+    .arena-flash-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 49;
+      background: radial-gradient(circle, rgba(255, 245, 180, 0.95) 0%, rgba(255, 140, 82, 0.78) 100%);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+
+    .arena-flash-overlay.active {
+      opacity: 1;
+    }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
         transition-duration: 0.01ms !important;
@@ -2130,6 +2564,20 @@
         </header>
 
         <button class="shiny-radar-pill hidden tabular-nums" id="shiny-radar-pill" type="button">✨ 閃光雷達倒數中（10:00）</button>
+
+        <div class="camera-side-controls">
+          <button class="camera-side-btn" id="btn-toggle-camera" type="button" aria-pressed="false">📷 拍照</button>
+          <button class="camera-side-btn" id="btn-open-album" type="button">🖼️ 相簿</button>
+        </div>
+
+        <div class="camera-viewfinder hidden" id="camera-viewfinder" aria-hidden="true">
+          <div class="camera-vf-top">
+            <span>● REC · POLAROID</span>
+            <span id="camera-vf-progress">★3 相片 0 張</span>
+          </div>
+          <div class="camera-vf-reticle"></div>
+          <div class="camera-vf-bottom">👆 點擊野生夥伴拍立得！特別動作可獲 ★★★</div>
+        </div>
 
         <canvas id="map-canvas"></canvas>
 
@@ -2258,18 +2706,23 @@
       <!-- 全螢幕「豬豬牧場（寄放箱編成 ＋ 5×5 挖寶探險）」介面 -->
       <section class="ranch-backdrop hidden" id="ranch-modal" aria-label="新手村豬豬牧場">
         <div class="ranch-header">
-          <div>
+          <div style="min-width:0;flex:1;">
             <h2 class="sheet-title" style="margin:0;">🏡 新手村豬豬牧場</h2>
             <div id="ranch-miracle-hint" style="font-size:12px;font-weight:700;color:var(--ink-muted);margin-top:2px;">
               隨行上限 3 隻 · 🌟 奇蹟果實 ×0
             </div>
           </div>
-          <button class="sheet-close" id="btn-close-ranch" type="button" aria-label="返回新手村">✕</button>
+          <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+            <button class="ranch-race-launch-btn" id="btn-open-race" type="button">🏁 賽跑</button>
+            <button class="sheet-close" id="btn-close-ranch" type="button" aria-label="返回新手村">✕</button>
+          </div>
         </div>
 
         <div class="ranch-tabs" role="tablist">
           <button class="ranch-tab-btn active" id="ranch-tab-btn-team" type="button" role="tab" aria-selected="true">🏡 編成</button>
           <button class="ranch-tab-btn" id="ranch-tab-btn-decor" type="button" role="tab" aria-selected="false">🛋️ 佈置</button>
+          <button class="ranch-tab-btn" id="ranch-tab-btn-expedition" type="button" role="tab" aria-selected="false">🎈 遠征 <span id="ranch-exp-badge"></span></button>
+          <button class="ranch-tab-btn" id="ranch-tab-btn-salon" type="button" role="tab" aria-selected="false">🎨 美容</button>
           <button class="ranch-tab-btn" id="ranch-tab-btn-dig" type="button" role="tab" aria-selected="false">⛏️ 挖寶 <span id="ranch-dig-badge"></span></button>
         </div>
 
@@ -2302,6 +2755,42 @@
           <div class="ranch-body" id="ranch-decor-body">
             <div class="kitchen-pantry-bar tabular-nums" id="ranch-decor-wallet"></div>
             <div id="ranch-decor-list" style="display:flex;flex-direction:column;gap:9px;"></div>
+          </div>
+        </div>
+
+        <div class="ranch-tab-pane hidden" id="ranch-tab-expedition">
+          <div class="ranch-body" id="ranch-expedition-body">
+            <div id="ranch-expedition-status"></div>
+            <div id="ranch-expedition-diary"></div>
+            <div id="ranch-expedition-content" style="display:flex;flex-direction:column;gap:9px;"></div>
+          </div>
+        </div>
+
+        <div class="ranch-tab-pane hidden" id="ranch-tab-salon">
+          <div class="ranch-body" id="ranch-salon-body">
+            <div>
+              <div style="font-size:12px;font-weight:800;color:var(--ink-muted);margin-bottom:5px;">👇 選擇要穿戴手繪裝飾的夥伴</div>
+              <div class="kitchen-pig-strip" id="salon-pig-strip"></div>
+            </div>
+            <div class="salon-workspace">
+              <div style="display:flex;align-items:center;justify-content:space-between;width:100%;gap:8px;">
+                <span id="salon-target-label" style="font-size:13px;font-weight:900;">🎨 繪製專屬頭飾 / 臉頰圖騰</span>
+                <canvas id="salon-preview-canvas" width="52" height="52" style="width:52px;height:52px;border-radius:12px;background:#FFF7EB;border:1px solid rgba(59,46,42,0.14);"></canvas>
+              </div>
+              <div class="salon-canvas-wrap">
+                <canvas id="diy-salon-canvas" width="64" height="64"></canvas>
+              </div>
+              <div class="salon-palette-row" id="salon-palette-row"></div>
+              <div class="salon-slot-row">
+                <button type="button" class="salon-slot-btn active" id="btn-salon-slot-hat">👑 頭頂飾品位置</button>
+                <button type="button" class="salon-slot-btn" id="btn-salon-slot-cheek">💖 臉頰圖騰位置</button>
+              </div>
+              <div style="display:flex;gap:8px;width:100%;">
+                <button type="button" class="mini-action-btn" id="btn-salon-clear" style="flex:1;min-height:42px;">🧽 清空畫布</button>
+                <button type="button" class="mini-action-btn danger" id="btn-salon-remove" style="flex:1;min-height:42px;">卸下塗鴉</button>
+                <button type="button" class="mini-action-btn heal" id="btn-salon-save" style="flex:1.4;min-height:42px;">✨ 儲存並穿戴</button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -2596,8 +3085,121 @@
         </div>
       </div>
 
-      <!-- 轉場白閃、成就解鎖橫幅與提示吐司 -->
+      <!-- 神秘旅行浣熊商人視窗 (v4.0) -->
+      <div class="modal-backdrop hidden" id="raccoon-modal">
+        <div class="sheet-panel" style="max-height:88%;">
+          <div class="sheet-header" style="background:linear-gradient(135deg,#F2E5D5,#DFC3A1);">
+            <div>
+              <h2 class="sheet-title">🦝 神秘旅行浣熊商人</h2>
+              <div id="raccoon-subtitle" style="font-size:11.5px;font-weight:700;color:#5E3B18;margin-top:2px;">「嘿嘿，只收野生松露與黃金松露喔！」</div>
+            </div>
+            <button class="sheet-close" id="btn-close-raccoon" type="button" aria-label="關閉浣熊商店">✕</button>
+          </div>
+          <div class="sheet-body" id="raccoon-body">
+            <div class="kitchen-pantry-bar tabular-nums" id="raccoon-wallet-bar"></div>
+            <div>
+              <div style="font-size:12px;font-weight:800;color:var(--ink-muted);margin-bottom:5px;">👇 選擇要使用藥水或染色劑的夥伴</div>
+              <div class="kitchen-pig-strip" id="raccoon-pig-strip"></div>
+            </div>
+            <div id="raccoon-shop-list" style="display:flex;flex-direction:column;gap:9px;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 拍立得即時拍攝結果視窗 (v4.0) -->
+      <div class="modal-backdrop center hidden" id="photo-result-modal">
+        <div class="sheet-panel" style="max-width:340px;">
+          <div class="sheet-header" style="background:linear-gradient(135deg,#FFF7DC,#FFE9B8);">
+            <h2 class="sheet-title">📸 拍立得寫真完成！</h2>
+            <button class="sheet-close" id="btn-close-photo-result" type="button" aria-label="關閉相片結果">✕</button>
+          </div>
+          <div class="sheet-body" style="align-items:center;text-align:center;">
+            <div class="polaroid-card" style="width:210px;padding:10px 10px 12px;">
+              <div class="polaroid-frame" id="photo-result-frame">
+                <canvas id="photo-result-canvas" width="150" height="150" style="width:150px;height:150px;"></canvas>
+              </div>
+              <div id="photo-result-stars" style="font-size:18px;letter-spacing:2px;color:#E59B1B;">★★★</div>
+              <div id="photo-result-caption" style="font-size:13px;font-weight:900;"></div>
+            </div>
+            <div id="photo-result-reward" style="font-size:12.5px;font-weight:700;color:var(--ink-muted);line-height:1.45;"></div>
+            <button class="title-cta-btn" id="btn-photo-result-ok" type="button" style="min-height:46px;font-size:15px;">收進生態相簿</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 奇幻生態拍立得相簿視窗 (v4.0) -->
+      <div class="modal-backdrop hidden" id="album-modal">
+        <div class="sheet-panel" style="max-height:90%;">
+          <div class="sheet-header" style="background:linear-gradient(135deg,#FFF3E4,#FFE0C4);">
+            <div>
+              <h2 class="sheet-title">🖼️ 奇幻生態拍立得相簿</h2>
+              <div id="album-summary-label" style="font-size:11.5px;font-weight:700;color:var(--ink-muted);margin-top:2px;">每收集 5 張 ★★★ 相片可領取稀有獎勵！</div>
+            </div>
+            <button class="sheet-close" id="btn-close-album" type="button" aria-label="關閉生態相簿">✕</button>
+          </div>
+          <div class="sheet-body" id="album-body">
+            <div id="album-milestone-card"></div>
+            <div class="polaroid-grid" id="album-grid"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Oinklings 森林障礙大賽跑小遊戲視窗 (v4.5) -->
+      <div class="modal-backdrop center hidden" id="race-modal">
+        <div class="sheet-panel" style="max-width:390px;max-height:90%;">
+          <div class="sheet-header" style="background:linear-gradient(135deg,#E7F8D6,#FFEBA8);">
+            <div>
+              <h2 class="sheet-title">🏁 Oinklings 森林障礙賽跑</h2>
+              <div style="font-size:11.5px;font-weight:700;color:var(--ink-muted);margin-top:2px;">第一名贏取【🏆 賽跑黃金獎盃】擺設與 +80 EXP！</div>
+            </div>
+            <button class="sheet-close" id="btn-close-race" type="button" aria-label="關閉森林賽跑">✕</button>
+          </div>
+          <div class="sheet-body" id="race-body">
+            <div id="race-select-section">
+              <div style="font-size:12px;font-weight:800;color:var(--ink-muted);margin-bottom:6px;">👇 選擇參賽夥伴（速度、性格與巨大化體型會影響表現）</div>
+              <div class="kitchen-pig-strip" id="race-pig-strip"></div>
+              <div id="race-racer-preview" style="font-size:12px;font-weight:700;color:var(--ink-main);background:var(--bg-soft);border-radius:12px;padding:8px 10px;margin-top:6px;"></div>
+            </div>
+            <div class="race-stage-wrap">
+              <canvas id="race-canvas"></canvas>
+            </div>
+            <div id="race-status-text" style="font-size:12.5px;font-weight:800;text-align:center;color:var(--ink-main);">
+              賽道上有加速草地🌿、泥巴坑🟤與小木欄🪵！點擊加油打氣衝刺吧！
+            </div>
+            <button class="cook-btn" id="btn-race-start" type="button">🏁 開始森林障礙大賽跑！</button>
+            <button class="race-cheer-btn hidden" id="btn-race-cheer" type="button">
+              <span>📣 加油打氣！（爆發衝刺）</span>
+              <span class="race-cheer-track"><span class="race-cheer-fill" id="race-cheer-fill"></span></span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 雙打 2v2 競技場全螢幕戰鬥視窗 (v4.5) -->
+      <section class="arena-backdrop hidden" id="arena-modal" aria-label="雙打 2v2 聯手競技場">
+        <div class="arena-stage-wrap">
+          <button class="corner-sound-btn" id="btn-arena-exit" style="left:calc(var(--safe-left) + 10px);width:auto;padding:0 12px;font-size:12.5px;font-weight:800;" type="button">🏃 退出</button>
+          <div class="arena-hud-strip top" id="arena-enemy-hud"></div>
+          <canvas id="arena-canvas"></canvas>
+          <div class="arena-hud-strip bottom" id="arena-ally-hud"></div>
+        </div>
+        <div class="battle-controls-wrap">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span id="arena-tier-label" style="font-size:12px;font-weight:900;color:#6E3800;">⚔️ 2v2 雙打競技場</span>
+            <div style="display:flex;gap:5px;" id="arena-tier-selector"></div>
+          </div>
+          <div class="battle-log-box" id="arena-log" style="min-height:52px;font-size:13px;">
+            雙打隊伍並肩上陣！點擊技能或發動金色【✨ 聯手合體技】吧！
+          </div>
+          <button class="arena-unison-btn hidden" id="btn-arena-unison" type="button">✨ 聯手合體技</button>
+          <div class="skill-grid" id="arena-skill-grid"></div>
+        </div>
+        <div class="arena-flash-overlay" id="arena-flash-overlay"></div>
+      </section>
+
+      <!-- 轉場白閃、相機白閃、成就解鎖橫幅與提示吐司 -->
       <div class="flash-overlay" id="flash-overlay"></div>
+      <div class="camera-flash-overlay" id="camera-flash-overlay"></div>
       <div class="achieve-unlock-banner" id="achieve-unlock-banner" role="status" aria-live="polite"></div>
       <div class="toast-banner" id="toast-banner"></div>
 

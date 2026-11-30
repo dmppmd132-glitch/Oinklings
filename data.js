@@ -442,7 +442,7 @@ const ACHIEVEMENTS_DB = [
 ];
 
 // v3.5 牧場主題家具佈置系統（可用野生松露／黃金松露購買並擺放於牧場草地）
-const RANCH_FURNITURE_ORDER = ['trampoline', 'pond', 'campfire', 'truffle_pillow'];
+const RANCH_FURNITURE_ORDER = ['trampoline', 'pond', 'campfire', 'truffle_pillow', 'golden_trophy'];
 const RANCH_FURNITURE_DB = {
   trampoline: {
     id: 'trampoline',
@@ -479,6 +479,16 @@ const RANCH_FURNITURE_DB = {
     yRatio: 0.80,
     cost: { wildTruffles: 8, goldTruffle: 1 },
     desc: '蓬鬆軟綿的巨大松露造型抱枕，夥伴會趴在上面香甜打盹並冒出愛心！'
+  },
+  golden_trophy: {
+    id: 'golden_trophy',
+    name: '賽跑黃金獎盃',
+    icon: '🏆',
+    xRatio: 0.38,
+    yRatio: 0.48,
+    trophyOnly: true,
+    cost: { wildTruffles: 0, goldTruffle: 0 },
+    desc: '在「森林障礙大賽跑」奪得冠軍的閃耀紀念獎盃，夥伴看到都會跑去繞圈慶祝！'
   }
 };
 
@@ -1326,6 +1336,7 @@ const RANCH_GATE_POS = { tx: 4, ty: 11 };
 const DOJO_BOUNDS = { minTx: 2, maxTx: 4, minTy: 2, maxTy: 3 };
 const DOJO_DOOR_POS = { tx: 3, ty: 4 };
 const BOUNTY_BOARD_POS = { tx: 8, ty: 8 };
+const ARENA_NPC_POS = { tx: 11, ty: 2 };
 const VILLAGE_SPA_EXIT = { tx: 21, ty: 17 };
 const SPA_VILLAGE_EXIT = { tx: 0, ty: 17 };
 const SPA_HEAL_POS = { tx: 9, ty: 10 };
@@ -1702,4 +1713,260 @@ const SNOW_WILD_SPAWN_ZONES = [
   { speciesId: 'scarfpeng', homeTx: 8,  homeTy: 17, level: 16 },
   { speciesId: 'honeybear', homeTx: 13, homeTy: 17, level: 17 },
   { speciesId: 'starcat',   homeTx: 3,  homeTy: 18, level: 17, nightOnly: true }
+];
+
+/* =========================================================================
+   v4.0「奇幻生活與驚喜冒險」系統資料
+   ========================================================================= */
+const EXPEDITION_ROUTES_ORDER = ['sunlit_grove', 'sunken_ship', 'volcano_truffle', 'aurora_peaks'];
+const EXPEDITION_ROUTES_DB = {
+  sunlit_grove: {
+    id: 'sunlit_grove',
+    name: '陽光樹林野餐探險',
+    icon: '🌳',
+    durationSec: 1800, // 30 分鐘
+    durationLabel: '30 分鐘',
+    rewardPreview: '🫐 香甜漿果×3 · 🌰 野生松露×2 · EXP +45',
+    xp: 45,
+    rewards: { sweetBerries: 3, wildTruffles: 2 },
+    stoneChance: 0.20,
+    diaryTag: 'grove'
+  },
+  sunken_ship: {
+    id: 'sunken_ship',
+    name: '探索深海沉船寶庫',
+    icon: '⚓',
+    durationSec: 3600, // 1 小時
+    durationLabel: '1 小時',
+    rewardPreview: '🍙 香甜松露×3 · 🌟 奇蹟果實×1 · 💎 50%進化石 · EXP +75',
+    xp: 75,
+    rewards: { truffles: 3, miracleFruits: 1 },
+    stoneChance: 0.50,
+    diaryTag: 'ship'
+  },
+  volcano_truffle: {
+    id: 'volcano_truffle',
+    name: '挖掘火山松露秘境',
+    icon: '🌋',
+    durationSec: 7200, // 2 小時
+    durationLabel: '2 小時',
+    rewardPreview: '🌰 野生松露×4 · 🍄 黃金松露×1 · 💎 80%進化石 · EXP +115',
+    xp: 115,
+    rewards: { wildTruffles: 4, goldTruffle: 1 },
+    stoneChance: 0.80,
+    diaryTag: 'volcano'
+  },
+  aurora_peaks: {
+    id: 'aurora_peaks',
+    name: '極光雪嶺尋星之旅',
+    icon: '🌠',
+    durationSec: 14400, // 4 小時
+    durationLabel: '4 小時',
+    rewardPreview: '🌟 奇蹟果實×2 · 🌸 閃光香薰×1 · 💎 必得進化石 · EXP +180',
+    xp: 180,
+    rewards: { miracleFruits: 2, shinyIncense: 1 },
+    stoneChance: 1.0,
+    diaryTag: 'aurora'
+  }
+};
+
+const EXPEDITION_DIARY_TEMPLATES = {
+  common: [
+    '{name} 在路上打了一個響亮的大噴嚏，意外震落滿樹的香甜漿果！',
+    '{name} 把圓滾滾的松露當成保齡球滾出去，結果撞開了藏寶樹洞！',
+    '{name} 乘著熱氣球在雲端打瞌睡，做夢時差點把雲朵咬下一大口。',
+    '{name} 看見自己的影子以為是新朋友，熱情地原地轉了五圈！',
+    '{name} 偷偷把零食藏在背包最深處，還好出發前有記得帶上水壺。'
+  ],
+  grove: [
+    '{name} 在樹林草坪舉辦了一場熱鬧的小豬野餐會，連松鼠都跑來湊熱鬧！',
+    '{name} 聞著松露香氣一路挖呀挖，挖出了一整籃新鮮果實！'
+  ],
+  ship: [
+    '{name} 在深海沉船甲板上跳起踢踏舞，意外電暈了一條路過的大魚！',
+    '{name} 戴上生鏽的船長望遠鏡，結果裡面飛出一顆閃閃發光的果實！'
+  ],
+  volcano: [
+    '{name} 在滾燙岩石旁用小蹄子精準定位，一鏟挖出閃耀金光的傳說松露！',
+    '{name} 趁著火山微風順便把午餐烤得香噴噴，隊友們一致給了五星好評！'
+  ],
+  aurora: [
+    '{name} 對著極光許下願望，天上真的飄落了一顆晶瑩剔透的元素進化石！',
+    '{name} 在雪地上滾成一顆可愛大雪球，滾到終點時身上黏滿了星光粉塵！'
+  ]
+};
+
+const RACCOON_SHOP_ITEMS = [
+  {
+    id: 'giant_potion',
+    name: '巨大化藥水',
+    icon: '🧪',
+    cost: { wildTruffles: 4, goldTruffle: 0 },
+    desc: '讓指定夥伴體型永久變大 1.3 倍！無論在戰鬥舞台或地圖上散步都霸氣可愛！'
+  },
+  {
+    id: 'rainbow_dye',
+    name: '彩虹染色劑',
+    icon: '🎨',
+    cost: { wildTruffles: 3, goldTruffle: 0 },
+    desc: '神奇植物萃取染料！隨機變換指定夥伴的身體主色調，打造專屬異彩造型！'
+  },
+  {
+    id: 'mystery_egg',
+    name: '神秘未鑑定蛋',
+    icon: '🥚',
+    cost: { wildTruffles: 5, goldTruffle: 1 },
+    desc: '來歷成謎的斑點奇蹟蛋！買下後立刻現場孵化出高資質（能力強化＋15%閃光率）的稀有夥伴！'
+  }
+];
+
+const RACCOON_EGG_POOL = [
+  'truffle', 'crystal', 'acornrel', 'dandebun', 'chesthog',
+  'shellotter', 'bubbfrog', 'starowl', 'echobat', 'drillmole',
+  'glowsnail', 'snowfox', 'scarfpeng', 'honeybear',
+  'flamegriff', 'volticorn', 'jadeturtle', 'starcat'
+];
+
+const RACCOON_SPAWN_POINTS = {
+  village:          [ { tx: 2, ty: 17 }, { tx: 11, ty: 17 }, { tx: 1, ty: 6 }, { tx: 12, ty: 2 } ],
+  lava_spa:         [ { tx: 2, ty: 1 },  { tx: 19, ty: 2 },  { tx: 2, ty: 18 }, { tx: 19, ty: 18 } ],
+  acorn_woods:      [ { tx: 2, ty: 2 },  { tx: 19, ty: 2 },  { tx: 2, ty: 18 }, { tx: 19, ty: 18 } ],
+  starlight_lake:   [ { tx: 2, ty: 2 },  { tx: 19, ty: 2 },  { tx: 2, ty: 18 }, { tx: 19, ty: 18 } ],
+  crystal_cavern:   [ { tx: 2, ty: 2 },  { tx: 19, ty: 2 },  { tx: 2, ty: 18 }, { tx: 19, ty: 18 } ],
+  aurora_snowfield: [ { tx: 2, ty: 2 },  { tx: 19, ty: 2 },  { tx: 2, ty: 18 }, { tx: 19, ty: 18 } ]
+};
+
+const WILD_SPECIAL_ACTIONS = {
+  eat_berry:   { id: 'eat_berry',   icon: '🍓', label: '抱果子吃' },
+  blow_bubble: { id: 'blow_bubble', icon: '🫧', label: '吹大泡泡' },
+  nap_sleep:   { id: 'nap_sleep',   icon: '💤', label: '打瞌睡' }
+};
+const WILD_SPECIAL_ACTION_KEYS = Object.keys(WILD_SPECIAL_ACTIONS);
+
+/* =========================================================================
+   v4.5「牧場狂歡與創意競技」系統資料
+   ========================================================================= */
+const DIY_SALON_COLORS = [
+  { id: 'pink',   label: '草莓粉', hex: '#FF5D8F' },
+  { id: 'gold',   label: '奶油金', hex: '#FFB703' },
+  { id: 'sky',    label: '晴空藍', hex: '#38B6FF' },
+  { id: 'mint',   label: '薄荷紫', hex: '#8E5CC9' }
+];
+
+const RACE_NPC_POOL = [
+  { speciesId: 'dandebun',  name: '棉尾小閃', baseSpd: 14, trait: 'timid' },
+  { speciesId: 'acornrel',  name: '松果快腿', baseSpd: 15, trait: 'jolly' },
+  { speciesId: 'chili',     name: '辣辣衝鋒', baseSpd: 13, trait: 'grumpy' },
+  { speciesId: 'shellotter',name: '浪花水手', baseSpd: 14, trait: 'calm' },
+  { speciesId: 'snowfox',   name: '雪球疾風', baseSpd: 16, trait: 'timid' },
+  { speciesId: 'mushroom',  name: '菇菇跑手', baseSpd: 12, trait: 'glutton' }
+];
+
+const ARENA_TIERS_DB = [
+  {
+    id: 'rookie_duo',
+    name: '新星雙打組',
+    subtitle: 'Lv.10 · 草火雙重奏',
+    level: 10,
+    enemies: [
+      { speciesId: 'mushroom_king', level: 10 },
+      { speciesId: 'lava_boar',     level: 10 }
+    ],
+    rewardDesc: '🌰 野生松露×2 · EXP +70'
+  },
+  {
+    id: 'storm_duo',
+    name: '激流電光組',
+    subtitle: 'Lv.14 · 水電連攜試煉',
+    level: 14,
+    enemies: [
+      { speciesId: 'bladeotter', level: 14 },
+      { speciesId: 'thundtoad',  level: 14 }
+    ],
+    rewardDesc: '🌰 野生松露×3 · 🌟 奇蹟果實×1 · EXP +115'
+  },
+  {
+    id: 'legend_duo',
+    name: '極光幻夢王牌組',
+    subtitle: 'Lv.18 · 冰晶與星辰巔峰雙打',
+    level: 18,
+    enemies: [
+      { speciesId: 'aurofox',    level: 18 },
+      { speciesId: 'flamegriff', level: 18 }
+    ],
+    rewardDesc: '🍄 黃金松露×1 · 🌟 奇蹟果實×1 · 🌸 閃光香薰×1 · EXP +175'
+  }
+];
+
+const UNISON_COMBOS_DB = [
+  {
+    id: 'overload_thunder_fire',
+    name: '超載雷火砲',
+    icon: '⚡🔥',
+    condType: 'elements',
+    pair: ['fire', 'electric'],
+    element: 'fire',
+    power: 42,
+    flashColor: 'rgba(255, 165, 55, 0.78)',
+    desc: '火系＋電系聯手！雙重高壓雷火光束轟炸全體敵人並附帶【麻痺】！',
+    inflictStatus: 'paralyzed'
+  },
+  {
+    id: 'life_verdant_symphony',
+    name: '生命森羅萬象',
+    icon: '🌿💧',
+    condType: 'elements',
+    pair: ['grass', 'water'],
+    element: 'grass',
+    power: 36,
+    healAllyPct: 0.32,
+    flashColor: 'rgba(95, 235, 165, 0.75)',
+    desc: '草系＋水系聯手！綻放神聖森羅生機，重創全體敵人並為我方回復 32% HP！'
+  },
+  {
+    id: 'piggy_bunny_bounce',
+    name: '彈跳重壓',
+    icon: '🐷🐰',
+    condType: 'groups',
+    pair: ['pig', 'rabbit'],
+    element: 'earth',
+    power: 44,
+    flashColor: 'rgba(255, 175, 210, 0.75)',
+    desc: '豬豬＋兔子聯手！高空雙人合體旋轉彈跳重壓全體敵陣！'
+  },
+  {
+    id: 'aurora_star_prison',
+    name: '極光星辰封',
+    icon: '❄️🔮',
+    condType: 'elements',
+    pair: ['ice', 'psychic'],
+    element: 'ice',
+    power: 41,
+    inflictStatus: 'frost',
+    flashColor: 'rgba(130, 235, 255, 0.78)',
+    desc: '冰系＋超能系聯手！凍結星海光束席捲全場並附加【寒霜】！'
+  },
+  {
+    id: 'magma_meteor_slam',
+    name: '熔岩隕石爆',
+    icon: '🌋🪨',
+    condType: 'elements',
+    pair: ['fire', 'earth'],
+    element: 'fire',
+    power: 43,
+    inflictStatus: 'flammable',
+    flashColor: 'rgba(255, 115, 70, 0.78)',
+    desc: '火系＋土系聯手！召喚熾熱地心隕石連環撞擊敵陣！'
+  },
+  {
+    id: 'miracle_duo_rush',
+    name: '奇蹟雙星合擊',
+    icon: '✨💫',
+    condType: 'any',
+    element: 'electric',
+    power: 34,
+    healAllyPct: 0.14,
+    flashColor: 'rgba(255, 230, 120, 0.72)',
+    desc: '任意雙人默契聯手！同步衝刺發動全場雙重撞擊並小幅振奮回復！'
+  }
 ];
