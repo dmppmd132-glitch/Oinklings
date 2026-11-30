@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <title>Oinklings</title>
   <meta name="description" content="Oinklings — Q版奇幻可愛豬豬類寶可夢網頁遊戲，支援點擊尋路探索、屬性連鎖回合制戰鬥與離線遊玩。" />
   <meta property="og:title" content="Oinklings" />
@@ -16,6 +16,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Oinklings" />
   <link rel="manifest" href="./manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700;900&display=swap" rel="stylesheet" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%23FFF5E9'/%3E%3Ccircle cx='64' cy='69' r='40' fill='%23FFB7C5' stroke='%234A352F' stroke-width='4'/%3E%3Cellipse cx='36' cy='38' rx='10' ry='14' transform='rotate(-25 36 38)' fill='%23FF92A8' stroke='%234A352F' stroke-width='4'/%3E%3Cellipse cx='92' cy='38' rx='10' ry='14' transform='rotate(25 92 38)' fill='%23FF92A8' stroke='%234A352F' stroke-width='4'/%3E%3Cpath d='M45 27 A19 17 0 0 1 83 27 Q83 33 64 33 Q45 33 45 27 Z' fill='%23FF595E' stroke='%234A352F' stroke-width='4'/%3E%3Cellipse cx='64' cy='76' rx='16' ry='11' fill='%23FF8EA6' stroke='%234A352F' stroke-width='4'/%3E%3C/svg%3E" />
   <link rel="apple-touch-icon" id="apple-touch-icon-link" href="" />
 
@@ -75,7 +78,7 @@
       touch-action: manipulation;
       background: var(--bg-outer);
       color: var(--ink-main);
-      font-family: "PingFang TC", "Hiragino Sans GB", "Microsoft JhengHei", "Noto Sans TC", system-ui, -apple-system, sans-serif;
+      font-family: "Zen Maru Gothic", "PingFang TC", "Hiragino Sans GB", "Microsoft JhengHei", "Noto Sans TC", system-ui, -apple-system, sans-serif;
     }
 
     .viewport-wrapper {
@@ -91,7 +94,7 @@
     .game-shell {
       position: relative;
       width: 100%;
-      height: 100%;
+      height: 100dvh;
       background: var(--bg-paper);
       overflow: hidden;
       display: flex;
@@ -115,12 +118,15 @@
       background: none;
       color: inherit;
       padding: 0;
+      min-width: 44px;
+      min-height: 44px;
+      -webkit-tap-highlight-color: transparent;
       touch-action: manipulation;
       transition: transform 0.14s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.14s ease, background-color 0.16s ease;
     }
 
     button:active:not(:disabled) {
-      transform: scale(0.96);
+      transform: scale(0.95);
     }
 
     button:disabled {
@@ -148,22 +154,34 @@
       z-index: 20;
       padding: calc(var(--safe-top) + 10px) calc(var(--safe-right) + 12px) 10px calc(var(--safe-left) + 12px);
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       justify-content: space-between;
-      gap: 6px;
+      gap: 8px;
       pointer-events: none;
+    }
+
+    .hud-top-left-col {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+      pointer-events: none;
+      max-width: 55%;
+      min-width: 0;
     }
 
     .hud-chip-group {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 8px;
       pointer-events: auto;
+      max-width: 100%;
     }
 
     .hud-card {
       background: rgba(255, 253, 248, 0.92);
       backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
       border: 1.5px solid rgba(59, 46, 42, 0.14);
       border-radius: 16px;
       padding: 5px 10px;
@@ -172,13 +190,17 @@
       align-items: center;
       gap: 7px;
       min-height: 44px;
+      max-width: 100%;
+      overflow: hidden;
     }
 
     .hud-lead-info {
       display: flex;
       flex-direction: column;
       gap: 2px;
-      min-width: 86px;
+      min-width: 78px;
+      max-width: 100%;
+      overflow: hidden;
     }
 
     .hud-lead-name {
@@ -189,6 +211,8 @@
       align-items: center;
       gap: 4px;
       white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .hud-hp-track {
@@ -369,18 +393,17 @@
       padding: 10px calc(var(--safe-right) + 12px) calc(var(--safe-bottom) + 14px) calc(var(--safe-left) + 12px);
       display: flex;
       align-items: flex-end;
-      justify-content: space-between;
+      justify-content: flex-end;
       gap: 8px;
       pointer-events: none;
     }
 
     .explore-hint-wrap {
+      position: relative;
       display: flex;
       flex-direction: column;
-      align-items: flex-start;
-      gap: 6px;
+      align-items: flex-end;
       pointer-events: none;
-      max-width: 56%;
     }
 
     .explore-hint-toggle {
@@ -390,11 +413,11 @@
       min-width: 44px;
       min-height: 44px;
       border-radius: 50%;
-      background: rgba(255, 253, 248, 0.72);
+      background: rgba(255, 253, 248, 0.88);
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
       border: 1.5px solid rgba(59, 46, 42, 0.2);
-      box-shadow: 0 3px 10px rgba(59, 46, 42, 0.12);
+      box-shadow: 0 4px 12px rgba(59, 46, 42, 0.14);
       font-size: 17px;
       font-weight: 900;
       color: var(--ink-main);
@@ -410,19 +433,26 @@
     }
 
     .explore-hint {
+      position: absolute;
+      right: 0;
+      bottom: calc(100% + 10px);
+      z-index: 30;
+      width: max-content;
+      max-width: min(260px, 76vw);
       pointer-events: auto;
-      background: rgba(255, 253, 248, 0.92);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      border: 1.5px solid rgba(59, 46, 42, 0.14);
+      background: rgba(255, 253, 248, 0.96);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1.5px solid rgba(59, 46, 42, 0.16);
       border-radius: 14px;
-      padding: 8px 10px;
-      font-size: 11px;
+      padding: 9px 12px;
+      font-size: 11.5px;
       font-weight: 700;
       color: var(--ink-muted);
-      box-shadow: 0 4px 12px rgba(59, 46, 42, 0.1);
-      line-height: 1.38;
-      max-width: 100%;
+      box-shadow: 0 8px 20px rgba(59, 46, 42, 0.16);
+      line-height: 1.45;
+      transform-origin: bottom right;
+      animation: bagPopoverIn 0.16s ease-out;
     }
 
     .explore-hint.hidden {
@@ -430,46 +460,162 @@
     }
 
     .footer-right-actions {
+      position: relative;
       display: flex;
       flex-direction: column;
       align-items: flex-end;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .bag-drawer-wrap {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
       gap: 6px;
       pointer-events: auto;
     }
 
-    .bag-summary {
-      background: rgba(255, 253, 248, 0.94);
+    .bag-drawer-toggle {
+      min-width: 44px;
+      min-height: 44px;
+      padding: 0 12px;
+      border-radius: 999px;
+      background: rgba(255, 253, 248, 0.88);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
       border: 1.5px solid rgba(59, 46, 42, 0.14);
-      border-radius: 12px;
-      padding: 6px 10px;
-      font-size: 11.5px;
-      font-weight: 700;
-      box-shadow: 0 4px 12px rgba(59, 46, 42, 0.08);
-      display: flex;
+      box-shadow: 0 3px 10px rgba(59, 46, 42, 0.1);
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--ink-main);
+      display: inline-flex;
       align-items: center;
-      gap: 6px;
+      justify-content: center;
+      gap: 4px;
       white-space: nowrap;
     }
 
-    .footer-mini-row {
+    .bag-drawer-toggle.active {
+      background: rgba(255, 245, 224, 0.96);
+      border-color: #D68A15;
+      color: #6E4100;
+    }
+
+    .bag-summary {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      z-index: 26;
+      min-width: 170px;
+      max-width: min(240px, 72vw);
+      pointer-events: auto;
+      background: rgba(255, 253, 248, 0.95);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1.5px solid rgba(59, 46, 42, 0.16);
+      border-radius: 16px;
+      padding: 8px;
+      font-size: 11px;
+      font-weight: 800;
+      box-shadow: 0 10px 24px rgba(59, 46, 42, 0.16);
       display: flex;
       align-items: center;
       flex-wrap: wrap;
-      justify-content: flex-end;
       gap: 6px;
+      transform-origin: top left;
+      animation: bagPopoverIn 0.16s ease-out;
+    }
+
+    .bag-summary.hidden {
+      display: none;
+    }
+
+    .bag-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(246, 240, 228, 0.92);
+      border: 1px solid rgba(59, 46, 42, 0.1);
+      white-space: nowrap;
+      line-height: 1.3;
+    }
+
+    .footer-persistent-row {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    .bag-menu-toggle-btn {
+      position: relative;
+      min-width: 44px;
+      min-height: 44px;
+      padding: 0 15px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #FFF7E4 0%, #FFE4B3 100%);
+      border: 1.5px solid #B9721B;
+      color: #5C3200;
+      font-size: 13.5px;
+      font-weight: 900;
+      box-shadow: 0 4px 12px rgba(59, 46, 42, 0.14);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+
+    .bag-menu-toggle-btn.active {
+      background: linear-gradient(180deg, #FFE2A3 0%, #FFB957 100%);
+      border-color: #8A4B00;
+      box-shadow: 0 0 0 2px rgba(255, 185, 87, 0.35), 0 4px 14px rgba(138, 75, 0, 0.22);
+    }
+
+    .bag-menu-popover {
+      position: absolute;
+      right: 0;
+      bottom: calc(100% + 10px);
+      z-index: 30;
+      width: 216px;
+      padding: 10px;
+      border-radius: 18px;
+      background: rgba(255, 253, 248, 0.96);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1.5px solid rgba(59, 46, 42, 0.18);
+      box-shadow: 0 12px 28px rgba(59, 46, 42, 0.2);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      transform-origin: bottom right;
+      animation: bagPopoverIn 0.16s ease-out;
+    }
+
+    .bag-menu-popover.hidden {
+      display: none;
+    }
+
+    @keyframes bagPopoverIn {
+      from { opacity: 0; transform: translateY(8px) scale(0.95); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
     }
 
     .footer-mini-btn {
       min-height: 44px;
       min-width: 44px;
-      padding: 0 11px;
+      padding: 0 10px;
       background: rgba(255, 253, 248, 0.95);
       border: 1.5px solid rgba(59, 46, 42, 0.15);
-      border-radius: 12px;
-      font-size: 12px;
+      border-radius: 13px;
+      font-size: 12.5px;
       font-weight: 800;
       color: var(--ink-main);
-      box-shadow: 0 3px 10px rgba(59, 46, 42, 0.09);
+      box-shadow: 0 3px 10px rgba(59, 46, 42, 0.08);
       white-space: nowrap;
       display: inline-flex;
       align-items: center;
@@ -483,10 +629,30 @@
       color: #6E4100;
     }
 
+    .footer-mini-btn.achieve {
+      background: linear-gradient(180deg, #FFF8DE 0%, #FFE9A3 100%);
+      border-color: #C99114;
+      color: #614100;
+    }
+
+    .footer-mini-btn.dex {
+      background: linear-gradient(180deg, #EDF8F2 0%, #D5EEDF 100%);
+      border-color: #4CA66B;
+      color: #185730;
+    }
+
     .footer-mini-btn.install {
-      background: #FFE5D6;
+      min-height: 44px;
+      padding: 0 11px;
+      border-radius: 999px;
+      background: rgba(255, 232, 219, 0.94);
       border-color: #E56343;
       color: #8C2F18;
+      font-size: 12px;
+    }
+
+    .footer-mini-btn.install.hidden {
+      display: none;
     }
 
     /* =========================================================================
@@ -1710,17 +1876,16 @@
 
     .shiny-radar-pill {
       position: absolute;
-      top: calc(var(--safe-top) + 66px);
-      left: 50%;
-      transform: translateX(-50%);
+      top: calc(var(--safe-top) + 62px);
+      right: calc(var(--safe-right) + 12px);
       z-index: 21;
-      min-height: 36px;
-      padding: 5px 14px;
+      min-height: 34px;
+      padding: 4px 12px;
       border-radius: 999px;
       background: linear-gradient(135deg, rgba(255, 245, 200, 0.96) 0%, rgba(255, 218, 240, 0.96) 100%);
       border: 2px solid #E58F4B;
       color: #7A2E00;
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 900;
       box-shadow: 0 6px 18px rgba(229, 143, 75, 0.28);
       white-space: nowrap;
@@ -2075,32 +2240,55 @@
        ========================================================================= */
     .camera-side-controls {
       position: absolute;
-      right: calc(var(--safe-right) + 12px);
-      top: 50%;
+      right: calc(var(--safe-right) + 10px);
+      top: 48%;
       transform: translateY(-50%);
       z-index: 20;
       display: flex;
       flex-direction: column;
+      align-items: center;
       gap: 8px;
     }
 
+    .camera-side-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .camera-side-label {
+      font-size: 10px;
+      font-weight: 800;
+      line-height: 1;
+      color: var(--ink-main);
+      background: rgba(255, 253, 248, 0.85);
+      padding: 2px 6px;
+      border-radius: 999px;
+      box-shadow: 0 1px 4px rgba(59, 46, 42, 0.12);
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
     .camera-side-btn {
+      width: 44px;
+      height: 44px;
+      min-width: 44px;
       min-height: 44px;
-      min-width: 68px;
-      padding: 6px 10px;
-      border-radius: 14px;
-      background: rgba(255, 253, 248, 0.92);
+      padding: 0;
+      border-radius: 50%;
+      background: rgba(255, 253, 248, 0.9);
       backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
       border: 1.5px solid rgba(59, 46, 42, 0.18);
-      box-shadow: 0 4px 12px rgba(59, 46, 42, 0.12);
-      font-size: 12px;
+      box-shadow: 0 4px 12px rgba(59, 46, 42, 0.14);
+      font-size: 19px;
+      line-height: 1;
       font-weight: 800;
       color: var(--ink-main);
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 4px;
-      white-space: nowrap;
     }
 
     .camera-side-btn.active {
@@ -2110,9 +2298,15 @@
       box-shadow: 0 0 0 2px rgba(255, 183, 77, 0.45), 0 4px 14px rgba(156, 79, 0, 0.25);
     }
 
+    .camera-side-btn.daynight-toggle-btn.night-active {
+      background: rgba(34, 41, 86, 0.88);
+      border-color: rgba(255, 240, 178, 0.55);
+      color: #FFF5C4;
+    }
+
     .camera-viewfinder {
       position: absolute;
-      inset: calc(var(--safe-top) + 74px) 16px calc(var(--safe-bottom) + 116px) 16px;
+      inset: calc(var(--safe-top) + 96px) 14px calc(var(--safe-bottom) + 74px) 14px;
       z-index: 16;
       pointer-events: none;
       border: 2px dashed rgba(255, 253, 248, 0.72);
@@ -2145,6 +2339,41 @@
       border: 2px solid rgba(255, 245, 190, 0.85);
       border-radius: 14px;
       box-shadow: 0 0 12px rgba(0, 0, 0, 0.2);
+    }
+
+    .camera-vf-footer {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .camera-vf-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: auto;
+    }
+
+    .camera-vf-btn {
+      min-height: 38px;
+      padding: 0 14px;
+      border-radius: 999px;
+      background: rgba(255, 253, 248, 0.94);
+      border: 1.5px solid #4A352F;
+      color: var(--ink-main);
+      font-size: 12px;
+      font-weight: 900;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .camera-vf-btn.close {
+      background: rgba(45, 34, 28, 0.85);
+      border-color: rgba(255, 253, 248, 0.55);
+      color: #FFFDF8;
     }
 
     .camera-vf-bottom {
@@ -2920,26 +3149,33 @@
       <!-- 畫面一：2D 地圖探索模式 -->
       <section class="screen hidden" id="explore-screen" aria-label="村莊探索地圖">
         <header class="top-hud">
-          <div class="hud-chip-group">
-            <div class="hud-card" id="hud-lead-card" role="button" tabindex="0" aria-label="點擊聽小豬叫聲">
-              <canvas id="hud-lead-icon" width="36" height="36" style="width:36px;height:36px;"></canvas>
-              <div class="hud-lead-info">
-                <div class="hud-lead-name">
-                  <span id="hud-lead-name">蘑菇豬</span>
-                  <span id="hud-master-badge" class="hidden" title="松露大師徽章">🏅</span>
-                  <span id="hud-lead-lv" class="tabular-nums" style="color:var(--ink-muted);font-size:11px;">Lv.3</span>
+          <div class="hud-top-left-col">
+            <div class="hud-chip-group">
+              <div class="hud-card" id="hud-lead-card" role="button" tabindex="0" aria-label="點擊聽小豬叫聲">
+                <canvas id="hud-lead-icon" width="36" height="36" style="width:36px;height:36px;"></canvas>
+                <div class="hud-lead-info">
+                  <div class="hud-lead-name">
+                    <span id="hud-lead-name">蘑菇豬</span>
+                    <span id="hud-master-badge" class="hidden" title="松露大師徽章">🏅</span>
+                    <span id="hud-lead-lv" class="tabular-nums" style="color:var(--ink-muted);font-size:11px;">Lv.3</span>
+                  </div>
+                  <div class="hud-hp-track">
+                    <div class="hud-hp-fill" id="hud-lead-hp-bar" style="width:100%;"></div>
+                  </div>
+                  <div class="hud-hp-text tabular-nums" id="hud-lead-hp-text">HP 48/48</div>
                 </div>
-                <div class="hud-hp-track">
-                  <div class="hud-hp-fill" id="hud-lead-hp-bar" style="width:100%;"></div>
-                </div>
-                <div class="hud-hp-text tabular-nums" id="hud-lead-hp-text">HP 48/48</div>
+              </div>
+            </div>
+            <div class="bag-drawer-wrap">
+              <button class="bag-drawer-toggle" id="btn-toggle-bag-chips" type="button" aria-expanded="false" aria-controls="explore-bag-summary">🎒 素材 ▾</button>
+              <div class="bag-summary hidden tabular-nums" id="explore-bag-summary">
+                <span class="bag-chip">🍙×6</span><span class="bag-chip">🍯×3</span>
               </div>
             </div>
           </div>
 
           <div class="hud-chip-group">
             <button class="hud-btn" id="btn-open-party" type="button">🐷 <span id="hud-party-count" class="tabular-nums">1</span></button>
-            <button class="hud-btn" id="btn-open-dex" type="button">📖 圖鑑</button>
             <button class="hud-btn music-toggle-btn" id="btn-toggle-music" type="button" aria-label="切換背景音樂">🎵</button>
             <button class="hud-btn sound-toggle-btn" id="btn-toggle-sound" type="button" aria-label="切換音效">🔊</button>
           </div>
@@ -2948,9 +3184,18 @@
         <button class="shiny-radar-pill hidden tabular-nums" id="shiny-radar-pill" type="button">✨ 閃光雷達倒數中（10:00）</button>
 
         <div class="camera-side-controls">
-          <button class="camera-side-btn" id="btn-toggle-camera" type="button" aria-pressed="false">📷 拍照</button>
-          <button class="camera-side-btn" id="btn-open-album" type="button">🖼️ 相簿</button>
-          <button class="camera-side-btn" id="btn-desk-mode" type="button">🌿 觀賞模式</button>
+          <div class="camera-side-item">
+            <button class="camera-side-btn" id="btn-toggle-camera" type="button" aria-pressed="false" aria-label="拍照模式" title="拍照模式">📷</button>
+            <span class="camera-side-label">拍照</span>
+          </div>
+          <div class="camera-side-item">
+            <button class="camera-side-btn daynight-toggle-btn" id="btn-toggle-daynight" type="button" aria-label="切換白天或夜晚模式" title="日夜切換">☀️</button>
+            <span class="camera-side-label">日夜</span>
+          </div>
+          <div class="camera-side-item">
+            <button class="camera-side-btn" id="btn-desk-mode" type="button" aria-label="桌面觀賞模式" title="觀賞模式">🖼️</button>
+            <span class="camera-side-label">觀賞</span>
+          </div>
         </div>
 
         <button class="fish-action-pill hidden" id="btn-fish" type="button">💎 湖畔尋寶</button>
@@ -2962,29 +3207,35 @@
             <span id="camera-vf-progress">★3 相片 0 張</span>
           </div>
           <div class="camera-vf-reticle"></div>
-          <div class="camera-vf-bottom">👆 點擊野生夥伴拍立得！特別動作可獲 ★★★</div>
+          <div class="camera-vf-footer">
+            <div class="camera-vf-actions">
+              <button class="camera-vf-btn" id="btn-open-album" type="button">🖼️ 查看相簿</button>
+              <button class="camera-vf-btn close" id="btn-close-camera-vf" type="button">✕ 關閉相機</button>
+            </div>
+            <div class="camera-vf-bottom">👆 點擊野生夥伴拍立得！特別動作可獲 ★★★</div>
+          </div>
         </div>
 
         <canvas id="map-canvas"></canvas>
 
         <footer class="explore-footer">
-          <div class="explore-hint-wrap">
-            <div class="explore-hint hidden" id="explore-hint">
-              點地圖移動 · 村北治癒泉/道場<br>
-              村西牧場/橡果森林 · 村東果園/溫泉
-            </div>
-            <button class="explore-hint-toggle" id="btn-toggle-hint" type="button" aria-expanded="false" aria-label="顯示或收起操作說明">?</button>
-          </div>
           <div class="footer-right-actions">
-            <div class="footer-mini-row">
-              <button class="footer-mini-btn achieve" id="btn-open-achievements" type="button">🏆 成就</button>
-              <button class="footer-mini-btn bounty" id="btn-open-bounty" type="button">📋 懸賞<span class="bounty-dot hidden" id="bounty-ready-dot"></span></button>
-              <button class="footer-mini-btn kitchen" id="btn-open-kitchen" type="button">🍳 料理</button>
-              <button class="footer-mini-btn daynight-toggle-btn" id="btn-toggle-daynight" type="button">☀️ 白天</button>
-              <button class="footer-mini-btn install hidden" id="btn-install-pwa" type="button">📲 主畫面</button>
+            <div class="bag-menu-popover hidden" id="bag-menu-popover" role="menu" aria-label="百寶袋功能選單">
+              <button class="footer-mini-btn kitchen" id="btn-open-kitchen" type="button" role="menuitem">🍳 料理</button>
+              <button class="footer-mini-btn bounty" id="btn-open-bounty" type="button" role="menuitem">📋 懸賞<span class="bounty-dot hidden" id="bounty-ready-dot"></span></button>
+              <button class="footer-mini-btn achieve" id="btn-open-achievements" type="button" role="menuitem">🏆 成就</button>
+              <button class="footer-mini-btn dex" id="btn-open-dex" type="button" role="menuitem">📖 圖鑑</button>
             </div>
-            <div class="bag-summary tabular-nums" id="explore-bag-summary">
-              🍙×6 🍯×3 🌰×0 🫐×0
+            <div class="footer-persistent-row">
+              <button class="footer-mini-btn install hidden" id="btn-install-pwa" type="button">🏠 主畫面</button>
+              <div class="explore-hint-wrap">
+                <div class="explore-hint hidden" id="explore-hint">
+                  點地圖移動 · 村北治癒泉/道場<br>
+                  村西牧場/橡果森林 · 村東果園/溫泉
+                </div>
+                <button class="explore-hint-toggle" id="btn-toggle-hint" type="button" aria-expanded="false" aria-label="顯示或收起操作說明">?</button>
+              </div>
+              <button class="bag-menu-toggle-btn" id="btn-toggle-bag-menu" type="button" aria-expanded="false" aria-controls="bag-menu-popover">🎒 選單<span class="bounty-dot hidden" id="bag-menu-dot"></span></button>
             </div>
           </div>
         </footer>
@@ -3790,6 +4041,36 @@
   </div>
 
   <script src="./data.js"></script>
+  <script src="./render.js"></script>
+  <script src="./battle.js"></script>
+  <script src="./minigames.js"></script>
   <script src="./game.js"></script>
+  <script>
+    (function () {
+      const bagBtn = document.getElementById('btn-toggle-bag-chips');
+      const bagPanel = document.getElementById('explore-bag-summary');
+      if (bagBtn && bagPanel) {
+        const closeChips = () => {
+          bagPanel.classList.add('hidden');
+          bagBtn.classList.remove('active');
+          bagBtn.setAttribute('aria-expanded', 'false');
+          bagBtn.textContent = '🎒 素材 ▾';
+        };
+        bagBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const willOpen = bagPanel.classList.contains('hidden');
+          bagPanel.classList.toggle('hidden', !willOpen);
+          bagBtn.classList.toggle('active', willOpen);
+          bagBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+          bagBtn.textContent = willOpen ? '🎒 素材 ▴' : '🎒 素材 ▾';
+        });
+        document.addEventListener('pointerdown', (e) => {
+          if (!bagPanel.classList.contains('hidden') && !bagPanel.contains(e.target) && !bagBtn.contains(e.target)) {
+            closeChips();
+          }
+        });
+      }
+    })();
+  </script>
 </body>
 </html>
