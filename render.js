@@ -4678,17 +4678,47 @@ function drawOverworldScene(dt, time) {
     ctx.restore();
   }
 
-  // 夜晚模式全域光影（洞窟與冠軍神殿除外）
+  // 夜晚模式全域光影（依時間自動調節透明度與色調，並繪製細膩螢火蟲光點動畫；洞窟與冠軍神殿除外）
   if (nightNow && state.currentMap !== 'crystal_cavern' && state.currentMap !== 'champion_hall') {
-    ctx.fillStyle = state.currentMap === 'lava_spa'
-      ? 'rgba(32, 18, 52, 0.44)'
-      : state.currentMap === 'acorn_woods'
-      ? 'rgba(16, 26, 46, 0.48)'
-      : state.currentMap === 'starlight_lake'
-      ? 'rgba(10, 18, 44, 0.46)'
-      : state.currentMap === 'aurora_snowfield'
-      ? 'rgba(14, 28, 54, 0.40)'
-      : 'rgba(20, 22, 62, 0.46)';
+    const nowDate = new Date();
+    const hourFloat = nowDate.getHours() + nowDate.getMinutes() / 60 + nowDate.getSeconds() / 3600;
+    let nightFactor = 0.72; // 日間手動切換夜晚時維持柔和唯美夜色
+    let tintPhase = 'midnight';
+    if (hourFloat >= 18 && hourFloat < 20) {
+      // 18:00 - 20:00 黃昏薄暮漸暗入夜
+      const t = (hourFloat - 18) / 2;
+      nightFactor = 0.44 + t * 0.42;
+      tintPhase = t < 0.65 ? 'dusk' : 'midnight';
+    } else if (hourFloat >= 20 || hourFloat < 4) {
+      // 20:00 - 04:00 深夜：接近午夜最深邃，前後自然過渡
+      const distMidnight = hourFloat >= 20 ? (24 - hourFloat) : hourFloat;
+      const curve = Math.cos((distMidnight / 4) * (Math.PI / 2));
+      nightFactor = 0.86 + curve * 0.14;
+      tintPhase = 'midnight';
+    } else if (hourFloat >= 4 && hourFloat < 6) {
+      // 04:00 - 06:00 黎明破曉漸亮
+      const t = (hourFloat - 4) / 2;
+      nightFactor = 0.86 - t * 0.48;
+      tintPhase = t > 0.35 ? 'dawn' : 'midnight';
+    }
+
+    const baseOverlayByMap = {
+      lava_spa:         { top: [44, 20, 62],  bot: [28, 16, 48],  alpha: 0.45 },
+      acorn_woods:      { top: [12, 24, 52],  bot: [18, 34, 48],  alpha: 0.49 },
+      starlight_lake:   { top: [8, 16, 48],   bot: [16, 30, 62],  alpha: 0.47 },
+      aurora_snowfield: { top: [12, 24, 56],  bot: [20, 40, 72],  alpha: 0.41 },
+      village:          { top: [18, 22, 66],  bot: [26, 24, 62],  alpha: 0.47 }
+    };
+    const ov = baseOverlayByMap[state.currentMap] || baseOverlayByMap.village;
+    const shift = tintPhase === 'dusk' ? [26, 6, 10] : tintPhase === 'dawn' ? [18, 22, 30] : [0, 0, 0];
+    const atmosBreath = Math.sin(time * 0.45) * 0.014;
+    const filterAlpha = Math.max(0.20, Math.min(0.56, ov.alpha * nightFactor + atmosBreath));
+    const topRgba = `rgba(${ov.top[0] + shift[0]}, ${ov.top[1] + shift[1]}, ${ov.top[2] + shift[2]}, ${filterAlpha.toFixed(3)})`;
+    const botRgba = `rgba(${ov.bot[0] + shift[0]}, ${ov.bot[1] + shift[1]}, ${ov.bot[2] + shift[2]}, ${(filterAlpha * 0.86).toFixed(3)})`;
+    const nightGrad = ctx.createLinearGradient(0, 0, 0, mapH);
+    nightGrad.addColorStop(0, topRgba);
+    nightGrad.addColorStop(1, botRgba);
+    ctx.fillStyle = nightGrad;
     ctx.fillRect(0, 0, mapW, mapH);
 
     ctx.save();
@@ -4702,6 +4732,55 @@ function drawOverworldScene(dt, time) {
       ctx.beginPath(); ctx.arc(gx, gy, radius, 0, Math.PI * 2); ctx.fill();
     };
 
+    const drawDelicateFireflies = (list, palettes, visibilityScale = 1) => {
+      const getPos = (item, t, idx) => ({
+        x: item.baseX + Math.sin(t * item.speed + item.phase) * item.ampX + Math.sin(t * 0.41 + idx * 1.7) * 7,
+        y: item.baseY + Math.cos(t * item.speed * 1.18 + item.phase) * item.ampY + Math.cos(t * 0.35 + idx * 2.1) * 5
+      });
+      list.forEach((ff, idx) => {
+        const pal = palettes[idx % palettes.length];
+        const pos = getPos(ff, time, idx);
+        const blinkWave = 0.5 + 0.5 * Math.sin(time * (1.25 + (idx % 4) * 0.28) + ff.phase * 1.35);
+        const shimmer = 0.86 + 0.14 * Math.sin(time * 6.4 + idx * 3.1);
+        const pulse = (0.12 + 0.88 * Math.pow(blinkWave, 2.1)) * shimmer * visibilityScale;
+
+        // 柔和微光殘影軌跡
+        for (let tr = 1; tr <= 3; tr++) {
+          const tp = getPos(ff, time - tr * 0.095, idx);
+          const trAlpha = pulse * (0.32 - tr * 0.08);
+          if (trAlpha > 0.02) {
+            ctx.fillStyle = `rgba(${pal.inner}, ${trAlpha.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(tp.x, tp.y, Math.max(0.65, 1.65 - tr * 0.32), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // 外層夢幻暈光 + 內層暖光核心
+        drawWarmGlow(pos.x, pos.y, 12 + pulse * 11, pal.outer, Math.min(0.62, pulse * 0.55));
+        drawWarmGlow(pos.x, pos.y, 4.5 + pulse * 3.2, pal.inner, Math.min(0.85, pulse * 0.72));
+
+        // 晶亮螢火蟲核心光點
+        ctx.fillStyle = `rgba(255, 255, 232, ${(0.35 + pulse * 0.65).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, 1.15 + pulse * 1.05, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 高亮時刻的細緻十字星芒
+        if (pulse > 0.65) {
+          const ray = 3.2 + pulse * 3.4;
+          ctx.strokeStyle = `rgba(255, 255, 220, ${((pulse - 0.55) * 0.95).toFixed(3)})`;
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.moveTo(pos.x - ray, pos.y); ctx.lineTo(pos.x + ray, pos.y);
+          ctx.moveTo(pos.x, pos.y - ray); ctx.lineTo(pos.x, pos.y + ray);
+          ctx.stroke();
+        }
+      });
+    };
+
+    const ffVis = Math.min(1.12, 0.78 + nightFactor * 0.34);
+
     if (state.currentMap === 'village') {
       VILLAGE_LAMPS.forEach(lamp => drawWarmGlow(lamp.x, lamp.y - 18, 56, '255, 218, 115', 0.42));
       drawWarmGlow((RANCH_GATE_POS.tx + 0.5) * TILE_SIZE, RANCH_GATE_POS.ty * TILE_SIZE + 8, 48, '255, 212, 110', 0.34);
@@ -4711,39 +4790,32 @@ function drawOverworldScene(dt, time) {
           drawWarmGlow((mt.tx + 0.5) * TILE_SIZE, (mt.ty + 0.5) * TILE_SIZE, 62, '255, 224, 102', 0.45);
         }
       });
-      FIREFLIES.forEach(ff => {
-        const fx = ff.baseX + Math.sin(time * ff.speed + ff.phase) * ff.ampX;
-        const fy = ff.baseY + Math.cos(time * ff.speed * 1.2 + ff.phase) * ff.ampY;
-        const pulse = 0.35 + 0.65 * Math.abs(Math.sin(time * 2.8 + ff.phase));
-        drawWarmGlow(fx, fy, 11, '232, 255, 130', pulse * 0.65);
-        ctx.fillStyle = `rgba(255, 255, 195, ${0.45 + pulse * 0.55})`;
-        ctx.beginPath(); ctx.arc(fx, fy, 2.0, 0, Math.PI * 2); ctx.fill();
-      });
+      drawDelicateFireflies(FIREFLIES, [
+        { outer: '205, 255, 130', inner: '248, 255, 185' },
+        { outer: '255, 226, 125', inner: '255, 246, 195' },
+        { outer: '175, 255, 165', inner: '235, 255, 205' }
+      ], ffVis);
     } else if (state.currentMap === 'lava_spa') {
       SPA_LAMPS.forEach(lamp => drawWarmGlow(lamp.x, lamp.y - 18, 60, '255, 175, 95', 0.46));
       drawWarmGlow((SPA_HEAL_POS.tx + 0.5) * TILE_SIZE, (SPA_HEAL_POS.ty + 0.5) * TILE_SIZE, 64, '120, 235, 255', 0.38);
-      SPA_EMBERS.forEach(em => {
-        const fx = em.baseX + Math.sin(time * em.speed + em.phase) * em.ampX;
-        const fy = em.baseY + Math.cos(time * em.speed * 1.1 + em.phase) * em.ampY;
-        const pulse = 0.35 + 0.65 * Math.abs(Math.sin(time * 2.6 + em.phase));
-        drawWarmGlow(fx, fy, 12, '255, 155, 85', pulse * 0.6);
-        ctx.fillStyle = `rgba(255, 220, 145, ${0.45 + pulse * 0.55})`;
-        ctx.beginPath(); ctx.arc(fx, fy, 2.1, 0, Math.PI * 2); ctx.fill();
-      });
+      drawDelicateFireflies(SPA_EMBERS, [
+        { outer: '255, 160, 88', inner: '255, 224, 155' },
+        { outer: '255, 200, 110', inner: '255, 240, 185' }
+      ], ffVis);
     } else if (state.currentMap === 'acorn_woods') {
       drawWarmGlow((FOREST_HEAL_POS.tx + 0.5) * TILE_SIZE, (FOREST_HEAL_POS.ty + 0.5) * TILE_SIZE, 64, '125, 245, 215', 0.42);
       drawWarmGlow((LEO_POS.tx + 0.5) * TILE_SIZE, (LEO_POS.ty + 0.5) * TILE_SIZE, 58, '255, 230, 150', 0.36);
-      FOREST_MOTES.forEach(fm => {
-        const fx = fm.baseX + Math.sin(time * fm.speed + fm.phase) * fm.ampX;
-        const fy = fm.baseY + Math.cos(time * fm.speed * 1.15 + fm.phase) * fm.ampY;
-        const pulse = 0.35 + 0.65 * Math.abs(Math.sin(time * 2.5 + fm.phase));
-        drawWarmGlow(fx, fy, 12, '185, 255, 165', pulse * 0.65);
-        ctx.fillStyle = `rgba(225, 255, 200, ${0.45 + pulse * 0.55})`;
-        ctx.beginPath(); ctx.arc(fx, fy, 2.1, 0, Math.PI * 2); ctx.fill();
-      });
+      drawDelicateFireflies(FOREST_MOTES, [
+        { outer: '180, 255, 160', inner: '232, 255, 205' },
+        { outer: '220, 255, 135', inner: '250, 255, 195' }
+      ], ffVis);
     } else if (state.currentMap === 'starlight_lake') {
       LAKE_LANTERNS.forEach(lamp => drawWarmGlow(lamp.x, lamp.y - 18, 62, '135, 245, 235', 0.44));
       drawWarmGlow((LAKE_HEAL_POS.tx + 0.5) * TILE_SIZE, (LAKE_HEAL_POS.ty + 0.5) * TILE_SIZE, 66, '114, 239, 221', 0.42);
+      drawDelicateFireflies(LAKE_STARLIGHTS, [
+        { outer: '140, 248, 235', inner: '225, 255, 250' },
+        { outer: '215, 255, 165', inner: '248, 255, 210' }
+      ], ffVis);
     } else if (state.currentMap === 'aurora_snowfield') {
       SNOW_LANTERNS.forEach(lamp => drawWarmGlow(lamp.x, lamp.y - 18, 62, '255, 225, 145', 0.44));
       drawWarmGlow((SNOW_HEAL_POS.tx + 0.5) * TILE_SIZE, (SNOW_HEAL_POS.ty + 0.5) * TILE_SIZE, 66, '114, 239, 221', 0.40);
@@ -6345,6 +6417,27 @@ function updateAndDrawDeskDiorama(ctx, dt, time, nightNow) {
     ctx.font = 'bold 11px "PingFang TC", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(`👆 點擊領取 ${g.label}`, gx, gy + 42.5);
+  }
+  // 5. 夜晚觀賞模式細緻螢火蟲漂浮光點
+  if (nightNow) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 9; i++) {
+      const bx = vw * (0.12 + ((i * 37) % 78) / 100);
+      const by = vh * (0.18 + ((i * 53) % 66) / 100);
+      const fx = bx + Math.sin(time * (0.65 + (i % 3) * 0.2) + i * 1.3) * 18;
+      const fy = by + Math.cos(time * (0.8 + (i % 4) * 0.15) + i * 0.9) * 12;
+      const pulse = 0.18 + 0.82 * Math.pow(0.5 + 0.5 * Math.sin(time * (1.3 + (i % 3) * 0.3) + i * 1.5), 2.1);
+      const g = ctx.createRadialGradient(fx, fy, 1, fx, fy, 12 + pulse * 8);
+      g.addColorStop(0, `rgba(235, 255, 175, ${(pulse * 0.65).toFixed(3)})`);
+      g.addColorStop(0.5, `rgba(205, 255, 130, ${(pulse * 0.28).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(205, 255, 130, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(fx, fy, 12 + pulse * 8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = `rgba(255, 255, 232, ${(0.4 + pulse * 0.6).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(fx, fy, 1.3 + pulse * 0.9, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
   }
   ctx.restore();
 }
