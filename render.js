@@ -2994,6 +2994,12 @@ const yuyubunJoinPetals = Array.from({ length: 18 }, (_, i) => ({
   size: 3.5 + (i % 3) * 1.4
 }));
 
+/* -------------------------------------------------------------------------
+   9.19 v5.13 圖鑑「💬 動物生態小劇場」迷你木偶戲台畫布
+   ------------------------------------------------------------------------- */
+const theaterCanvas = document.getElementById('theater-canvas');
+const theaterCtx = theaterCanvas ? theaterCanvas.getContext('2d') : null;
+
 
 
 /* 7.1 探索地圖與光影粒子繪製 */
@@ -3037,6 +3043,23 @@ function drawFloatingAlertBubble(ctx, bx, by, time, bg = '#FF595E', ink = '#FFFD
   ctx.restore();
 }
 
+let nightFilterBlend = null; // 0.0 (白天) ~ 1.0 (夜晚) 平滑插值進度
+let battleNightBlend = null;
+
+function updateDayNightBlend(currentVal, isNight, dt, speed = 2.6) {
+  const target = isNight ? 1 : 0;
+  if (currentVal === null || typeof currentVal !== 'number' || Number.isNaN(currentVal)) return target;
+  if (Math.abs(target - currentVal) <= 0.002) return target;
+  const step = Math.min(1, Math.max(0.012, dt || 0.016) * speed);
+  const next = currentVal + (target - currentVal) * step;
+  return Math.abs(target - next) <= 0.003 ? target : next;
+}
+
+function easeSmoothDayNight(t) {
+  const c = Math.max(0, Math.min(1, t));
+  return c * c * (3 - 2 * c);
+}
+
 function drawOverworldScene(dt, time) {
   const activeWilds = getActiveWildPiggies();
   // 相機平滑跟隨
@@ -3050,6 +3073,9 @@ function drawOverworldScene(dt, time) {
   const ctx = mapCtx;
   const grid = getActiveMap();
   const nightNow = isNightMode();
+  nightFilterBlend = updateDayNightBlend(nightFilterBlend, nightNow, dt, 2.6);
+  const nightMix = easeSmoothDayNight(nightFilterBlend);
+  const dayMix = 1 - nightMix;
   ctx.clearRect(0, 0, camera.width, camera.height);
   ctx.save();
   ctx.translate(-Math.round(camera.x), -Math.round(camera.y));
@@ -4127,11 +4153,14 @@ function drawOverworldScene(dt, time) {
     }
 
     // 3. 新手村路燈柱與村莊每日懸賞木製布告欄 (v3.0)
+    const lampR = Math.round(255);
+    const lampG = Math.round(244 - 16 * nightMix);
+    const lampB = Math.round(194 - 72 * nightMix);
     VILLAGE_LAMPS.forEach(lamp => {
       ctx.save();
       ctx.fillStyle = '#4A352F';
       ctx.fillRect(lamp.x - 2, lamp.y - 16, 4, 18);
-      ctx.fillStyle = nightNow ? '#FFE47A' : '#FFF4C2';
+      ctx.fillStyle = `rgb(${lampR}, ${lampG}, ${lampB})`;
       ctx.strokeStyle = '#4A352F';
       ctx.lineWidth = 1.8;
       ctx.beginPath(); ctx.arc(lamp.x, lamp.y - 19, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -4240,13 +4269,13 @@ function drawOverworldScene(dt, time) {
     queueMapLabel((SPA_VILLAGE_EXIT.tx + 1.4) * TILE_SIZE, SPA_VILLAGE_EXIT.ty * TILE_SIZE - 16, '← 🏡 回新手村', 'region', 4);
     queueMapLabel((SPA_CAVERN_EXIT.tx + 0.5) * TILE_SIZE, SPA_CAVERN_EXIT.ty * TILE_SIZE - 22, '💎 水晶洞窟 ↓', 'region', 4);
   } else if (state.currentMap === 'acorn_woods') {
-    if (!nightNow) {
+    if (dayMix > 0.01) {
       ctx.save();
       FOREST_SUNBEAMS.forEach((sb, idx) => {
         const pulse = 0.85 + 0.15 * Math.sin(time * 1.4 + idx);
         const grad = ctx.createRadialGradient(sb.x, sb.y, 4, sb.x, sb.y, sb.r * pulse);
-        grad.addColorStop(0, 'rgba(255, 250, 200, 0.34)');
-        grad.addColorStop(0.6, 'rgba(255, 245, 185, 0.14)');
+        grad.addColorStop(0, `rgba(255, 250, 200, ${(0.34 * dayMix).toFixed(3)})`);
+        grad.addColorStop(0.6, `rgba(255, 245, 185, ${(0.14 * dayMix).toFixed(3)})`);
         grad.addColorStop(1, 'rgba(255, 245, 185, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
@@ -4623,14 +4652,14 @@ function drawOverworldScene(dt, time) {
 
   drawables.sort((a, b) => a.y - b.y).forEach(d => d.draw());
 
-  // 橡果森林日間漂浮日光粒子
-  if (state.currentMap === 'acorn_woods' && !nightNow) {
+  // 橡果森林日間漂浮日光粒子（隨日夜插值柔順淡出淡入）
+  if (state.currentMap === 'acorn_woods' && dayMix > 0.01) {
     ctx.save();
     FOREST_MOTES.forEach(fm => {
       const fx = fm.baseX + Math.sin(time * fm.speed + fm.phase) * fm.ampX;
       const fy = fm.baseY + Math.cos(time * fm.speed * 1.15 + fm.phase) * fm.ampY;
-      const alpha = 0.25 + 0.45 * Math.abs(Math.sin(time * 2.2 + fm.phase));
-      ctx.fillStyle = `rgba(255, 248, 175, ${alpha})`;
+      const alpha = (0.25 + 0.45 * Math.abs(Math.sin(time * 2.2 + fm.phase))) * dayMix;
+      ctx.fillStyle = `rgba(255, 248, 175, ${alpha.toFixed(3)})`;
       ctx.beginPath(); ctx.arc(fx, fy, 2.2, 0, Math.PI * 2); ctx.fill();
     });
     ctx.restore();
@@ -4678,8 +4707,8 @@ function drawOverworldScene(dt, time) {
     ctx.restore();
   }
 
-  // 夜晚模式全域光影（依時間自動調節透明度與色調，並繪製細膩螢火蟲光點動畫；洞窟與冠軍神殿除外）
-  if (nightNow && state.currentMap !== 'crystal_cavern' && state.currentMap !== 'champion_hall') {
+  // 夜晚模式全域光影（平滑 Alpha 插值過渡 + 暮光色彩漸變 + 時間自適應透明度 + 細膩螢火蟲光點動畫；洞窟與冠軍神殿除外）
+  if (nightMix > 0.005 && state.currentMap !== 'crystal_cavern' && state.currentMap !== 'champion_hall') {
     const nowDate = new Date();
     const hourFloat = nowDate.getHours() + nowDate.getMinutes() / 60 + nowDate.getSeconds() / 3600;
     let nightFactor = 0.72; // 日間手動切換夜晚時維持柔和唯美夜色
@@ -4711,10 +4740,18 @@ function drawOverworldScene(dt, time) {
     };
     const ov = baseOverlayByMap[state.currentMap] || baseOverlayByMap.village;
     const shift = tintPhase === 'dusk' ? [26, 6, 10] : tintPhase === 'dawn' ? [18, 22, 30] : [0, 0, 0];
+    // 日夜過渡中段加入柔暖橘粉暮霞過渡色調，消除生硬跳色
+    const twilightGlow = Math.sin(nightMix * Math.PI);
+    const twR = Math.round(58 * twilightGlow);
+    const twG = Math.round(18 * twilightGlow);
+    const twB = Math.round(-8 * twilightGlow);
+    const clampCh = v => Math.max(0, Math.min(255, v));
+
     const atmosBreath = Math.sin(time * 0.45) * 0.014;
-    const filterAlpha = Math.max(0.20, Math.min(0.56, ov.alpha * nightFactor + atmosBreath));
-    const topRgba = `rgba(${ov.top[0] + shift[0]}, ${ov.top[1] + shift[1]}, ${ov.top[2] + shift[2]}, ${filterAlpha.toFixed(3)})`;
-    const botRgba = `rgba(${ov.bot[0] + shift[0]}, ${ov.bot[1] + shift[1]}, ${ov.bot[2] + shift[2]}, ${(filterAlpha * 0.86).toFixed(3)})`;
+    const targetAlpha = Math.max(0.20, Math.min(0.56, ov.alpha * nightFactor + atmosBreath));
+    const filterAlpha = targetAlpha * nightMix;
+    const topRgba = `rgba(${clampCh(ov.top[0] + shift[0] + twR)}, ${clampCh(ov.top[1] + shift[1] + twG)}, ${clampCh(ov.top[2] + shift[2] + twB)}, ${filterAlpha.toFixed(3)})`;
+    const botRgba = `rgba(${clampCh(ov.bot[0] + shift[0] + Math.round(twR * 1.15))}, ${clampCh(ov.bot[1] + shift[1] + twG)}, ${clampCh(ov.bot[2] + shift[2] + twB)}, ${(filterAlpha * 0.86).toFixed(3)})`;
     const nightGrad = ctx.createLinearGradient(0, 0, 0, mapH);
     nightGrad.addColorStop(0, topRgba);
     nightGrad.addColorStop(1, botRgba);
@@ -4724,15 +4761,18 @@ function drawOverworldScene(dt, time) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     const drawWarmGlow = (gx, gy, radius, rgb, alpha) => {
+      const effAlpha = alpha * nightMix;
+      if (effAlpha <= 0.004) return;
       const g = ctx.createRadialGradient(gx, gy, 2, gx, gy, radius);
-      g.addColorStop(0, `rgba(${rgb}, ${alpha})`);
-      g.addColorStop(0.55, `rgba(${rgb}, ${alpha * 0.42})`);
+      g.addColorStop(0, `rgba(${rgb}, ${effAlpha.toFixed(3)})`);
+      g.addColorStop(0.55, `rgba(${rgb}, ${(effAlpha * 0.42).toFixed(3)})`);
       g.addColorStop(1, `rgba(${rgb}, 0)`);
       ctx.fillStyle = g;
       ctx.beginPath(); ctx.arc(gx, gy, radius, 0, Math.PI * 2); ctx.fill();
     };
 
     const drawDelicateFireflies = (list, palettes, visibilityScale = 1) => {
+      if (visibilityScale <= 0.01) return;
       const getPos = (item, t, idx) => ({
         x: item.baseX + Math.sin(t * item.speed + item.phase) * item.ampX + Math.sin(t * 0.41 + idx * 1.7) * 7,
         y: item.baseY + Math.cos(t * item.speed * 1.18 + item.phase) * item.ampY + Math.cos(t * 0.35 + idx * 2.1) * 5
@@ -4757,11 +4797,11 @@ function drawOverworldScene(dt, time) {
         }
 
         // 外層夢幻暈光 + 內層暖光核心
-        drawWarmGlow(pos.x, pos.y, 12 + pulse * 11, pal.outer, Math.min(0.62, pulse * 0.55));
-        drawWarmGlow(pos.x, pos.y, 4.5 + pulse * 3.2, pal.inner, Math.min(0.85, pulse * 0.72));
+        drawWarmGlow(pos.x, pos.y, 12 + pulse * 11, pal.outer, Math.min(0.62, (0.12 + 0.88 * Math.pow(blinkWave, 2.1)) * shimmer * 0.55));
+        drawWarmGlow(pos.x, pos.y, 4.5 + pulse * 3.2, pal.inner, Math.min(0.85, (0.12 + 0.88 * Math.pow(blinkWave, 2.1)) * shimmer * 0.72));
 
         // 晶亮螢火蟲核心光點
-        ctx.fillStyle = `rgba(255, 255, 232, ${(0.35 + pulse * 0.65).toFixed(3)})`;
+        ctx.fillStyle = `rgba(255, 255, 232, ${((0.35 + 0.65 * Math.pow(blinkWave, 2.1)) * visibilityScale).toFixed(3)})`;
         ctx.beginPath();
         ctx.arc(pos.x, pos.y, 1.15 + pulse * 1.05, 0, Math.PI * 2);
         ctx.fill();
@@ -4779,7 +4819,7 @@ function drawOverworldScene(dt, time) {
       });
     };
 
-    const ffVis = Math.min(1.12, 0.78 + nightFactor * 0.34);
+    const ffVis = Math.min(1.12, 0.78 + nightFactor * 0.34) * nightMix;
 
     if (state.currentMap === 'village') {
       VILLAGE_LAMPS.forEach(lamp => drawWarmGlow(lamp.x, lamp.y - 18, 56, '255, 218, 115', 0.42));
@@ -4996,6 +5036,8 @@ function updateAndDrawBattle(dt, time) {
   const w = rect.width || 390;
   const h = rect.height || 360;
   const nightNow = isNightMode();
+  battleNightBlend = updateDayNightBlend(battleNightBlend, nightNow, dt, 2.6);
+  const battleNightMix = easeSmoothDayNight(battleNightBlend);
   const curMap = state.currentMap;
   const isSpaBattle = curMap === 'lava_spa';
   const isForestBattle = curMap === 'acorn_woods';
@@ -5019,78 +5061,92 @@ function updateAndDrawBattle(dt, time) {
   ctx.save();
   ctx.translate(shakeX, shakeY);
 
-  const sky = ctx.createLinearGradient(0, 0, 0, h);
-  if (isChampionBattle) {
-    sky.addColorStop(0, '#3D1E2E');
-    sky.addColorStop(0.55, '#6B3448');
-    sky.addColorStop(0.56, '#EDE4D3');
-    sky.addColorStop(1, '#D1C0A5');
-  } else if (isCavernBattle) {
-    sky.addColorStop(0, '#16102A');
-    sky.addColorStop(0.55, '#2E2052');
-    sky.addColorStop(0.56, '#483D6B');
-    sky.addColorStop(1, '#31284B');
-  } else if (isSnowBattle) {
-    if (nightNow) {
-      sky.addColorStop(0, '#0E1C36');
-      sky.addColorStop(0.55, '#1D4456');
-      sky.addColorStop(0.56, '#BCE4F2');
-      sky.addColorStop(1, '#97CADE');
+  const fillBattleSky = (useNight) => {
+    const sky = ctx.createLinearGradient(0, 0, 0, h);
+    if (isChampionBattle) {
+      sky.addColorStop(0, '#3D1E2E');
+      sky.addColorStop(0.55, '#6B3448');
+      sky.addColorStop(0.56, '#EDE4D3');
+      sky.addColorStop(1, '#D1C0A5');
+    } else if (isCavernBattle) {
+      sky.addColorStop(0, '#16102A');
+      sky.addColorStop(0.55, '#2E2052');
+      sky.addColorStop(0.56, '#483D6B');
+      sky.addColorStop(1, '#31284B');
+    } else if (isSnowBattle) {
+      if (useNight) {
+        sky.addColorStop(0, '#0E1C36');
+        sky.addColorStop(0.55, '#1D4456');
+        sky.addColorStop(0.56, '#BCE4F2');
+        sky.addColorStop(1, '#97CADE');
+      } else {
+        sky.addColorStop(0, '#B9E3F5');
+        sky.addColorStop(0.55, '#EBF9FF');
+        sky.addColorStop(0.56, '#F4FCFF');
+        sky.addColorStop(1, '#D3EEF7');
+      }
+    } else if (isLakeBattle) {
+      if (useNight) {
+        sky.addColorStop(0, '#101B44');
+        sky.addColorStop(0.55, '#233B70');
+        sky.addColorStop(0.56, '#3B708A');
+        sky.addColorStop(1, '#2B5369');
+      } else {
+        sky.addColorStop(0, '#BBE8F7');
+        sky.addColorStop(0.55, '#EBF8FD');
+        sky.addColorStop(0.56, '#84C6DC');
+        sky.addColorStop(1, '#68AFC8');
+      }
+    } else if (isSpaBattle) {
+      if (useNight) {
+        sky.addColorStop(0, '#2B1B42');
+        sky.addColorStop(0.55, '#663448');
+        sky.addColorStop(0.56, '#C8784B');
+        sky.addColorStop(1, '#8C4E32');
+      } else {
+        sky.addColorStop(0, '#FFD8B8');
+        sky.addColorStop(0.55, '#FFF0DD');
+        sky.addColorStop(0.56, '#F2AE78');
+        sky.addColorStop(1, '#D8864D');
+      }
+    } else if (isForestBattle) {
+      if (useNight) {
+        sky.addColorStop(0, '#16243D');
+        sky.addColorStop(0.55, '#2E4C4A');
+        sky.addColorStop(0.56, '#48764E');
+        sky.addColorStop(1, '#33593B');
+      } else {
+        sky.addColorStop(0, '#C4EBC9');
+        sky.addColorStop(0.55, '#EEF8DB');
+        sky.addColorStop(0.56, '#8AC576');
+        sky.addColorStop(1, '#68A458');
+      }
+    } else if (useNight) {
+      sky.addColorStop(0, '#1B204A');
+      sky.addColorStop(0.55, '#373B74');
+      sky.addColorStop(0.56, '#5D8E62');
+      sky.addColorStop(1, '#44704D');
     } else {
-      sky.addColorStop(0, '#B9E3F5');
-      sky.addColorStop(0.55, '#EBF9FF');
-      sky.addColorStop(0.56, '#F4FCFF');
-      sky.addColorStop(1, '#D3EEF7');
+      sky.addColorStop(0, '#DFF3F8');
+      sky.addColorStop(0.55, '#F5F7EA');
+      sky.addColorStop(0.56, '#A8DA95');
+      sky.addColorStop(1, '#85BE75');
     }
-  } else if (isLakeBattle) {
-    if (nightNow) {
-      sky.addColorStop(0, '#101B44');
-      sky.addColorStop(0.55, '#233B70');
-      sky.addColorStop(0.56, '#3B708A');
-      sky.addColorStop(1, '#2B5369');
-    } else {
-      sky.addColorStop(0, '#BBE8F7');
-      sky.addColorStop(0.55, '#EBF8FD');
-      sky.addColorStop(0.56, '#84C6DC');
-      sky.addColorStop(1, '#68AFC8');
-    }
-  } else if (isSpaBattle) {
-    if (nightNow) {
-      sky.addColorStop(0, '#2B1B42');
-      sky.addColorStop(0.55, '#663448');
-      sky.addColorStop(0.56, '#C8784B');
-      sky.addColorStop(1, '#8C4E32');
-    } else {
-      sky.addColorStop(0, '#FFD8B8');
-      sky.addColorStop(0.55, '#FFF0DD');
-      sky.addColorStop(0.56, '#F2AE78');
-      sky.addColorStop(1, '#D8864D');
-    }
-  } else if (isForestBattle) {
-    if (nightNow) {
-      sky.addColorStop(0, '#16243D');
-      sky.addColorStop(0.55, '#2E4C4A');
-      sky.addColorStop(0.56, '#48764E');
-      sky.addColorStop(1, '#33593B');
-    } else {
-      sky.addColorStop(0, '#C4EBC9');
-      sky.addColorStop(0.55, '#EEF8DB');
-      sky.addColorStop(0.56, '#8AC576');
-      sky.addColorStop(1, '#68A458');
-    }
-  } else if (nightNow) {
-    sky.addColorStop(0, '#1B204A');
-    sky.addColorStop(0.55, '#373B74');
-    sky.addColorStop(0.56, '#5D8E62');
-    sky.addColorStop(1, '#44704D');
+    ctx.fillStyle = sky;
+    ctx.fillRect(-16, -16, w + 32, h + 32);
+  };
+
+  if (battleNightMix <= 0.005) {
+    fillBattleSky(false);
+  } else if (battleNightMix >= 0.995) {
+    fillBattleSky(true);
   } else {
-    sky.addColorStop(0, '#DFF3F8');
-    sky.addColorStop(0.55, '#F5F7EA');
-    sky.addColorStop(0.56, '#A8DA95');
-    sky.addColorStop(1, '#85BE75');
+    fillBattleSky(false);
+    ctx.save();
+    ctx.globalAlpha = battleNightMix;
+    fillBattleSky(true);
+    ctx.restore();
   }
-  ctx.fillStyle = sky;
-  ctx.fillRect(-16, -16, w + 32, h + 32);
 
   if (isChampionBattle) {
     // 冠軍神殿金色立柱與紅毯舞台
@@ -5305,6 +5361,10 @@ function updateAndDrawBattle(dt, time) {
       ctx.beginPath(); ctx.arc(0, 0, pt.size * 0.45, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
+  }
+
+  if (typeof updateAndDrawBattleComboVfx === 'function') {
+    updateAndDrawBattleComboVfx(ctx, w, h, animDt, time);
   }
 
   for (let i = battle.fxQueue.length - 1; i >= 0; i--) {
@@ -5963,13 +6023,24 @@ function updateAndDrawArena(dt, time) {
   const ctx = arenaCtx;
   ctx.clearRect(0, 0, w, h);
 
+  let shakeX = 0, shakeY = 0;
+  if (arenaState.shakeTime > 0) {
+    arenaState.shakeTime = Math.max(0, arenaState.shakeTime - dt);
+    const mag = (arenaState.shakeIntensity || 6) * (arenaState.shakeTime / 0.35);
+    shakeX = (Math.random() - 0.5) * 2 * Math.min(arenaState.shakeIntensity || 8, mag);
+    shakeY = (Math.random() - 0.5) * 2 * Math.min(arenaState.shakeIntensity || 8, mag);
+    if (arenaState.shakeTime <= 0) arenaState.shakeIntensity = 0;
+  }
+  ctx.save();
+  ctx.translate(shakeX, shakeY);
+
   const night = isNightMode();
   const bg = ctx.createLinearGradient(0, 0, 0, h);
   bg.addColorStop(0, night ? '#1E244D' : '#D2EEFF');
   bg.addColorStop(0.55, night ? '#384276' : '#F4FAE8');
   bg.addColorStop(1, night ? '#486E4E' : '#96CD7E');
   ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, w, h);
+  ctx.fillRect(-16, -16, w + 32, h + 32);
 
   // 繪製競技場地板光圈
   const drawPad = (px, py, rw, rh, col) => {
@@ -6005,6 +6076,10 @@ function updateAndDrawArena(dt, time) {
     });
   });
 
+  if (typeof updateAndDrawArenaComboVfx === 'function') {
+    updateAndDrawArenaComboVfx(ctx, w, h, dt, time);
+  }
+
   // 傷害飄字
   for (let i = arenaState.effects.length - 1; i >= 0; i--) {
     const ef = arenaState.effects[i];
@@ -6023,6 +6098,7 @@ function updateAndDrawArena(dt, time) {
     ctx.fillText(ef.text, tx, ty);
     ctx.restore();
   }
+  ctx.restore();
 }
 
 
@@ -6418,8 +6494,9 @@ function updateAndDrawDeskDiorama(ctx, dt, time, nightNow) {
     ctx.textAlign = 'center';
     ctx.fillText(`👆 點擊領取 ${g.label}`, gx, gy + 42.5);
   }
-  // 5. 夜晚觀賞模式細緻螢火蟲漂浮光點
-  if (nightNow) {
+  // 5. 夜晚觀賞模式細緻螢火蟲漂浮光點（隨日夜插值平滑淡入淡出）
+  const deskNightMix = typeof nightFilterBlend === 'number' ? easeSmoothDayNight(nightFilterBlend) : (nightNow ? 1 : 0);
+  if (deskNightMix > 0.01) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < 9; i++) {
@@ -6427,14 +6504,14 @@ function updateAndDrawDeskDiorama(ctx, dt, time, nightNow) {
       const by = vh * (0.18 + ((i * 53) % 66) / 100);
       const fx = bx + Math.sin(time * (0.65 + (i % 3) * 0.2) + i * 1.3) * 18;
       const fy = by + Math.cos(time * (0.8 + (i % 4) * 0.15) + i * 0.9) * 12;
-      const pulse = 0.18 + 0.82 * Math.pow(0.5 + 0.5 * Math.sin(time * (1.3 + (i % 3) * 0.3) + i * 1.5), 2.1);
+      const pulse = (0.18 + 0.82 * Math.pow(0.5 + 0.5 * Math.sin(time * (1.3 + (i % 3) * 0.3) + i * 1.5), 2.1)) * deskNightMix;
       const g = ctx.createRadialGradient(fx, fy, 1, fx, fy, 12 + pulse * 8);
       g.addColorStop(0, `rgba(235, 255, 175, ${(pulse * 0.65).toFixed(3)})`);
       g.addColorStop(0.5, `rgba(205, 255, 130, ${(pulse * 0.28).toFixed(3)})`);
       g.addColorStop(1, 'rgba(205, 255, 130, 0)');
       ctx.fillStyle = g;
       ctx.beginPath(); ctx.arc(fx, fy, 12 + pulse * 8, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = `rgba(255, 255, 232, ${(0.4 + pulse * 0.6).toFixed(3)})`;
+      ctx.fillStyle = `rgba(255, 255, 232, ${((0.4 + 0.6 * (pulse / Math.max(0.01, deskNightMix))) * deskNightMix).toFixed(3)})`;
       ctx.beginPath(); ctx.arc(fx, fy, 1.3 + pulse * 0.9, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
@@ -6535,9 +6612,626 @@ function updateAndDrawYuyubunJoin(dt, time) {
 }
 
 
+/* 9.19 動物生態小劇場木偶戲台動畫繪製 */
+function drawTheaterBackdrop(ctx, w, h, backdrop, time) {
+  const sky = ctx.createLinearGradient(0, 0, 0, h * 0.76);
+  let groundTop = '#9AD979';
+  let groundBot = '#73BD57';
+
+  if (backdrop === 'sakura') {
+    sky.addColorStop(0, '#FFE0F0');
+    sky.addColorStop(1, '#FFF6DA');
+    groundTop = '#F8BBD0';
+    groundBot = '#E895B8';
+  } else if (backdrop === 'fire') {
+    sky.addColorStop(0, '#5A2218');
+    sky.addColorStop(1, '#F28B50');
+    groundTop = '#C26B4A';
+    groundBot = '#8E432C';
+  } else if (backdrop === 'water') {
+    sky.addColorStop(0, '#B3ECFF');
+    sky.addColorStop(1, '#E9FAFF');
+    groundTop = '#7CD4F2';
+    groundBot = '#4FB0D8';
+  } else if (backdrop === 'forest') {
+    sky.addColorStop(0, '#B9E9C2');
+    sky.addColorStop(1, '#EFFAE6');
+    groundTop = '#89C972';
+    groundBot = '#61A64D';
+  } else if (backdrop === 'night') {
+    sky.addColorStop(0, '#1D2254');
+    sky.addColorStop(1, '#4C3B7E');
+    groundTop = '#3B487A';
+    groundBot = '#283259';
+  } else if (backdrop === 'cave') {
+    sky.addColorStop(0, '#2B1F47');
+    sky.addColorStop(1, '#5B3E82');
+    groundTop = '#6A548E';
+    groundBot = '#483768';
+  } else if (backdrop === 'snow') {
+    sky.addColorStop(0, '#B8E0FF');
+    sky.addColorStop(1, '#F3FAFF');
+    groundTop = '#EBF7FF';
+    groundBot = '#C5E4FA';
+  } else {
+    sky.addColorStop(0, '#BEE9FF');
+    sky.addColorStop(1, '#FFF8DF');
+  }
+
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, w, h);
+
+  // 背景裝飾細節
+  if (backdrop === 'night' || backdrop === 'cave') {
+    for (let i = 0; i < 14; i++) {
+      const sx = w * (0.08 + ((i * 37) % 84) / 100);
+      const sy = h * (0.08 + ((i * 23) % 46) / 100);
+      const tw = 0.35 + 0.65 * Math.abs(Math.sin(time * 2.4 + i));
+      ctx.fillStyle = backdrop === 'cave' ? `rgba(220, 175, 255, ${tw})` : `rgba(255, 248, 180, ${tw})`;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 1.5 + (i % 2), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (backdrop === 'sakura') {
+    // 柔和櫻花樹枝剪影與飄落花瓣
+    ctx.fillStyle = 'rgba(255, 165, 200, 0.45)';
+    ctx.beginPath();
+    ctx.arc(w * 0.18, h * 0.18, 34, 0, Math.PI * 2);
+    ctx.arc(w * 0.84, h * 0.2, 30, 0, Math.PI * 2);
+    ctx.fill();
+    for (let i = 0; i < 8; i++) {
+      const px = (w * ((i * 0.17 + time * 0.08) % 1.1)) - w * 0.05;
+      const py = (h * ((i * 0.21 + time * 0.16) % 0.85));
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(time * 1.8 + i);
+      ctx.fillStyle = 'rgba(255, 170, 208, 0.85)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 4.5, 2.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  } else if (backdrop === 'snow') {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    for (let i = 0; i < 12; i++) {
+      const sx = (w * ((i * 0.13 + Math.sin(time + i) * 0.03) % 1 + 1) % 1);
+      const sy = h * ((i * 0.19 + time * 0.14) % 0.8);
+      ctx.beginPath();
+      ctx.arc(sx, sy, 2 + (i % 2), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    // 軟萌白雲
+    ctx.fillStyle = backdrop === 'fire' ? 'rgba(255, 210, 160, 0.22)' : 'rgba(255, 255, 255, 0.72)';
+    const drift = Math.sin(time * 0.45) * 8;
+    [
+      [w * 0.22 + drift, h * 0.2, 18],
+      [w * 0.76 - drift, h * 0.22, 16]
+    ].forEach(([cx, cy, r]) => {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.arc(cx - r * 0.75, cy + 4, r * 0.72, 0, Math.PI * 2);
+      ctx.arc(cx + r * 0.78, cy + 4, r * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+
+  // 後景丘陵
+  ctx.fillStyle = groundTop;
+  ctx.beginPath();
+  ctx.ellipse(w * 0.5, h * 0.82, w * 0.65, h * 0.22, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 木偶戲台木紋舞台地板
+  const stageY = h * 0.73;
+  const woodGrad = ctx.createLinearGradient(0, stageY, 0, h);
+  woodGrad.addColorStop(0, '#E9BA86');
+  woodGrad.addColorStop(0.2, '#D79E63');
+  woodGrad.addColorStop(1, '#AE743E');
+  ctx.fillStyle = woodGrad;
+  ctx.fillRect(0, stageY, w, h - stageY);
+
+  ctx.strokeStyle = 'rgba(92, 50, 22, 0.32)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, stageY);
+  ctx.lineTo(w, stageY);
+  ctx.stroke();
+
+  // 木板條紋
+  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = 'rgba(110, 62, 28, 0.2)';
+  for (let i = 1; i <= 5; i++) {
+    const x = (w / 6) * i;
+    ctx.beginPath();
+    ctx.moveTo(x, stageY);
+    ctx.lineTo(x + (x - w * 0.5) * 0.14, h);
+    ctx.stroke();
+  }
+
+  // 舞台頂端聚光燈柔光
+  const spot = ctx.createRadialGradient(w * 0.5, h * 0.52, 12, w * 0.5, h * 0.52, w * 0.42);
+  spot.addColorStop(0, 'rgba(255, 250, 220, 0.28)');
+  spot.addColorStop(1, 'rgba(255, 250, 220, 0)');
+  ctx.fillStyle = spot;
+  ctx.fillRect(0, 0, w, h);
+
+  // 左右可愛絨布戲台布幕
+  [0, 1].forEach(side => {
+    const isRight = side === 1;
+    ctx.save();
+    ctx.fillStyle = '#D94A5E';
+    ctx.strokeStyle = '#6E2632';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    if (!isRight) {
+      ctx.moveTo(0, 0);
+      ctx.lineTo(30, 0);
+      ctx.quadraticCurveTo(18, h * 0.42, 24, h * 0.78);
+      ctx.quadraticCurveTo(10, h * 0.85, 0, h * 0.88);
+    } else {
+      ctx.moveTo(w, 0);
+      ctx.lineTo(w - 30, 0);
+      ctx.quadraticCurveTo(w - 18, h * 0.42, w - 24, h * 0.78);
+      ctx.quadraticCurveTo(w - 10, h * 0.85, w, h * 0.88);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  });
+}
+
+function drawTheaterProp(ctx, prop, px, py, time, actTime) {
+  if (!prop || prop === 'none') return;
+  const pop = Math.min(1, actTime / 0.28);
+  const popEase = 0.5 + 0.5 * Math.sin(pop * Math.PI * 0.5);
+  ctx.save();
+  ctx.translate(px, py);
+  ctx.scale(popEase, popEase);
+  const outline = '#4A352F';
+  ctx.lineWidth = 2;
+  ctx.lineJoin = 'round';
+
+  if (prop === 'sunbeam') {
+    const alpha = 0.22 + 0.08 * Math.sin(time * 3);
+    ctx.fillStyle = `rgba(255, 236, 130, ${alpha})`;
+    ctx.beginPath();
+    ctx.moveTo(-42, -110);
+    ctx.lineTo(14, -110);
+    ctx.lineTo(44, 18);
+    ctx.lineTo(-44, 18);
+    ctx.closePath();
+    ctx.fill();
+  } else if (prop === 'mushroom_glow') {
+    const pulse = 0.4 + 0.35 * Math.sin(time * 6);
+    const g = ctx.createRadialGradient(0, -18, 4, 0, -18, 40);
+    g.addColorStop(0, `rgba(170, 255, 160, ${pulse})`);
+    g.addColorStop(1, 'rgba(170, 255, 160, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, -18, 40, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (prop === 'shadow_spot') {
+    ctx.fillStyle = 'rgba(42, 30, 56, 0.36)';
+    ctx.beginPath();
+    ctx.ellipse(-28, 12, 26 + Math.sin(time * 8) * 3, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (prop === 'truffle' || prop === 'roast_truffle') {
+    // 黑松露／香噴噴烤松露
+    ctx.fillStyle = prop === 'roast_truffle' ? '#7B4625' : '#4E372B';
+    ctx.strokeStyle = outline;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 14, 11, -0.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = prop === 'roast_truffle' ? '#FFD166' : '#8C624A';
+    ctx.beginPath();
+    ctx.arc(-4, -3, 2.4, 0, Math.PI * 2);
+    ctx.arc(4, 1, 2, 0, Math.PI * 2);
+    ctx.fill();
+    if (prop === 'roast_truffle') {
+      // 熱騰騰烤香氣白煙
+      for (let i = 0; i < 3; i++) {
+        const sy = -14 - ((time * 24 + i * 9) % 24);
+        const sx = -6 + i * 6 + Math.sin(time * 4 + i) * 3;
+        ctx.fillStyle = 'rgba(255, 252, 240, 0.78)';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else if (prop === 'fire_spark') {
+    for (let i = 0; i < 4; i++) {
+      const a = time * 4 + i * 1.5;
+      const fx = Math.cos(a) * (10 + i * 3);
+      const fy = -8 - Math.abs(Math.sin(a * 1.2)) * 16;
+      ctx.fillStyle = i % 2 === 0 ? '#FF6B35' : '#FFD166';
+      ctx.beginPath();
+      ctx.arc(fx, fy, 4.5 - i * 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (prop === 'acorn' || prop === 'giant_acorn') {
+    const s = prop === 'giant_acorn' ? 1.38 : 1;
+    ctx.scale(s, s);
+    ctx.fillStyle = '#C97B36';
+    ctx.strokeStyle = outline;
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 11, 13, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#6D4325';
+    ctx.beginPath();
+    ctx.ellipse(0, -7, 13, 6.5, 0, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, -13);
+    ctx.lineTo(2, -18);
+    ctx.stroke();
+  } else if (prop === 'mirror') {
+    // 可愛立鏡
+    ctx.fillStyle = '#E6A4B4';
+    ctx.strokeStyle = outline;
+    ctx.beginPath();
+    ctx.ellipse(0, -14, 15, 20, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#DCF4FF';
+    ctx.beginPath();
+    ctx.ellipse(0, -14, 11, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(-5, -22);
+    ctx.lineTo(3, -10);
+    ctx.stroke();
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, 6);
+    ctx.lineTo(0, 15);
+    ctx.moveTo(-9, 15);
+    ctx.lineTo(9, 15);
+    ctx.stroke();
+  } else if (prop === 'shell') {
+    ctx.fillStyle = '#FFB5C8';
+    ctx.strokeStyle = outline;
+    ctx.beginPath();
+    ctx.arc(0, 2, 14, Math.PI, 0);
+    ctx.lineTo(6, 12);
+    ctx.lineTo(-6, 12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (prop === 'pearl') {
+    const g = ctx.createRadialGradient(-3, -4, 1, 0, 0, 13);
+    g.addColorStop(0, '#FFFFFF');
+    g.addColorStop(0.6, '#FFE6F4');
+    g.addColorStop(1, '#B3E5FC');
+    ctx.fillStyle = g;
+    ctx.strokeStyle = outline;
+    ctx.beginPath();
+    ctx.arc(0, 0, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (prop === 'cake' || prop === 'strawberry') {
+    ctx.fillStyle = '#FFF1C9';
+    ctx.strokeStyle = outline;
+    ctx.beginPath();
+    ctx.roundRect(-14, -4, 28, 16, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.roundRect(-15, -7, 30, 7, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FF4D6D';
+    ctx.beginPath();
+    ctx.arc(0, -11, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (prop === 'crystal' || prop === 'gem') {
+    ctx.fillStyle = prop === 'gem' ? '#FF7EB6' : '#C79EFF';
+    ctx.strokeStyle = outline;
+    ctx.beginPath();
+    ctx.moveTo(0, -18);
+    ctx.lineTo(12, -2);
+    ctx.lineTo(7, 12);
+    ctx.lineTo(-7, 12);
+    ctx.lineTo(-12, -2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (prop === 'honey') {
+    ctx.fillStyle = '#F7B733';
+    ctx.strokeStyle = outline;
+    ctx.beginPath();
+    ctx.roundRect(-12, -8, 24, 21, 7);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FFE899';
+    ctx.beginPath();
+    ctx.roundRect(-13, -12, 26, 7, 3);
+    ctx.fill();
+    ctx.stroke();
+  } else if (prop === 'onsen_towel') {
+    ctx.fillStyle = '#FFFDF8';
+    ctx.strokeStyle = outline;
+    ctx.beginPath();
+    ctx.roundRect(-14, -6, 28, 13, 4);
+    ctx.fill();
+    ctx.stroke();
+  } else if (prop === 'bubble') {
+    ctx.fillStyle = 'rgba(170, 240, 255, 0.55)';
+    ctx.strokeStyle = '#6BC8E8';
+    ctx.beginPath();
+    ctx.arc(0, -6 + Math.sin(time * 3) * 4, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.beginPath();
+    ctx.arc(-5, -11 + Math.sin(time * 3) * 4, 3.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (prop === 'crown') {
+    ctx.fillStyle = '#FFD13B';
+    ctx.strokeStyle = outline;
+    ctx.beginPath();
+    ctx.moveTo(-13, 6);
+    ctx.lineTo(-15, -8);
+    ctx.lineTo(-5, -1);
+    ctx.lineTo(0, -11);
+    ctx.lineTo(5, -1);
+    ctx.lineTo(15, -8);
+    ctx.lineTo(13, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (prop === 'sakura' || prop === 'hearts' || prop === 'star' || prop === 'snowflake' || prop === 'lightning' || prop === 'cloud' || prop === 'leaf') {
+    const emojiMap = {
+      sakura: '🌸', hearts: '💕', star: '🌟',
+      snowflake: '❄️', lightning: '⚡', cloud: '☁️', leaf: '🌿'
+    };
+    ctx.font = '26px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(emojiMap[prop] || '✨', 0, Math.sin(time * 3.5) * 4);
+  }
+
+  ctx.restore();
+}
+
+function drawTheaterBubble(ctx, emoji, bx, by, time, actTime) {
+  if (!emoji) return;
+  const pop = Math.min(1, actTime / 0.22);
+  const scale = 0.65 + 0.35 * Math.sin(pop * Math.PI * 0.5);
+  const bob = Math.sin(time * 4.5) * 3.5;
+
+  ctx.save();
+  ctx.translate(bx, by + bob);
+  ctx.scale(scale, scale);
+
+  ctx.fillStyle = 'rgba(255, 253, 248, 0.96)';
+  ctx.strokeStyle = '#6E3426';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.roundRect(-20, -18, 40, 32, 14);
+  ctx.fill();
+  ctx.stroke();
+
+  // 小氣泡尾尖
+  ctx.fillStyle = '#FFFDF8';
+  ctx.beginPath();
+  ctx.moveTo(-8, 13);
+  ctx.lineTo(-14, 21);
+  ctx.lineTo(-1, 13);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.font = '19px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(emoji, 0, -1);
+  ctx.restore();
+}
+
+function updateAndDrawTheater(dt, time) {
+  if (!theaterCanvas || !theaterCtx) return;
+  const rect = theaterCanvas.getBoundingClientRect();
+  const w = rect.width || 336;
+  const h = rect.height || 222;
+  const ctx = theaterCtx;
+
+  const ts = typeof theaterState !== 'undefined' ? theaterState : null;
+  if (!ts || !ts.speciesId) return;
+
+  ts.actTime = (ts.actTime || 0) + dt;
+  const script = typeof getCreatureTheater === 'function' ? getCreatureTheater(ts.speciesId) : null;
+  const act = script && script.acts ? script.acts[ts.actIdx] || script.acts[0] : null;
+  const anim = act ? act.anim : 'hop_bounce';
+  const prop = act ? act.prop : 'none';
+  const bubble = act ? act.bubble : '✨';
+  const backdrop = script ? script.backdrop : 'meadow';
+
+  ctx.clearRect(0, 0, w, h);
+  drawTheaterBackdrop(ctx, w, h, backdrop, time);
+
+  // 角色位置與 Q 彈舞台動作計算
+  let actorX = w * 0.45;
+  let actorY = h * 0.62;
+  let rot = 0;
+  let sx = 1;
+  let sy = 1;
+  let facing = 1;
+  let extraOpts = { time, facing: 1, isShiny: !!ts.isShiny };
+
+  const t = ts.actTime;
+  if (anim === 'nap_sway') {
+    rot = Math.sin(t * 1.8) * 0.06;
+    sx = 1 + Math.sin(t * 2.1) * 0.03;
+    sy = 1 - Math.sin(t * 2.1) * 0.03;
+    extraOpts.specialAction = 'nap_sleep';
+  } else if (anim === 'glow_grow') {
+    const pulse = 1 + Math.sin(t * 5) * 0.07;
+    sx = pulse;
+    sy = pulse;
+    actorY -= Math.abs(Math.sin(t * 4.2)) * 8;
+    const g = ctx.createRadialGradient(actorX, actorY - 12, 8, actorX, actorY - 12, 62);
+    g.addColorStop(0, 'rgba(255, 250, 175, 0.58)');
+    g.addColorStop(1, 'rgba(255, 250, 175, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(actorX, actorY - 12, 62, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (anim === 'startle_spin') {
+    const cycle = t % 1.4;
+    if (cycle < 0.45) {
+      actorY -= Math.sin((cycle / 0.45) * Math.PI) * 28;
+      rot = (cycle / 0.45) * Math.PI * 2;
+    } else {
+      actorX += Math.sin(t * 24) * 3;
+    }
+    sx = 0.96;
+    sy = 1.06;
+  } else if (anim === 'inhale_puff') {
+    const swell = 0.5 + 0.5 * Math.sin(t * 3.4);
+    sx = 1 + swell * 0.14;
+    sy = 1 + swell * 0.08;
+    actorY += swell * 3;
+  } else if (anim === 'sneeze_fire') {
+    const phase = t % 1.3;
+    if (phase < 0.3) {
+      actorX -= 5 + Math.sin(t * 40) * 2.5;
+      rot = -0.14;
+    } else if (phase < 0.6) {
+      actorX += 14;
+      rot = 0.16;
+      sx = 1.12;
+      sy = 0.9;
+    }
+  } else if (anim === 'happy_munch') {
+    actorY -= Math.abs(Math.sin(t * 6.5)) * 9;
+    sx = 1 + Math.sin(t * 13) * 0.05;
+    sy = 1 - Math.sin(t * 13) * 0.05;
+    extraOpts.happyPet = true;
+  } else if (anim === 'cheek_stuff') {
+    actorY -= Math.abs(Math.sin(t * 5.2)) * 6;
+    sx = 1.14;
+    sy = 0.96;
+  } else if (anim === 'wobble_balance') {
+    rot = Math.sin(t * 5.5) * 0.24;
+    actorX += Math.sin(t * 5.5) * 8;
+  } else if (anim === 'tail_thumbsup') {
+    actorY -= Math.abs(Math.sin(t * 4)) * 12;
+    extraOpts.joinSmile = true;
+  } else if (anim === 'mirror_preen') {
+    rot = Math.sin(t * 2.6) * 0.08;
+    facing = 1;
+  } else if (anim === 'blush_puff') {
+    sx = 1.06 + Math.sin(t * 4) * 0.04;
+    sy = 0.96 - Math.sin(t * 4) * 0.04;
+    extraOpts.happyPet = true;
+  } else if (anim === 'twirl_hug') {
+    const cycle = t % 1.8;
+    if (cycle < 0.65) {
+      rot = Math.sin((cycle / 0.65) * Math.PI * 2) * 0.25;
+      facing = cycle < 0.32 ? -1 : 1;
+    }
+    const leap = Math.abs(Math.sin(t * 3.8));
+    actorY -= leap * 18;
+    sx = 1 + leap * 0.12;
+    sy = 1 + leap * 0.12;
+    extraOpts.joinSmile = true;
+  } else if (anim === 'shell_crack') {
+    actorY -= Math.abs(Math.sin(t * 8)) * 8;
+    rot = Math.sin(t * 8) * 0.1;
+  } else if (anim === 'sparkle_dazzle') {
+    actorY -= Math.abs(Math.sin(t * 3.5)) * 11;
+    rot = Math.sin(t * 3.5) * 0.12;
+    extraOpts.joinSmile = true;
+  } else if (anim === 'sleep_sneak') {
+    actorX += Math.sin(t * 2.2) * 18;
+    actorY -= Math.abs(Math.sin(t * 6)) * 5;
+  } else if (anim === 'swim_splash') {
+    actorY += Math.sin(t * 4.5) * 6;
+    rot = Math.sin(t * 4.5) * 0.12;
+  } else if (anim === 'curl_roll') {
+    rot = t * 4.2;
+    actorX += Math.sin(t * 2.5) * 14;
+    actorY -= Math.abs(Math.sin(t * 5)) * 8;
+  } else if (anim === 'dig_pop') {
+    const popY = Math.max(0, 26 - (t % 1.4) * 60);
+    actorY += popY;
+    actorY -= Math.abs(Math.sin(t * 4.5)) * 9;
+  } else if (anim === 'glide_soar') {
+    actorY -= 18 + Math.sin(t * 4.5) * 8;
+    actorX += Math.sin(t * 2.5) * 20;
+    rot = Math.cos(t * 2.5) * 0.12;
+  } else {
+    actorY -= Math.abs(Math.sin(t * 4.2)) * 12;
+  }
+
+  // 道具放在角色前方右側（陽光與影子放背景層）
+  if (prop === 'sunbeam' || prop === 'shadow_spot' || prop === 'mushroom_glow') {
+    drawTheaterProp(ctx, prop, actorX, actorY - 6, time, ts.actTime);
+  }
+
+  // 繪製舞台主角
+  ctx.save();
+  ctx.translate(actorX, actorY);
+  ctx.rotate(rot);
+  ctx.scale(sx, sy);
+  extraOpts.facing = facing;
+  drawPiggy(ctx, ts.speciesId, 0, 0, 1.72, extraOpts);
+
+  // 臉頰鼓鼓 / 害羞腮紅疊加
+  if (anim === 'cheek_stuff' || anim === 'wobble_balance') {
+    ctx.fillStyle = 'rgba(255, 195, 165, 0.85)';
+    ctx.strokeStyle = '#4A352F';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(16, 4, 10, 0, Math.PI * 2);
+    ctx.arc(-6, 5, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  if (anim === 'blush_puff') {
+    ctx.fillStyle = 'rgba(255, 110, 150, 0.52)';
+    ctx.beginPath();
+    ctx.ellipse(-6, 2, 9, 5.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(20, 2, 8.5, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // 前景道具
+  if (prop && prop !== 'none' && prop !== 'sunbeam' && prop !== 'shadow_spot' && prop !== 'mushroom_glow') {
+    drawTheaterProp(ctx, prop, w * 0.72, h * 0.67, time, ts.actTime);
+  }
+
+  // 頭頂可愛表情氣泡
+  drawTheaterBubble(ctx, bubble, actorX + 38, actorY - 62, time, ts.actTime);
+
+  // 飄浮星星／愛心粒子
+  if (anim === 'twirl_hug' || anim === 'sparkle_dazzle' || anim === 'glow_grow' || anim === 'blush_puff') {
+    for (let i = 0; i < 6; i++) {
+      const a = time * 1.8 + i * (Math.PI / 3);
+      const px = actorX + Math.cos(a) * (46 + (i % 2) * 14);
+      const py = actorY - 16 + Math.sin(a * 1.3) * 26;
+      ctx.font = '14px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(anim === 'blush_puff' ? '💕' : '✨', px, py);
+    }
+  }
+}
+
 function resizeCanvases() {
   const dpr = window.devicePixelRatio || 1;
-  [titleCanvas, mapCanvas, battleCanvas, ranchCanvas, pettingCanvas, raceCanvas, arenaCanvas, fishingCanvas, rhythmCanvas, yuyubunJoinCanvas].forEach(cvs => {
+  [titleCanvas, mapCanvas, battleCanvas, ranchCanvas, pettingCanvas, raceCanvas, arenaCanvas, fishingCanvas, rhythmCanvas, yuyubunJoinCanvas, theaterCanvas].forEach(cvs => {
     if (!cvs) return;
     const rect = cvs.getBoundingClientRect();
     if (rect.width > 0 && rect.height > 0) {

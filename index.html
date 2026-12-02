@@ -688,6 +688,8 @@
       padding: 8px 12px;
       width: min(210px, 54%);
       box-shadow: 0 6px 16px rgba(59, 46, 42, 0.1);
+      overflow: visible;
+      transition: transform 0.18s ease, box-shadow 0.25s ease, border-color 0.25s ease;
     }
 
     .fighter-card.enemy {
@@ -724,6 +726,7 @@
     }
 
     .battle-hp-track {
+      position: relative;
       width: 100%;
       height: 9px;
       background: #E8DFD3;
@@ -732,12 +735,33 @@
       margin-bottom: 4px;
     }
 
+    .battle-hp-trail {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      border-radius: 99px;
+      background: rgba(255, 130, 92, 0.62);
+      transition: width 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.14s, background-color 0.25s ease;
+      pointer-events: none;
+    }
+
+    .battle-hp-trail.heal-preview {
+      background: rgba(114, 229, 159, 0.85);
+      transition: width 0.16s ease-out;
+    }
+
     .battle-hp-fill {
+      position: relative;
+      z-index: 1;
       height: 100%;
       background: #55B874;
       border-radius: 99px;
-      transition: width 0.35s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.3s ease;
+      transition: width 0.34s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.3s ease;
     }
+
+    .battle-hp-fill.low { background: #E56343; }
+    .battle-hp-fill.mid { background: #F2B84B; }
 
     .fighter-sub {
       display: flex;
@@ -747,6 +771,95 @@
       font-size: 11px;
       font-weight: 700;
       color: var(--ink-muted);
+    }
+
+    .hp-num-anim {
+      display: inline-block;
+      transform-origin: left center;
+      transition: color 0.2s ease;
+    }
+
+    .hp-num-dmg {
+      color: #D93B1F;
+      animation: hpNumBounceDmg 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .hp-num-heal {
+      color: #2E9B54;
+      animation: hpNumBounceHeal 0.46s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .card-hit {
+      border-color: rgba(229, 99, 67, 0.75) !important;
+      animation: cardHitShake 0.36s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+    }
+
+    .card-heal {
+      border-color: rgba(85, 184, 116, 0.78) !important;
+      animation: cardHealGlow 0.52s ease-out;
+    }
+
+    .card-hp-delta {
+      position: absolute;
+      top: -11px;
+      right: 10px;
+      padding: 2px 7px;
+      border-radius: 99px;
+      font-size: 11px;
+      font-weight: 900;
+      line-height: 1.2;
+      pointer-events: none;
+      opacity: 0;
+      z-index: 4;
+      box-shadow: 0 3px 8px rgba(59, 46, 42, 0.18);
+    }
+
+    .card-hp-delta.dmg {
+      background: #FFF0EC;
+      color: #D93B1F;
+      border: 1px solid rgba(217, 59, 31, 0.38);
+      animation: hpDeltaFloat 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .card-hp-delta.heal {
+      background: #EAFBF0;
+      color: #248F4B;
+      border: 1px solid rgba(36, 143, 75, 0.38);
+      animation: hpDeltaFloat 0.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes hpNumBounceDmg {
+      0% { transform: scale(1); }
+      30% { transform: scale(1.24) translateY(-2px); }
+      65% { transform: scale(0.94); }
+      100% { transform: scale(1); }
+    }
+
+    @keyframes hpNumBounceHeal {
+      0% { transform: scale(1); }
+      35% { transform: scale(1.22) translateY(-2.5px); }
+      70% { transform: scale(0.97); }
+      100% { transform: scale(1); }
+    }
+
+    @keyframes cardHitShake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-5px) rotate(-0.8deg); }
+      45% { transform: translateX(4.5px) rotate(0.7deg); }
+      70% { transform: translateX(-3px); }
+    }
+
+    @keyframes cardHealGlow {
+      0% { box-shadow: 0 0 0 0 rgba(85, 184, 116, 0.55); transform: scale(1); }
+      45% { box-shadow: 0 0 0 7px rgba(85, 184, 116, 0.18); transform: scale(1.025); }
+      100% { box-shadow: 0 6px 16px rgba(59, 46, 42, 0.1); transform: scale(1); }
+    }
+
+    @keyframes hpDeltaFloat {
+      0% { opacity: 0; transform: translateY(8px) scale(0.72); }
+      20% { opacity: 1; transform: translateY(-2px) scale(1.12); }
+      72% { opacity: 1; transform: translateY(-10px) scale(1); }
+      100% { opacity: 0; transform: translateY(-18px) scale(0.94); }
     }
 
     .status-tag {
@@ -1070,6 +1183,362 @@
     .dex-card.locked {
       opacity: 0.6;
       background: var(--bg-soft);
+    }
+
+    .dex-card.clickable {
+      cursor: pointer;
+      transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+    }
+
+    .dex-card.clickable:hover {
+      border-color: rgba(217, 139, 43, 0.55);
+      box-shadow: 0 4px 12px rgba(74, 53, 47, 0.08);
+    }
+
+    .dex-card.clickable:active {
+      transform: scale(0.975);
+    }
+
+    .dex-card-cta-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 10.5px;
+      font-weight: 900;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #FFE4F0, #FFF3BD);
+      color: #8A2D56;
+      border: 1px solid rgba(226, 74, 135, 0.35);
+    }
+
+    /* === 圖鑑詳細資訊彈窗 & 動物生態小劇場 (v5.13) === */
+    .dex-detail-panel {
+      max-width: 376px;
+      max-height: 90%;
+      background: linear-gradient(180deg, #FFFDF8 0%, #FFF7EE 100%);
+      border: 2px solid #D49A2A;
+    }
+
+    .dex-detail-hero {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: linear-gradient(135deg, #FFF7E8 0%, #FFEFF7 100%);
+      border: 1.5px solid rgba(59, 46, 42, 0.12);
+      border-radius: 18px;
+      padding: 12px;
+    }
+
+    .dex-detail-portrait-wrap {
+      width: 88px;
+      height: 88px;
+      border-radius: 16px;
+      background: radial-gradient(circle at 50% 40%, #FFFFFF 0%, #FFEFF6 100%);
+      border: 1.5px solid rgba(59, 46, 42, 0.14);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .dex-detail-stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+
+    .dex-stat-cell {
+      background: #FFFFFF;
+      border: 1.5px solid rgba(59, 46, 42, 0.1);
+      border-radius: 12px;
+      padding: 6px 4px;
+      text-align: center;
+    }
+
+    .dex-stat-label {
+      font-size: 10px;
+      font-weight: 800;
+      color: var(--ink-muted);
+    }
+
+    .dex-stat-val {
+      font-size: 14px;
+      font-weight: 900;
+      color: var(--ink-main);
+    }
+
+    .dex-detail-lore-box {
+      background: #FFFFFF;
+      border: 1.5px solid rgba(59, 46, 42, 0.1);
+      border-radius: 14px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: var(--ink-main);
+    }
+
+    .dex-skill-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .dex-skill-chip {
+      font-size: 11px;
+      font-weight: 800;
+      padding: 4px 9px;
+      border-radius: 10px;
+      background: #FFF6E6;
+      border: 1px solid rgba(217, 139, 43, 0.35);
+      color: #6B3F00;
+    }
+
+    .theater-cta-btn {
+      width: 100%;
+      min-height: 48px;
+      padding: 10px 14px;
+      border-radius: 16px;
+      border: 2px solid #7A234B;
+      background: linear-gradient(135deg, #FF9EC6 0%, #FFD666 100%);
+      color: #5C1435;
+      font-size: 15px;
+      font-weight: 900;
+      box-shadow: 0 4px 0 #7A234B, 0 8px 16px rgba(226, 74, 135, 0.22);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .theater-cta-btn:active {
+      transform: translateY(2px) scale(0.97);
+      box-shadow: 0 2px 0 #7A234B;
+    }
+
+    .theater-locked-hint {
+      text-align: center;
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: rgba(59, 46, 42, 0.06);
+      border: 1.5px dashed rgba(59, 46, 42, 0.22);
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--ink-muted);
+    }
+
+    .dex-shiny-toggle-btn {
+      min-height: 32px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1.5px solid #D98B2B;
+      background: #FFF9E0;
+      color: #7D4B00;
+      font-size: 11px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+
+    .dex-shiny-toggle-btn.active {
+      background: linear-gradient(135deg, #FFE066, #FFADDC);
+      color: #5D1537;
+      border-color: #9C2F66;
+    }
+
+    /* 動物生態小劇場：立體繪本／迷你木偶戲台 */
+    .theater-panel {
+      max-width: 382px;
+      max-height: 92%;
+      border: 3px solid #6E3426;
+      border-radius: 24px;
+      background: linear-gradient(180deg, #FFF3E2 0%, #FFEBD6 100%);
+      box-shadow: 0 18px 40px rgba(40, 18, 12, 0.38);
+      overflow: hidden;
+    }
+
+    .theater-stage-header {
+      background: repeating-linear-gradient(
+        90deg,
+        #E05263 0px,
+        #E05263 18px,
+        #FF91A4 18px,
+        #FF91A4 36px
+      );
+      border-bottom: 3px solid #6E3426;
+      padding: 10px 14px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      position: relative;
+    }
+
+    .theater-stage-header::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -8px;
+      height: 10px;
+      background: radial-gradient(circle at 10px 0, #FFF3E2 7px, transparent 8px);
+      background-size: 20px 10px;
+      pointer-events: none;
+    }
+
+    .theater-marquee-badge {
+      background: rgba(255, 250, 232, 0.96);
+      border: 2px solid #6E3426;
+      border-radius: 14px;
+      padding: 4px 10px;
+      box-shadow: 0 2px 0 rgba(110, 52, 38, 0.28);
+      min-width: 0;
+      flex: 1;
+    }
+
+    .theater-puppet-stage {
+      position: relative;
+      width: 100%;
+      height: 222px;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 3px solid #7C442B;
+      background: #FFF9EE;
+      box-shadow: inset 0 0 18px rgba(74, 40, 22, 0.16), 0 5px 0 #C49368;
+    }
+
+    #theater-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .theater-act-pill-bar {
+      position: absolute;
+      top: 8px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+
+    .theater-act-badge {
+      background: rgba(59, 46, 42, 0.84);
+      color: #FFFDF8;
+      font-size: 11px;
+      font-weight: 900;
+      padding: 3px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 240, 200, 0.45);
+    }
+
+    .theater-act-dots {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      background: rgba(255, 253, 248, 0.85);
+      padding: 4px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(59, 46, 42, 0.16);
+    }
+
+    .theater-act-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: rgba(59, 46, 42, 0.22);
+      transition: transform 0.2s ease, background 0.2s ease;
+    }
+
+    .theater-act-dot.active {
+      background: #E24A87;
+      transform: scale(1.25);
+    }
+
+    .theater-act-dot.done {
+      background: #F4A938;
+    }
+
+    .theater-dialogue-box {
+      background: #FFFDF9;
+      border: 2px solid #8A5336;
+      border-radius: 18px;
+      padding: 12px 14px;
+      min-height: 82px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 4px;
+      box-shadow: 0 3px 0 rgba(138, 83, 54, 0.16);
+    }
+
+    .theater-dialogue-speaker {
+      font-size: 11.5px;
+      font-weight: 900;
+      color: #B5436B;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .theater-dialogue-text {
+      font-size: 14px;
+      font-weight: 800;
+      line-height: 1.55;
+      color: var(--ink-main);
+    }
+
+    .theater-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .theater-auto-btn {
+      min-height: 46px;
+      padding: 0 12px;
+      border-radius: 14px;
+      border: 2px solid rgba(59, 46, 42, 0.24);
+      background: #FFFFFF;
+      color: var(--ink-main);
+      font-size: 12.5px;
+      font-weight: 900;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 0.12s ease;
+    }
+
+    .theater-auto-btn.active {
+      background: #E6F7EB;
+      border-color: #3D9B5D;
+      color: #1F6338;
+    }
+
+    .theater-auto-btn:active {
+      transform: scale(0.95);
+    }
+
+    .theater-next-btn {
+      flex: 1;
+      min-height: 46px;
+      padding: 0 14px;
+      border-radius: 14px;
+      border: 2px solid #6E3426;
+      background: linear-gradient(180deg, #FFE07A 0%, #FFB84C 100%);
+      color: #4D2500;
+      font-size: 14.5px;
+      font-weight: 900;
+      box-shadow: 0 3px 0 #6E3426;
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .theater-next-btn:active {
+      transform: translateY(2px) scale(0.96);
+      box-shadow: 0 1px 0 #6E3426;
     }
 
     .flash-overlay {
@@ -2680,13 +3149,16 @@
     }
 
     .arena-mini-card {
+      position: relative;
       background: rgba(255, 253, 248, 0.92);
       border: 1.5px solid rgba(59, 46, 42, 0.16);
       border-radius: 12px;
       padding: 5px 8px;
       font-size: 11px;
       font-weight: 800;
+      overflow: visible;
       box-shadow: 0 3px 10px rgba(59, 46, 42, 0.10);
+      transition: transform 0.18s ease, border-color 0.25s ease, box-shadow 0.25s ease;
     }
 
     .arena-mini-card.active-turn {
@@ -3253,31 +3725,35 @@
           <canvas id="battle-canvas"></canvas>
 
           <!-- 敵方資訊卡 -->
-          <div class="fighter-card enemy">
+          <div class="fighter-card enemy" id="enemy-fighter-card">
+            <span class="card-hp-delta" id="enemy-hp-delta"></span>
             <div class="fighter-header">
               <span class="fighter-name" id="enemy-name">野生辣椒豬</span>
               <span class="fighter-meta tabular-nums" id="enemy-meta">火 · Lv.3</span>
             </div>
             <div class="battle-hp-track">
+              <div class="battle-hp-trail" id="enemy-hp-trail" style="width:100%;"></div>
               <div class="battle-hp-fill" id="enemy-hp-bar" style="width:100%;"></div>
             </div>
             <div class="fighter-sub">
-              <span class="tabular-nums" id="enemy-hp-text">HP 44/44</span>
+              <span class="tabular-nums hp-num-anim" id="enemy-hp-text">HP 44/44</span>
               <span id="enemy-status-slot"></span>
             </div>
           </div>
 
           <!-- 我方資訊卡 -->
-          <div class="fighter-card player">
+          <div class="fighter-card player" id="player-fighter-card">
+            <span class="card-hp-delta" id="player-hp-delta"></span>
             <div class="fighter-header">
               <span class="fighter-name" id="player-name">蘑菇豬</span>
               <span class="fighter-meta tabular-nums" id="player-meta">草 · Lv.3</span>
             </div>
             <div class="battle-hp-track">
+              <div class="battle-hp-trail" id="player-hp-trail" style="width:100%;"></div>
               <div class="battle-hp-fill" id="player-hp-bar" style="width:100%;"></div>
             </div>
             <div class="fighter-sub">
-              <span class="tabular-nums" id="player-hp-text">HP 48/48</span>
+              <span class="tabular-nums hp-num-anim" id="player-hp-text">HP 48/48</span>
               <span id="player-status-slot"></span>
             </div>
           </div>
@@ -3450,6 +3926,92 @@
             <button class="sheet-close" id="btn-close-dex" type="button" aria-label="關閉圖鑑視窗">✕</button>
           </div>
           <div class="sheet-body" id="dex-list"></div>
+        </div>
+      </div>
+
+      <!-- 圖鑑夥伴詳細資訊彈窗 (v5.13) -->
+      <div class="modal-backdrop center hidden" id="dex-detail-modal">
+        <div class="sheet-panel dex-detail-panel">
+          <div class="sheet-header" style="background:linear-gradient(135deg,#FFF4D6,#FFE2EE);">
+            <h2 class="sheet-title" id="dex-detail-header-title">📖 夥伴圖鑑檔案</h2>
+            <button class="sheet-close" id="btn-close-dex-detail" type="button" aria-label="關閉夥伴詳細視窗">✕</button>
+          </div>
+          <div class="sheet-body" id="dex-detail-body">
+            <div class="dex-detail-hero">
+              <div class="dex-detail-portrait-wrap">
+                <canvas id="dex-detail-canvas" width="80" height="80" style="width:80px;height:80px;"></canvas>
+              </div>
+              <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <span id="dex-detail-no" class="tabular-nums" style="font-size:12px;font-weight:900;color:var(--ink-muted);">#001</span>
+                  <span id="dex-detail-name" style="font-size:17px;font-weight:900;color:var(--ink-main);">蘑菇豬</span>
+                </div>
+                <div id="dex-detail-badges" style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;"></div>
+                <div style="display:flex;align-items:center;gap:6px;margin-top:2px;flex-wrap:wrap;">
+                  <span id="dex-detail-status" style="font-size:11.5px;font-weight:900;color:#2D7A47;">★ 已收服</span>
+                  <button class="dex-shiny-toggle-btn hidden" id="btn-dex-detail-shiny" type="button">✨ 切換閃光造型</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="dex-detail-stats tabular-nums" id="dex-detail-stats"></div>
+
+            <div class="dex-detail-lore-box">
+              <div style="font-size:11px;font-weight:900;color:#9C5C1A;margin-bottom:3px;">🌿 生態與出沒地</div>
+              <div id="dex-detail-habitat" style="font-size:12px;color:var(--ink-muted);margin-bottom:8px;"></div>
+              <div style="font-size:11px;font-weight:900;color:#9C5C1A;margin-bottom:3px;">📜 圖鑑小百科</div>
+              <div id="dex-detail-lore"></div>
+            </div>
+
+            <div>
+              <div style="font-size:11.5px;font-weight:900;color:var(--ink-muted);margin-bottom:5px;">✨ 代表招式</div>
+              <div class="dex-skill-chips" id="dex-detail-skills"></div>
+            </div>
+
+            <div id="dex-detail-theater-action">
+              <button class="theater-cta-btn" id="btn-open-theater" type="button">🎭 觀看小劇場</button>
+              <div class="theater-locked-hint hidden" id="dex-detail-theater-locked">🔒 收服這隻夥伴後即可解鎖【💬 動物生態小劇場】！</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 動物生態小劇場・迷你立體木偶戲台 (v5.13) -->
+      <div class="modal-backdrop center hidden" id="theater-modal">
+        <div class="sheet-panel theater-panel">
+          <div class="theater-stage-header">
+            <div class="theater-marquee-badge">
+              <div style="font-size:10.5px;font-weight:900;color:#9E3156;line-height:1.1;">💬 動物生態小劇場</div>
+              <div id="theater-title" style="font-size:14.5px;font-weight:900;color:#4A261B;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">陽光下的小蘑菇驚魂記</div>
+            </div>
+            <button class="sheet-close" id="btn-close-theater" type="button" aria-label="關閉動物小劇場" style="background:#FFFDF8;border:2px solid #6E3426;">✕</button>
+          </div>
+          <div class="sheet-body" style="padding-top:14px;gap:10px;">
+            <div class="theater-puppet-stage">
+              <canvas id="theater-canvas"></canvas>
+              <div class="theater-act-pill-bar">
+                <span class="theater-act-badge" id="theater-act-badge">第 1 / 3 幕</span>
+                <div class="theater-act-dots" id="theater-act-dots">
+                  <span class="theater-act-dot active"></span>
+                  <span class="theater-act-dot"></span>
+                  <span class="theater-act-dot"></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="theater-dialogue-box">
+              <div class="theater-dialogue-speaker">
+                <span id="theater-speaker-name">蘑菇豬 (#001)</span>
+                <span id="theater-act-mood" style="font-size:12px;">🎬 開演中</span>
+              </div>
+              <div class="theater-dialogue-text" id="theater-dialogue-text">在暖呼呼的陽光下打瞌睡……</div>
+            </div>
+
+            <div class="theater-controls">
+              <button class="theater-auto-btn" id="btn-theater-auto" type="button">⏯️ 自動播放：關</button>
+              <button class="theater-next-btn" id="btn-theater-next" type="button">下一幕 ▶</button>
+            </div>
+          </div>
         </div>
       </div>
 

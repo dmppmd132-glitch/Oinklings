@@ -2383,4 +2383,529 @@ const CUSTOM_GYM_CHALLENGER_NAMES = [
   '踢館天才・小翔', '星夜挑戰者・蕾娜', '秘境旅人・凱爾', '甜點師傅・米娜', '極光獵人・洛伊'
 ];
 
+/* =========================================================================
+   11. v5.13~v5.14 圖鑑「💬 動物生態小劇場」53 隻全物種三幕式可愛劇本庫（陣列版）
+   ========================================================================= */
+const THEATER_AUDIO_RHYTHMS = {
+  nap:     { cue: 'nap',     pattern: '輕柔搖籃雙音（緩拍 220ms）', wave: 'sine',     tempoMs: 220, notes: [392, 330], durations: [0.18, 0.24], vol: 0.045 },
+  sparkle: { cue: 'sparkle', pattern: '亮晶晶上升三連音（100ms）', wave: 'triangle', tempoMs: 100, notes: [784, 1046.5, 1318.5], durations: [0.08, 0.09, 0.18], vol: 0.075 },
+  startle: { cue: 'startle', pattern: '驚嚇跳音雙拍（85ms）',      wave: 'triangle', tempoMs: 85,  notes: [520, 960], durations: [0.07, 0.12], vol: 0.08 },
+  inhale:  { cue: 'inhale',  pattern: '深呼吸滑升長音（240ms）',   wave: 'sine',     tempoMs: 240, notes: [240, 390], durations: [0.14, 0.18], vol: 0.06 },
+  sneeze:  { cue: 'sneeze',  pattern: '哈啾噴火急促反轉（70ms）', wave: 'sawtooth', tempoMs: 70,  notes: [680, 220], durations: [0.06, 0.16], vol: 0.055 },
+  munch:   { cue: 'munch',   pattern: '卡滋卡滋輕快咀嚼（110ms）', wave: 'triangle', tempoMs: 110, notes: [440, 520, 659], durations: [0.06, 0.07, 0.1], vol: 0.07 },
+  boing:   { cue: 'boing',   pattern: 'Q彈跳躍滑音（130ms）',      wave: 'sine',     tempoMs: 130, notes: [280, 560], durations: [0.08, 0.14], vol: 0.08 },
+  blush:   { cue: 'blush',   pattern: '害羞心動雙音（115ms）',    wave: 'sine',     tempoMs: 115, notes: [659, 880], durations: [0.09, 0.15], vol: 0.07 },
+  cheer:   { cue: 'cheer',   pattern: '謝幕歡呼大三和弦（95ms）',  wave: 'triangle', tempoMs: 95,  notes: [523.25, 659.25, 783.99, 1046.5], durations: [0.08, 0.08, 0.1, 0.18], vol: 0.085 },
+  splash:  { cue: 'splash',  pattern: '水花波紋雙音（95ms）',      wave: 'sine',     tempoMs: 95,  notes: [290, 430], durations: [0.08, 0.11], vol: 0.075 },
+  zap:     { cue: 'zap',     pattern: '電光劈啪脈衝（75ms）',      wave: 'square',   tempoMs: 75,  notes: [780, 1180, 980], durations: [0.05, 0.06, 0.09], vol: 0.05 },
+  purr:    { cue: 'purr',    pattern: '溫暖呼嚕低鳴（170ms）',    wave: 'triangle', tempoMs: 170, notes: [210, 250], durations: [0.14, 0.16], vol: 0.06 },
+  oink:    { cue: 'oink',    pattern: '可愛噗噗雙哼聲（125ms）',  wave: 'triangle', tempoMs: 125, notes: [195, 245], durations: [0.09, 0.1], vol: 0.07 }
+};
+
+const OINK_THEATERS = [
+  {
+    id: 'mushroom', speciesId: 'mushroom', dexNo: '#001', name: '蘑菇豬',
+    title: '陽光下的小蘑菇驚魂記', backdrop: 'meadow',
+    acts: [
+      { text: '在暖呼呼的陽光下瞇起眼睛打瞌睡，小耳朵也跟著輕輕晃動。', anim: 'nap_sway', prop: 'sunbeam', bubble: '💤', sfx: 'nap', audioRhythm: THEATER_AUDIO_RHYTHMS.nap },
+      { text: '頭頂的小蘑菇突然發出柔和微光，「啵！」地長大了一點！', anim: 'glow_grow', prop: 'mushroom_glow', bubble: '✨', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle },
+      { text: '自己被頭頂變大的影子嚇了一跳，急忙在原地轉起圈圈來！', anim: 'startle_spin', prop: 'shadow_spot', bubble: '❗', sfx: 'startle', audioRhythm: THEATER_AUDIO_RHYTHMS.startle }
+    ]
+  },
+  {
+    id: 'mushroom_king', speciesId: 'mushroom_king', dexNo: '#002', name: '菇王豬',
+    title: '森之王冠的午睡禮儀', backdrop: 'forest',
+    acts: [
+      { text: '挺直腰桿想展現王者風範，結果午風一吹眼皮又慢慢垂下來。', anim: 'nap_sway', prop: 'crown', bubble: '💤', sfx: 'nap', audioRhythm: THEATER_AUDIO_RHYTHMS.nap },
+      { text: '頭頂大蘑菇散發出金色胞子，把旁邊的小草照得像魔法花園！', anim: 'glow_grow', prop: 'mushroom_glow', bubble: '✨', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle },
+      { text: '發現訓練師正笑著看牠，立刻咳一聲戴正王冠比出帥氣姿勢！', anim: 'tail_thumbsup', prop: 'crown', bubble: '👑', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'chili', speciesId: 'chili', dexNo: '#003', name: '辣椒豬',
+    title: '鼻孔癢癢的烤松露奇蹟', backdrop: 'meadow',
+    acts: [
+      { text: '覺得鼻孔癢癢的，鼓起臉頰深深吸了一大口新鮮空氣……', anim: 'inhale_puff', prop: 'truffle', bubble: '😤', sfx: 'inhale', audioRhythm: THEATER_AUDIO_RHYTHMS.inhale },
+      { text: '「哈啾！」響亮地噴出一團橘紅色的可愛小火苗！', anim: 'sneeze_fire', prop: 'fire_spark', bubble: '🔥', sfx: 'sneeze', audioRhythm: THEATER_AUDIO_RHYTHMS.sneeze },
+      { text: '剛好把眼前的野生松露烤得香噴噴，開心地搖著尾巴大口吃掉！', anim: 'happy_munch', prop: 'roast_truffle', bubble: '😋', sfx: 'munch', audioRhythm: THEATER_AUDIO_RHYTHMS.munch }
+    ]
+  },
+  {
+    id: 'lava_boar', speciesId: 'lava_boar', dexNo: '#004', name: '熔岩野豬',
+    title: '鐵板烤果實主廚秀', backdrop: 'fire',
+    acts: [
+      { text: '把撿來的香甜果實排成一排，背脊上的熔岩開始微微發熱。', anim: 'inhale_puff', prop: 'roast_truffle', bubble: '🔥', sfx: 'inhale', audioRhythm: THEATER_AUDIO_RHYTHMS.inhale },
+      { text: '帥氣甩動火焰尾巴「轟！」地一聲點亮天然烤盤！', anim: 'sneeze_fire', prop: 'fire_spark', bubble: '✨', sfx: 'sneeze', audioRhythm: THEATER_AUDIO_RHYTHMS.sneeze },
+      { text: '趁熱咬下一口焦糖果實，幸福得整張豬臉都笑成了小太陽！', anim: 'happy_munch', prop: 'roast_truffle', bubble: '😋', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'bubble', speciesId: 'bubble', dexNo: '#005', name: '泡泡豬',
+    title: '不會破的七彩大泡泡', backdrop: 'water',
+    acts: [
+      { text: '鼓起水嫩嫩的臉頰，小心翼翼吹出一顆晶瑩剔透的大泡泡。', anim: 'inhale_puff', prop: 'bubble', bubble: '🫧', sfx: 'splash', audioRhythm: THEATER_AUDIO_RHYTHMS.splash },
+      { text: '輕輕用豬鼻尖頂了一下，大泡泡竟然彈起高度把牠自己包進去！', anim: 'hop_bounce', prop: 'bubble', bubble: '❗', sfx: 'boing', audioRhythm: THEATER_AUDIO_RHYTHMS.boing },
+      { text: '在泡泡裡開心地像太空漫步一樣飄浮轉圈，還朝外面揮揮小蹄！', anim: 'swim_splash', prop: 'bubble', bubble: '💕', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle }
+    ]
+  },
+  {
+    id: 'wave_pig', speciesId: 'wave_pig', dexNo: '#006', name: '海浪豬',
+    title: '小水池的浪花紳士', backdrop: 'water',
+    acts: [
+      { text: '用三叉水冠把湖面當成鏡子，優雅地梳理著浪花般的鬃毛。', anim: 'mirror_preen', prop: 'mirror', bubble: '💧', sfx: 'splash', audioRhythm: THEATER_AUDIO_RHYTHMS.splash },
+      { text: '突然看見一隻小泡泡飄過來，忍不住帥氣地踏起微型衝浪步！', anim: 'swim_splash', prop: 'bubble', bubble: '🌊', sfx: 'boing', audioRhythm: THEATER_AUDIO_RHYTHMS.boing },
+      { text: '落水後完美定格還灑出一道小彩虹，得意地眨了眨閃亮雙眼！', anim: 'sparkle_dazzle', prop: 'pearl', bubble: '✨', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'cloud', speciesId: 'cloud', dexNo: '#007', name: '綿雲豬',
+    title: '軟綿綿雲朵舒芙蕾', backdrop: 'meadow',
+    acts: [
+      { text: '蜷縮在草地上打滾，看起來簡直就像一顆剛出爐的雲朵棉花糖。', anim: 'nap_sway', prop: 'cloud', bubble: '💤', sfx: 'nap', audioRhythm: THEATER_AUDIO_RHYTHMS.nap },
+      { text: '搖晃閃電小尾巴時「啪滋！」冒出小火花，整團蓬毛膨脹兩倍！', anim: 'glow_grow', prop: 'lightning', bubble: '⚡', sfx: 'zap', audioRhythm: THEATER_AUDIO_RHYTHMS.zap },
+      { text: '像熱氣球一樣輕飄飄離地三公分，開心地在空中彈來彈去！', anim: 'hop_bounce', prop: 'cloud', bubble: '🎵', sfx: 'boing', audioRhythm: THEATER_AUDIO_RHYTHMS.boing }
+    ]
+  },
+  {
+    id: 'thunder_cloud', speciesId: 'thunder_cloud', dexNo: '#008', name: '雷雲豬',
+    title: '金色雷電的空中芭蕾', backdrop: 'night',
+    acts: [
+      { text: '雙角上的金色小電弧劈啪作響，像是在為夜晚演奏前奏曲。', anim: 'inhale_puff', prop: 'lightning', bubble: '⚡', sfx: 'zap', audioRhythm: THEATER_AUDIO_RHYTHMS.zap },
+      { text: '隨著節拍轉出華麗一圈，身後畫出閃耀金光的閃電小愛心！', anim: 'sparkle_dazzle', prop: 'star', bubble: '✨', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle },
+      { text: '放電過頭把自己炸成圓滾滾的大毛球，害羞地甩甩頭笑出聲！', anim: 'blush_puff', prop: 'cloud', bubble: '💕', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'truffle', speciesId: 'truffle', dexNo: '#009', name: '松露豬',
+    title: '松露獵人的黃金鼻子', backdrop: 'forest',
+    acts: [
+      { text: '把圓圓豬鼻貼近落葉堆「嗅嗅嗅」，尾巴像天線一樣筆直豎起！', anim: 'inhale_puff', prop: 'leaf', bubble: '👃', sfx: 'oink', audioRhythm: THEATER_AUDIO_RHYTHMS.oink },
+      { text: '「找到了！」前蹄飛快刨開鬆軟泥土，挖出一顆超香黑松露！', anim: 'dig_pop', prop: 'truffle', bubble: '❗', sfx: 'boing', audioRhythm: THEATER_AUDIO_RHYTHMS.boing },
+      { text: '捨不得自己獨吞，小心地把松露推到訓練師腳邊獻寶撒嬌！', anim: 'happy_munch', prop: 'truffle', bubble: '💕', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'crystal', speciesId: 'crystal', dexNo: '#010', name: '水晶豬',
+    title: '鏡子前的水晶閃亮亮', backdrop: 'cave',
+    acts: [
+      { text: '在水晶洞窟發現一面閃亮冰鏡，好奇地湊近想看看背後的紫水晶。', anim: 'mirror_preen', prop: 'mirror', bubble: '💎', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle },
+      { text: '洞頂微光照到背脊結晶，瞬間折射出七彩光束直接閃到自己眼睛！', anim: 'startle_spin', prop: 'crystal', bubble: '❗', sfx: 'startle', audioRhythm: THEATER_AUDIO_RHYTHMS.startle },
+      { text: '瞇起眼睛甩甩小頭後，發現這樣超酷又立刻擺出閃耀偶像姿勢！', anim: 'sparkle_dazzle', prop: 'crystal', bubble: '✨', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'onsenpig', speciesId: 'onsenpig', dexNo: '#011', name: '溫泉蛋豬',
+    title: '頭頂毛巾不能掉大作戰', backdrop: 'water',
+    acts: [
+      { text: '舒舒服服泡進暖呼呼泉水裡，頭頂的小毛巾摺得方方正正。', anim: 'nap_sway', prop: 'onsen_towel', bubble: '💤', sfx: 'nap', audioRhythm: THEATER_AUDIO_RHYTHMS.nap },
+      { text: '打了個好大的哈欠，毛巾晃呀晃眼看就要滑進溫泉池裡了！', anim: 'wobble_balance', prop: 'onsen_towel', bubble: '❗', sfx: 'startle', audioRhythm: THEATER_AUDIO_RHYTHMS.startle },
+      { text: '千鈞一髮用鼻子頂了兩下接回頭頂，滿意地呼出幸福白煙！', anim: 'tail_thumbsup', prop: 'onsen_towel', bubble: '👍', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'sulfboar', speciesId: 'sulfboar', dexNo: '#012', name: '硫磺野豬',
+    title: '外冷內熱的溫泉按摩師', backdrop: 'fire',
+    acts: [
+      { text: '雙手抱胸站在一旁裝酷，鼻孔卻忍不住冒出兩朵小煙圈。', anim: 'inhale_puff', prop: 'fire_spark', bubble: '😤', sfx: 'oink', audioRhythm: THEATER_AUDIO_RHYTHMS.oink },
+      { text: '看到路過的小夥伴腳痠了，偷偷幫忙把溫泉石踩得暖呼呼的。', anim: 'dig_pop', prop: 'truffle', bubble: '♨️', sfx: 'boing', audioRhythm: THEATER_AUDIO_RHYTHMS.boing },
+      { text: '被道謝時耳朵瞬間紅透，扭過頭去嘴角卻偷偷揚起微笑！', anim: 'blush_puff', prop: 'hearts', bubble: '💕', sfx: 'blush', audioRhythm: THEATER_AUDIO_RHYTHMS.blush }
+    ]
+  },
+  {
+    id: 'magmapig', speciesId: 'magmapig', dexNo: '#013', name: '岩漿史萊姆豬',
+    title: 'Q彈果凍的熔岩泡泡浴', backdrop: 'fire',
+    acts: [
+      { text: '半透明的橘紅身體跟著節奏一彈一彈，肚子裡的氣泡噗通冒泡！', anim: 'hop_bounce', prop: 'fire_spark', bubble: '🫧', sfx: 'boing', audioRhythm: THEATER_AUDIO_RHYTHMS.boing },
+      { text: '故意鼓起全身「咻！」地噴出亮晶晶的小火球雜耍給大家看。', anim: 'sneeze_fire', prop: 'fire_spark', bubble: '🔥', sfx: 'sneeze', audioRhythm: THEATER_AUDIO_RHYTHMS.sneeze },
+      { text: '雜耍成功後融化成一攤暖呼呼小布丁，朝訓練師比出愛心！', anim: 'blush_puff', prop: 'hearts', bubble: '💕', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'steamhog', speciesId: 'steamhog', dexNo: '#014', name: '蒸氣巨豬',
+    title: '茶壺汽笛的湯屋交響曲', backdrop: 'water',
+    acts: [
+      { text: '背上的兩個茶壺蒸氣閥「咕嘟咕嘟」開始燒開暖暖溫泉水。', anim: 'inhale_puff', prop: 'onsen_towel', bubble: '♨️', sfx: 'inhale', audioRhythm: THEATER_AUDIO_RHYTHMS.inhale },
+      { text: '時間一到「嗚——噗！」吹出超宏亮又帶點音律的蒸氣汽笛！', anim: 'sneeze_fire', prop: 'cloud', bubble: '🎵', sfx: 'sneeze', audioRhythm: THEATER_AUDIO_RHYTHMS.sneeze },
+      { text: '白霧散去後頂著大浴巾得意晃頭，宣布今日湯屋正式開張！', anim: 'tail_thumbsup', prop: 'onsen_towel', bubble: '👍', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'acornrel', speciesId: 'acornrel', dexNo: '#015', name: '橡果松鼠',
+    title: '臉頰鼓鼓的超大橡果危機', backdrop: 'forest',
+    acts: [
+      { text: '努力把一顆比自己臉還大的橡果一點一點塞進嘴巴！', anim: 'cheek_stuff', prop: 'giant_acorn', bubble: '🌰', sfx: 'boing', audioRhythm: THEATER_AUDIO_RHYTHMS.boing },
+      { text: '臉頰鼓得像兩顆大氣球，重心太重差點往前翻跟斗！', anim: 'wobble_balance', prop: 'acorn', bubble: '❗', sfx: 'startle', audioRhythm: THEATER_AUDIO_RHYTHMS.startle },
+      { text: '用蓬鬆大尾巴穩穩撐住地板，回頭得意地比了個讚！', anim: 'tail_thumbsup', prop: 'acorn', bubble: '👍', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'flufflord', speciesId: 'flufflord', dexNo: '#016', name: '蓬尾大將軍',
+    title: '蓬尾大將軍的威風午茶', backdrop: 'forest',
+    acts: [
+      { text: '頭戴翠綠樹葉盔甲，帥氣地巡視橡果森林的每一棵大樹。', anim: 'mirror_preen', prop: 'leaf', bubble: '🌿', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle },
+      { text: '一陣風吹來差點把頭盔吹歪，急忙抓緊大尾巴保持平衡！', anim: 'wobble_balance', prop: 'acorn', bubble: '❗', sfx: 'startle', audioRhythm: THEATER_AUDIO_RHYTHMS.startle },
+      { text: '從披風暗袋掏出備用小點心，大方地分一半給身邊的夥伴！', anim: 'tail_thumbsup', prop: 'acorn', bubble: '💕', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'dandebun', speciesId: 'dandebun', dexNo: '#017', name: '蒲公英兔',
+    title: '蒲公英隨風飄飄旅行', backdrop: 'meadow',
+    acts: [
+      { text: '坐在草坡上搖晃長長垂耳，身後的蓬鬆尾巴被微風吹得癢癢的。', anim: 'nap_sway', prop: 'leaf', bubble: '💤', sfx: 'nap', audioRhythm: THEATER_AUDIO_RHYTHMS.nap },
+      { text: '一陣暖風拂過，「咻！」地帶著小兔飛到半空中輕盈轉圈！', anim: 'glide_soar', prop: 'cloud', bubble: '✨', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle },
+      { text: '像棉絮一樣軟綿綿降落在花叢裡，開心地抖抖耳朵笑不停！', anim: 'hop_bounce', prop: 'sakura', bubble: '💕', sfx: 'boing', audioRhythm: THEATER_AUDIO_RHYTHMS.boing }
+    ]
+  },
+  {
+    id: 'lunabun', speciesId: 'lunabun', dexNo: '#018', name: '月光疾風兔',
+    title: '月牙下的銀色電光舞步', backdrop: 'night',
+    acts: [
+      { text: '額間的金色月牙在夜色中亮起微光，優雅地豎起修長雙耳。', anim: 'glow_grow', prop: 'star', bubble: '🌙', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle },
+      { text: '雙腳輕點草尖「唰！」地沿著月光劃出一道青金色閃電舞步！', anim: 'glide_soar', prop: 'lightning', bubble: '⚡', sfx: 'zap', audioRhythm: THEATER_AUDIO_RHYTHMS.zap },
+      { text: '轉身收尾時還對夜空比出愛心耳語，帥氣又溫柔地眨眨眼！', anim: 'sparkle_dazzle', prop: 'star', bubble: '✨', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'chesthog', speciesId: 'chesthog', dexNo: '#019', name: '栗子刺蝟',
+    title: '圓滾滾栗子刺球散步趣', backdrop: 'forest',
+    acts: [
+      { text: '邁著短短小腳在橡果小徑慢悠悠地散步，嘴裡嚼著香甜野果。', anim: 'happy_munch', prop: 'acorn', bubble: '🌰', sfx: 'munch', audioRhythm: THEATER_AUDIO_RHYTHMS.munch },
+      { text: '突然聽到樹葉沙沙聲，緊張地「咻！」縮成一顆帶刺小栗子！', anim: 'curl_roll', prop: 'leaf', bubble: '❗', sfx: 'startle', audioRhythm: THEATER_AUDIO_RHYTHMS.startle },
+      { text: '探出小鼻子發現原來是蝴蝶飛過，不好意思地害羞紅了臉！', anim: 'blush_puff', prop: 'hearts', bubble: '💕', sfx: 'blush', audioRhythm: THEATER_AUDIO_RHYTHMS.blush }
+    ]
+  },
+  {
+    id: 'spikeking', speciesId: 'spikeking', dexNo: '#020', name: '鋼針刺蝟王',
+    title: '刺蝟王的黃金王冠亮晶晶', backdrop: 'forest',
+    acts: [
+      { text: '對著晨露鏡子擦亮頭頂的黃金王冠，每根鋼針都閃著銀光！', anim: 'mirror_preen', prop: 'crown', bubble: '👑', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle },
+      { text: '試著威嚴地往前滾翻登場，結果因為王冠太大卡在落葉堆！', anim: 'curl_roll', prop: 'leaf', bubble: '❗', sfx: 'boing', audioRhythm: THEATER_AUDIO_RHYTHMS.boing },
+      { text: '把王冠戴好後假裝剛剛是特技表演，還驕傲地挺起胸膛！', anim: 'tail_thumbsup', prop: 'crown', bubble: '👍', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'shellotter', speciesId: 'shellotter', dexNo: '#021', name: '貝殼小獺',
+    title: '水獺的敲敲貝殼點心時間', backdrop: 'water',
+    acts: [
+      { text: '仰躺在星光湖畔上，把最心愛的粉紅扇貝當成小餐桌抱在肚子上！', anim: 'swim_splash', prop: 'shell', bubble: '🐚', sfx: 'splash', audioRhythm: THEATER_AUDIO_RHYTHMS.splash },
+      { text: '舉起圓圓小石子「叩、叩、叩！」有節奏地敲開剛撿到的鮮甜貝殼！', anim: 'shell_crack', prop: 'shell', bubble: '🎵', sfx: 'boing', audioRhythm: THEATER_AUDIO_RHYTHMS.boing },
+      { text: '裡面竟然藏著一顆閃亮小珍珠，興奮地舉高高獻給訓練師看！', anim: 'sparkle_dazzle', prop: 'pearl', bubble: '✨', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'bladeotter', speciesId: 'bladeotter', dexNo: '#022', name: '浪花劍客獺',
+    title: '湖面斬浪花的雙刀劍豪', backdrop: 'water',
+    acts: [
+      { text: '緊綁額前藍色浪花頭帶，雙爪握緊一對貝殼劍閉目靜心。', anim: 'inhale_puff', prop: 'shell', bubble: '🌊', sfx: 'splash', audioRhythm: THEATER_AUDIO_RHYTHMS.splash },
+      { text: '「喝！」猛然揮劍劈開空中落下的水滴，畫出閃亮十字水花！', anim: 'shell_crack', prop: 'bubble', bubble: '⚡', sfx: 'zap', audioRhythm: THEATER_AUDIO_RHYTHMS.zap },
+      { text: '收刀時不小心被自己濺起的水花淋濕鼻頭，吐吐舌頭露齒大笑！', anim: 'blush_puff', prop: 'pearl', bubble: '💕', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'bubbfrog', speciesId: 'bubbfrog', dexNo: '#023', name: '泡泡小蛙',
+    title: '荷葉上的泡泡合唱團', backdrop: 'water',
+    acts: [
+      { text: '鼓起臉頰兩側的藍色大水泡，「呱——呱！」唱起輕快小曲。', anim: 'inhale_puff', prop: 'bubble', bubble: '🎵', sfx: 'boing', audioRhythm: THEATER_AUDIO_RHYTHMS.boing },
+      { text: '唱到高音時臉頰泡泡吹得太大，「啵！」地彈出一串音符泡泡！', anim: 'hop_bounce', prop: 'bubble', bubble: '🫧', sfx: 'splash', audioRhythm: THEATER_AUDIO_RHYTHMS.splash },
+      { text: '自己開心地拍拍小手，邀所有湖畔小夥伴一起加入大合唱！', anim: 'swim_splash', prop: 'hearts', bubble: '💕', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'thundtoad', speciesId: 'thundtoad', dexNo: '#024', name: '雷鳴大蟾蜍',
+    title: '打雷下雨前的氣象預報員', backdrop: 'water',
+    acts: [
+      { text: '背脊上的金色閃電紋路發出暖暖微光，像雷達一樣感應雲朵。', anim: 'glow_grow', prop: 'lightning', bubble: '⚡', sfx: 'zap', audioRhythm: THEATER_AUDIO_RHYTHMS.zap },
+      { text: '「呱轟！」深吸一口氣，大聲囊震出一陣帶有閃電的響亮蛙鳴！', anim: 'sneeze_fire', prop: 'bubble', bubble: '❗', sfx: 'sneeze', audioRhythm: THEATER_AUDIO_RHYTHMS.sneeze },
+      { text: '預測雨雲散去後立刻露出太陽，得意地叉起雙腰點頭稱讚自己！', anim: 'tail_thumbsup', prop: 'sunbeam', bubble: '👍', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'starowl', speciesId: 'starowl', dexNo: '#025', name: '星星夜梟',
+    title: '夜晚偷吃小甜點的小夜梟', backdrop: 'night',
+    acts: [
+      { text: '趁著大家熟睡的深夜，躡手躡腳飛到森林餐桌旁偷瞄草莓小蛋糕！', anim: 'sleep_sneak', prop: 'cake', bubble: '🍰', sfx: 'oink', audioRhythm: THEATER_AUDIO_RHYTHMS.oink },
+      { text: '小口咬下奶油的瞬間太滿足，星星大眼睛忍不住亮成兩盞小燈泡！', anim: 'glow_grow', prop: 'strawberry', bubble: '✨', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle },
+      { text: '發現嘴角沾了一圈白白鮮奶油，急忙用翅膀遮臉裝作剛路過！', anim: 'blush_puff', prop: 'cake', bubble: '💕', sfx: 'blush', audioRhythm: THEATER_AUDIO_RHYTHMS.blush }
+    ]
+  },
+  {
+    id: 'mystowl', speciesId: 'mystowl', dexNo: '#026', name: '占卜大貓頭鷹',
+    title: '星光占卜屋的宵夜時間', backdrop: 'night',
+    acts: [
+      { text: '戴著星紋巫師帽凝視占卜水晶球，認真預測明天的好運星象。', anim: 'mirror_preen', prop: 'star', bubble: '🔮', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle },
+      { text: '水晶球裡突然浮現出甜甜草莓塔的預知畫面，口水差點滴下來！', anim: 'wobble_balance', prop: 'cake', bubble: '❗', sfx: 'startle', audioRhythm: THEATER_AUDIO_RHYTHMS.startle },
+      { text: '咳一聲把神秘甜點藏進巫師帽裡，笑著預言今天一定會有好事發生！', anim: 'sparkle_dazzle', prop: 'star', bubble: '✨', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'echobat', speciesId: 'echobat', dexNo: '#027', name: '音波小蝠',
+    title: '大耳朵的回音捉迷藏', backdrop: 'cave',
+    acts: [
+      { text: '倒掛在洞窟小石筍上打哈欠，露出兩顆可愛的小小虎牙。', anim: 'nap_sway', prop: 'crystal', bubble: '💤', sfx: 'nap', audioRhythm: THEATER_AUDIO_RHYTHMS.nap },
+      { text: '輕輕叫了一聲「啾咪！」，整個洞窟竟然同時回傳十幾個啾咪回音！', anim: 'glide_soar', prop: 'star', bubble: '🎵', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle },
+      { text: '以為有很多新朋友來找牠玩，開心地在半空中繞起愛心飛行圈！', anim: 'twirl_hug', prop: 'hearts', bubble: '💕', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'amethybat', speciesId: 'amethybat', dexNo: '#028', name: '紫晶翼蝠',
+    title: '紫晶雙翼的洞窟演奏會', backdrop: 'cave',
+    acts: [
+      { text: '展開鑲嵌著夢幻紫水晶的雙翼，翼尖的電光點亮黑暗角落。', anim: 'glow_grow', prop: 'crystal', bubble: '💎', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle },
+      { text: '輕輕振翅敲響岩壁上的水晶柱，奏出如風鈴般清脆的共鳴樂章！', anim: 'glide_soar', prop: 'lightning', bubble: '🎵', sfx: 'zap', audioRhythm: THEATER_AUDIO_RHYTHMS.zap },
+      { text: '整座晶洞閃耀紫色星光，牠在最中央優雅地行了個謝幕禮！', anim: 'sparkle_dazzle', prop: 'crystal', bubble: '✨', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'drillmole', speciesId: 'drillmole', dexNo: '#029', name: '鑽頭小鼴',
+    title: '鼻尖小鑽頭的尋寶直線', backdrop: 'cave',
+    acts: [
+      { text: '鼻尖上的銀色小鑽頭開始「嗡嗡嗡」高速旋轉預熱！', anim: 'inhale_puff', prop: 'gem', bubble: '💎', sfx: 'boing', audioRhythm: THEATER_AUDIO_RHYTHMS.boing },
+      { text: '「咻——！」一頭鑽進地底，不到三秒就從旁邊冒出一顆圓腦袋！', anim: 'dig_pop', prop: 'truffle', bubble: '❗', sfx: 'startle', audioRhythm: THEATER_AUDIO_RHYTHMS.startle },
+      { text: '頭頂還頂著一塊閃亮亮的小寶石，開心地舉起雙爪獻寶！', anim: 'tail_thumbsup', prop: 'gem', bubble: '✨', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'gemmole', speciesId: 'gemmole', dexNo: '#030', name: '寶石礦工鼴',
+    title: '頭燈礦工的寶石鑑定課', backdrop: 'cave',
+    acts: [
+      { text: '打開黃色安全帽上的探照燈，「喀嚓！」照向眼前閃閃發光的岩壁。', anim: 'glow_grow', prop: 'gem', bubble: '💎', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle },
+      { text: '用鑽石爪輕敲兩下辨別成色，竟然真的滾出一大顆粉紅心形寶石！', anim: 'dig_pop', prop: 'crystal', bubble: '❗', sfx: 'boing', audioRhythm: THEATER_AUDIO_RHYTHMS.boing },
+      { text: '把最漂亮的一顆擦得亮晶晶，掛在安全帽旁邊當作幸運徽章！', anim: 'tail_thumbsup', prop: 'gem', bubble: '👍', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'glowsnail', speciesId: 'glowsnail', dexNo: '#031', name: '螢光蝸牛',
+    title: '洞窟裡的溫柔螢光小夜燈', backdrop: 'cave',
+    acts: [
+      { text: '背著半透明青綠色螢光螺殼，在暗暗的洞窟草地上慢慢爬行。', anim: 'nap_sway', prop: 'mushroom_glow', bubble: '💤', sfx: 'nap', audioRhythm: THEATER_AUDIO_RHYTHMS.nap },
+      { text: '看到迷路的小螢火蟲，立刻把背上的螺殼調成最暖和的小夜燈模式！', anim: 'glow_grow', prop: 'star', bubble: '✨', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle },
+      { text: '小夥伴們都靠過來取暖，小蝸牛幸福得觸角都彎成了愛心形狀！', anim: 'blush_puff', prop: 'hearts', bubble: '💕', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'magmasnail', speciesId: 'magmasnail', dexNo: '#032', name: '熔岩晶螺',
+    title: '暖暖火山螺的冬日取暖器', backdrop: 'fire',
+    acts: [
+      { text: '紅寶石火山螺殼冒著橘紅暖光，像一座會自己走路的小暖爐。', anim: 'glow_grow', prop: 'fire_spark', bubble: '🔥', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle },
+      { text: '打噴嚏時螺殼頂端噗地噴出小巧煙火，在洞頂畫出燦爛金點！', anim: 'sneeze_fire', prop: 'fire_spark', bubble: '✨', sfx: 'sneeze', audioRhythm: THEATER_AUDIO_RHYTHMS.sneeze },
+      { text: '趕緊用小火苗把剛摘的野果烘熱，邀請大家一起圍在螺殼邊取暖！', anim: 'happy_munch', prop: 'roast_truffle', bubble: '💕', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'jadebun', speciesId: 'jadebun', dexNo: '#033', name: '玉兔仙子',
+    title: '月華仙環的星願祈福舞', backdrop: 'sakura',
+    acts: [
+      { text: '對著晨露梳理繫著金色絲帶的長耳，仙環隨著呼吸泛起柔光。', anim: 'mirror_preen', prop: 'mirror', bubble: '🌸', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle },
+      { text: '輕輕墊起腳尖起舞，身後紛紛飄落溫暖治癒的月光花瓣雨！', anim: 'twirl_hug', prop: 'sakura', bubble: '✨', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer },
+      { text: '在漫天飛花中朝訓練師綻放溫柔微笑，送出最純淨的星光祝福！', anim: 'blush_puff', prop: 'hearts', bubble: '💕', sfx: 'blush', audioRhythm: THEATER_AUDIO_RHYTHMS.blush }
+    ]
+  },
+  {
+    id: 'glidehog', speciesId: 'glidehog', dexNo: '#034', name: '飛鼠滑翔俠',
+    title: '乘風滑翔的橡果快遞員', backdrop: 'forest',
+    acts: [
+      { text: '戴好帥氣護目防風鏡，雙手緊緊抓著剛打包好的橡果便當盒。', anim: 'inhale_puff', prop: 'acorn', bubble: '⚡', sfx: 'zap', audioRhythm: THEATER_AUDIO_RHYTHMS.zap },
+      { text: '從樹梢一躍而下展開滑翔翼膜，「咻！」乘著氣流高速俯衝！', anim: 'glide_soar', prop: 'leaf', bubble: '✨', sfx: 'boing', audioRhythm: THEATER_AUDIO_RHYTHMS.boing },
+      { text: '零失誤完美著陸在訓練師面前，還帥氣扶了扶護目鏡比出讚！', anim: 'tail_thumbsup', prop: 'acorn', bubble: '👍', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'frostseal', speciesId: 'frostseal', dexNo: '#035', name: '冰晶海豹',
+    title: '冰冠小海豹的冰上滾球秀', backdrop: 'snow',
+    acts: [
+      { text: '圍著雪花絨圍巾在冰面上優雅滑行，頭頂的冰冠在陽光下閃閃發亮。', anim: 'swim_splash', prop: 'snowflake', bubble: '❄️', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle },
+      { text: '吹出一口極光冰息，把飄落的雪花凝結成一顆晶瑩雪球頂在鼻尖！', anim: 'wobble_balance', prop: 'pearl', bubble: '✨', sfx: 'boing', audioRhythm: THEATER_AUDIO_RHYTHMS.boing },
+      { text: '「啪啪啪！」開心拍著前鰭為自己的雜耍鼓掌，笑得眼睛彎彎的！', anim: 'hop_bounce', prop: 'hearts', bubble: '💕', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'magepig', speciesId: 'magepig', dexNo: '#036', name: '幻夢巫師豬',
+    title: '暗夜法杖的星空甜點魔法', backdrop: 'night',
+    acts: [
+      { text: '戴上紫黑色星辰尖頂帽，一本正經地對著發光松露法杖唸起咒語。', anim: 'glow_grow', prop: 'star', bubble: '✨', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle },
+      { text: '法杖頂端「嘭！」地炸出一團紫粉色煙霧，掉出三顆香甜草莓蛋糕！', anim: 'startle_spin', prop: 'cake', bubble: '❗', sfx: 'boing', audioRhythm: THEATER_AUDIO_RHYTHMS.boing },
+      { text: '原來魔法是偷偷準備下午茶，開心地捧起蛋糕分給大家一起享用！', anim: 'happy_munch', prop: 'strawberry', bubble: '😋', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'snowfox', speciesId: 'snowfox', dexNo: '#037', name: '雪球小狐',
+    title: '雪球大尾巴的雪地躲貓貓', backdrop: 'snow',
+    acts: [
+      { text: '一頭扎進軟綿綿的白雪堆裡，只露出一顆蓬鬆大雪球尾巴！', anim: 'dig_pop', prop: 'snowflake', bubble: '❄️', sfx: 'boing', audioRhythm: THEATER_AUDIO_RHYTHMS.boing },
+      { text: '以為自己藏得天衣無縫，其實尾巴尖一直在偷偷跟著節拍搖晃！', anim: 'hop_bounce', prop: 'snowflake', bubble: '🎵', sfx: 'oink', audioRhythm: THEATER_AUDIO_RHYTHMS.oink },
+      { text: '被輕輕戳了一下尾巴後「咻」跳出來，眨著大眼睛害羞撒嬌！', anim: 'blush_puff', prop: 'hearts', bubble: '💕', sfx: 'blush', audioRhythm: THEATER_AUDIO_RHYTHMS.blush }
+    ]
+  },
+  {
+    id: 'aurofox', speciesId: 'aurofox', dexNo: '#038', name: '九尾極光狐',
+    title: '九尾極光的夜空極光秀', backdrop: 'snow',
+    acts: [
+      { text: '在靜謐雪原夜空下緩緩綻放九條綠紫漸層發光長尾。', anim: 'glow_grow', prop: 'star', bubble: '✨', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle },
+      { text: '隨著輕盈舞步躍起，整個天幕都被渲染成夢幻極光星河！', anim: 'twirl_hug', prop: 'snowflake', bubble: '🌟', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer },
+      { text: '落回雪地後回眸一笑，用毛茸茸的極光尾巴輕輕圍住訓練師！', anim: 'blush_puff', prop: 'hearts', bubble: '💕', sfx: 'blush', audioRhythm: THEATER_AUDIO_RHYTHMS.blush }
+    ]
+  },
+  {
+    id: 'scarfpeng', speciesId: 'scarfpeng', dexNo: '#039', name: '圍巾小企鵝',
+    title: '紅圍巾小企鵝的肚皮滑冰', backdrop: 'snow',
+    acts: [
+      { text: '認真整理好暖呼呼的紅毛線圍巾，準備挑戰今日最長滑冰距離！', anim: 'inhale_puff', prop: 'snowflake', bubble: '❄️', sfx: 'oink', audioRhythm: THEATER_AUDIO_RHYTHMS.oink },
+      { text: '助跑三步「咻——！」直接用圓滾滾的肚皮貼著冰面高速溜過去！', anim: 'glide_soar', prop: 'snowflake', bubble: '❗', sfx: 'boing', audioRhythm: THEATER_AUDIO_RHYTHMS.boing },
+      { text: '滑到盡頭剛好撞進一團鬆軟雪堆變成小雪人，自己哈哈大笑起來！', anim: 'hop_bounce', prop: 'hearts', bubble: '💕', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'glaciopeng', speciesId: 'glaciopeng', dexNo: '#040', name: '冰川紳士企鵝',
+    title: '冰川紳士的雪原下午茶', backdrop: 'snow',
+    acts: [
+      { text: '扶正小禮帽與晶亮冰晶領結，對著前方有禮貌地深鞠一躬。', anim: 'mirror_preen', prop: 'snowflake', bubble: '🎩', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle },
+      { text: '掏出冰雕小茶杯正想倒茶，腳底冰面突然「咕溜」滑了一下！', anim: 'wobble_balance', prop: 'pearl', bubble: '❗', sfx: 'startle', audioRhythm: THEATER_AUDIO_RHYTHMS.startle },
+      { text: '帥氣一個單腳冰上旋轉穩穩接住茶杯，從容地舉杯致意！', anim: 'sparkle_dazzle', prop: 'crown', bubble: '👍', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'honeybear', speciesId: 'honeybear', dexNo: '#041', name: '蜂蜜小熊',
+    title: '抱緊發光蜂蜜罐的小熊', backdrop: 'forest',
+    acts: [
+      { text: '懷裡緊緊抱著一罐金黃發光蜂蜜，走起路來一搖一擺超滿足。', anim: 'nap_sway', prop: 'honey', bubble: '🍯', sfx: 'nap', audioRhythm: THEATER_AUDIO_RHYTHMS.nap },
+      { text: '忍不住伸出小舌頭偷舔了一大口，「哇～！」幸福得耳朵直抖！', anim: 'happy_munch', prop: 'honey', bubble: '😋', sfx: 'munch', audioRhythm: THEATER_AUDIO_RHYTHMS.munch },
+      { text: '把手指上沾到的一點點蜂蜜遞給訓練師分享，眼睛笑成小月牙！', anim: 'blush_puff', prop: 'hearts', bubble: '💕', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'frostbear', speciesId: 'frostbear', dexNo: '#042', name: '霜甲巨熊',
+    title: '冰甲巨熊的冬眠小抱枕', backdrop: 'snow',
+    acts: [
+      { text: '雙肩覆蓋晶瑩極地冰甲，威風凜凜地守護著雪原邊界。', anim: 'inhale_puff', prop: 'snowflake', bubble: '❄️', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle },
+      { text: '看到一隻迷路的小雪兔發抖，立刻收起爪子用厚實毛肚皮幫忙擋風！', anim: 'blush_puff', prop: 'hearts', bubble: '💕', sfx: 'blush', audioRhythm: THEATER_AUDIO_RHYTHMS.blush },
+      { text: '自己也跟著暖呼呼地靠在雪松旁打起瞌睡，發出安心的小呼嚕聲！', anim: 'nap_sway', prop: 'honey', bubble: '💤', sfx: 'nap', audioRhythm: THEATER_AUDIO_RHYTHMS.nap }
+    ]
+  },
+  {
+    id: 'flamegriff', speciesId: 'flamegriff', dexNo: '#043', name: '烈焰獅鷲獸',
+    title: '烈焰獅鷲的太陽羽翼伸展操', backdrop: 'fire',
+    acts: [
+      { text: '站在火山高岩上梳理金色羽毛，連每一片羽尖都閃爍著火光。', anim: 'mirror_preen', prop: 'fire_spark', bubble: '🔥', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle },
+      { text: '雙翼猛然展開在空中帥氣翻飛，掀起一道華麗的黃金火環！', anim: 'glide_soar', prop: 'lightning', bubble: '⚡', sfx: 'sneeze', audioRhythm: THEATER_AUDIO_RHYTHMS.sneeze },
+      { text: '降落後意外讓訓練師輕撫自己下巴，立刻乖乖瞇眼呼嚕撒嬌！', anim: 'blush_puff', prop: 'hearts', bubble: '💕', sfx: 'purr', audioRhythm: THEATER_AUDIO_RHYTHMS.purr }
+    ]
+  },
+  {
+    id: 'volticorn', speciesId: 'volticorn', dexNo: '#044', name: '雷霆獨角獸',
+    title: '星湖邊的雷霆獨角獸倒影', backdrop: 'night',
+    acts: [
+      { text: '雪白鬃毛隨著湖畔夜風飄逸，額前結晶獨角閃爍著星銀電流。', anim: 'mirror_preen', prop: 'mirror', bubble: '⚡', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle },
+      { text: '輕踏星光湖面奔馳一圈，每一步都綻放出不會熄滅的金藍電花！', anim: 'sparkle_dazzle', prop: 'lightning', bubble: '✨', sfx: 'zap', audioRhythm: THEATER_AUDIO_RHYTHMS.zap },
+      { text: '回到岸邊溫柔地用鼻尖輕觸訓練師掌心，傳遞安心的暖流！', anim: 'blush_puff', prop: 'hearts', bubble: '💕', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'jadeturtle', speciesId: 'jadeturtle', dexNo: '#045', name: '翡翠聖靈龜',
+    title: '背上小泉水的苔蘚庭園', backdrop: 'meadow',
+    acts: [
+      { text: '背殼上的翠玉苔蘚與迷你清泉在陽光下散發出清新的森林水氣。', anim: 'nap_sway', prop: 'leaf', bubble: '💤', sfx: 'nap', audioRhythm: THEATER_AUDIO_RHYTHMS.nap },
+      { text: '兩隻小蝴蝶停在龜殼噴泉邊喝水休息，牠一動也不敢動生怕吵到客人！', anim: 'wobble_balance', prop: 'bubble', bubble: '❗', sfx: 'splash', audioRhythm: THEATER_AUDIO_RHYTHMS.splash },
+      { text: '等蝴蝶飛走後才舒出一口大氣，慢悠悠地伸個懶腰露出滿足笑容！', anim: 'happy_munch', prop: 'hearts', bubble: '💕', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'starcat', speciesId: 'starcat', dexNo: '#046', name: '星辰幻影貓',
+    title: '踩出銀河腳印的星辰貓咪', backdrop: 'night',
+    acts: [
+      { text: '無聲無息躍上晶洞高處，雙尾搖擺時灑出冰藍色銀河星塵。', anim: 'sleep_sneak', prop: 'star', bubble: '✨', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle },
+      { text: '突然被地上會反光的星光點吸引，化身小獵豹撲過去追著光點跑！', anim: 'hop_bounce', prop: 'star', bubble: '❗', sfx: 'boing', audioRhythm: THEATER_AUDIO_RHYTHMS.boing },
+      { text: '抱住那顆發光小星星舔舔爪子，跳進訓練師懷裡呼嚕呼嚕打盹！', anim: 'nap_sway', prop: 'hearts', bubble: '💤', sfx: 'purr', audioRhythm: THEATER_AUDIO_RHYTHMS.purr }
+    ]
+  },
+  {
+    id: 'floradeer', speciesId: 'floradeer', dexNo: '#047', name: '春之花鹿神',
+    title: '春之花鹿神的櫻花甦醒禮', backdrop: 'sakura',
+    acts: [
+      { text: '盤踞櫻花與翡翠嫩芽的神聖鹿角微微亮起，迎來溫暖春風。', anim: 'glow_grow', prop: 'sakura', bubble: '🌸', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle },
+      { text: '每踏出優雅一步，腳邊枯草瞬間綻放出滿滿粉白嫩綠的小花！', anim: 'twirl_hug', prop: 'leaf', bubble: '✨', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer },
+      { text: '溫柔垂下鹿角把一朵最美的小櫻花送到訓練師髮間！', anim: 'blush_puff', prop: 'hearts', bubble: '💕', sfx: 'blush', audioRhythm: THEATER_AUDIO_RHYTHMS.blush }
+    ]
+  },
+  {
+    id: 'solaleo', speciesId: 'solaleo', dexNo: '#048', name: '夏之炎獅王',
+    title: '夏之炎獅王的太陽鬃毛吹整', backdrop: 'fire',
+    acts: [
+      { text: '剛睡醒的炎獅王發現太陽鬃毛睡得亂蓬蓬，對著溫泉鏡發愁。', anim: 'mirror_preen', prop: 'mirror', bubble: '❗', sfx: 'startle', audioRhythm: THEATER_AUDIO_RHYTHMS.startle },
+      { text: '「吼——！」乾脆用力一甩頭迸發金色雷炎，一秒吹乾又蓬鬆！', anim: 'sneeze_fire', prop: 'fire_spark', bubble: '🔥', sfx: 'sneeze', audioRhythm: THEATER_AUDIO_RHYTHMS.sneeze },
+      { text: '滿意地欣賞自己帥氣閃亮的夏陽鬃毛，霸氣又可愛地比出大讚！', anim: 'tail_thumbsup', prop: 'crown', bubble: '👍', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'zephyhawk', speciesId: 'zephyhawk', dexNo: '#049', name: '秋之風神鷹',
+    title: '秋之風神鷹的楓葉空中特技', backdrop: 'night',
+    acts: [
+      { text: '立於高塔之巔望著秋夜星海，雙翼閃爍琥珀楓紅與星電微光。', anim: 'mirror_preen', prop: 'leaf', bubble: '🍁', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle },
+      { text: '迎著疾風俯衝劃過天際，捲起漫天發光紅葉在空中拼成巨型星環！', anim: 'glide_soar', prop: 'star', bubble: '⚡', sfx: 'zap', audioRhythm: THEATER_AUDIO_RHYTHMS.zap },
+      { text: '穩穩落回塔欄，用尖喙小心接住最後一片楓葉當成紀念品送給你！', anim: 'sparkle_dazzle', prop: 'hearts', bubble: '💕', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'genepig', speciesId: 'genepig', dexNo: '#050', name: '冬之創世玄武豬',
+    title: '創世玄武豬的迷你世界樹盆栽', backdrop: 'snow',
+    acts: [
+      { text: '看似呆萌圓滾的玄武豬正專心照顧背上那株閃耀冰晶的小世界樹。', anim: 'glow_grow', prop: 'crystal', bubble: '✨', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle },
+      { text: '輕輕晃動身體替世界樹抖掉多餘積雪，還不小心打出個圓滾小哈欠！', anim: 'nap_sway', prop: 'snowflake', bubble: '💤', sfx: 'nap', audioRhythm: THEATER_AUDIO_RHYTHMS.nap },
+      { text: '世界樹頂端結出一顆閃亮星果掉到鼻尖上，牠驚喜地搖起小尾巴！', anim: 'hop_bounce', prop: 'star', bubble: '❗', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'whalepig', speciesId: 'whalepig', dexNo: '#051', name: '深海珍珠鯨豬',
+    title: '深海珍珠鯨豬的噴泉雜耍', backdrop: 'water',
+    acts: [
+      { text: '浮出靜謐湖面，頭頂小噴泉噴出晶瑩水柱把發光珍珠高高頂起！', anim: 'swim_splash', prop: 'pearl', bubble: '🫧', sfx: 'splash', audioRhythm: THEATER_AUDIO_RHYTHMS.splash },
+      { text: '把珍珠拋到空中轉了兩圈，完美用圓圓豬鼻再一次穩穩接住！', anim: 'wobble_balance', prop: 'pearl', bubble: '✨', sfx: 'boing', audioRhythm: THEATER_AUDIO_RHYTHMS.boing },
+      { text: '灑出一陣涼爽星光水霧彩虹，轉圈圈邀請大家一起來湖邊尋寶！', anim: 'sparkle_dazzle', prop: 'hearts', bubble: '💕', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'soufflebear', speciesId: 'soufflebear', dexNo: '#052', name: '蓬蓬舒芙蕾熊',
+    title: '舒芙蕾熊的現烤草莓出爐秀', backdrop: 'meadow',
+    acts: [
+      { text: '散發濃郁奶香的蓬鬆小熊剛端出金黃烤箱，頭頂草莓鮮紅欲滴！', anim: 'glow_grow', prop: 'strawberry', bubble: '✨', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle },
+      { text: '開心地原地抖了兩下「ㄉㄨㄞ ㄉㄨㄞ～」像極了剛做好的雲朵舒芙蕾！', anim: 'hop_bounce', prop: 'cake', bubble: '🍰', sfx: 'boing', audioRhythm: THEATER_AUDIO_RHYTHMS.boing },
+      { text: '切下一塊最蓬鬆的蜂蜜舒芙蕾遞到訓練師面前，滿臉期待看著你！', anim: 'happy_munch', prop: 'cake', bubble: '💕', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  },
+  {
+    id: 'yuyubun', speciesId: 'yuyubun', dexNo: '#053', name: '鈺鈺兔',
+    title: '櫻花樹下的星願小約定', backdrop: 'sakura',
+    acts: [
+      { text: '在櫻花樹下照著小鏡子，仔細整理頭頂小皇冠與金色星星蝴蝶結。', anim: 'mirror_preen', prop: 'mirror', bubble: '🪞', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle },
+      { text: '看到訓練師走過來，害羞得長耳朵「噗！」地鼓成兩朵粉紅棉花糖！', anim: 'blush_puff', prop: 'sakura', bubble: '💕', sfx: 'blush', audioRhythm: THEATER_AUDIO_RHYTHMS.blush },
+      { text: '轉一圈灑出滿天星光與愛心，開心撲進訓練師懷裡甜甜撒嬌！', anim: 'twirl_hug', prop: 'hearts', bubble: '✨', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  }
+];
+
+const OINK_THEATERS_BY_ID = Object.fromEntries(OINK_THEATERS.map(entry => [entry.speciesId, entry]));
+
+function getCreatureTheater(speciesId) {
+  if (OINK_THEATERS_BY_ID[speciesId]) return OINK_THEATERS_BY_ID[speciesId];
+  const sp = SPECIES_DB[speciesId] || SPECIES_DB.mushroom;
+  const elemBackdrop = {
+    grass: 'meadow', fire: 'fire', water: 'water',
+    electric: 'night', earth: 'forest', ice: 'snow', psychic: 'sakura'
+  };
+  return {
+    id: sp.id,
+    speciesId: sp.id,
+    dexNo: sp.dexNo,
+    name: sp.name,
+    title: `${sp.name}的日常小劇場`,
+    backdrop: elemBackdrop[sp.element] || 'meadow',
+    acts: [
+      { text: `${sp.name}正在奇幻草地上悠閒地散步，好奇地東張西望。`, anim: 'hop_bounce', prop: 'leaf', bubble: '🎵', sfx: 'oink', audioRhythm: THEATER_AUDIO_RHYTHMS.oink },
+      { text: `突然閃過一道奇幻星光，讓${sp.name}興奮得在原地轉起圈圈！`, anim: 'sparkle_dazzle', prop: 'star', bubble: '✨', sfx: 'sparkle', audioRhythm: THEATER_AUDIO_RHYTHMS.sparkle },
+      { text: `${sp.name}開心地跑到訓練師身邊，綻放出最治癒的笑容！`, anim: 'blush_puff', prop: 'hearts', bubble: '💕', sfx: 'cheer', audioRhythm: THEATER_AUDIO_RHYTHMS.cheer }
+    ]
+  };
+}
+
+
+
 

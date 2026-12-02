@@ -164,6 +164,7 @@ const battle = {
   shakeTime: 0,
   shakeIntensity: 0,
   particles: [],
+  comboVfx: [],
   fxQueue: [],
   truffleAnim: null,
   sentToRanchMsg: '',
@@ -262,11 +263,854 @@ function resetBattleRuntime() {
   battle.shakeTime = 0;
   battle.shakeIntensity = 0;
   battle.particles = [];
+  battle.comboVfx = [];
   battle.fxQueue = [];
   battle.truffleAnim = null;
   battle.fullscreenVfx = null;
+  resetBattleCardHpAnim();
   state.party.forEach(p => { p.status = null; p.shieldTurns = 0; p.statStage = 0; });
   if (battle.enemy) battle.enemy.statStage = 0;
+}
+
+/* =========================================================================
+   8.0 戰鬥卡片 HP 流暢扣減／回血跳動動畫 ＋ 多樣化 Canvas 連鎖與合體技動態特效
+   ========================================================================= */
+
+const battleCardHpAnim = {
+  enemy: { unitKey: null, displayHp: 0, targetHp: 0, maxHp: 1, rafId: 0, clearTimer: 0, deltaTimer: 0 },
+  player: { unitKey: null, displayHp: 0, targetHp: 0, maxHp: 1, rafId: 0, clearTimer: 0, deltaTimer: 0 },
+  arena: {}
+};
+
+function resetBattleCardHpAnim() {
+  ['enemy', 'player'].forEach(side => {
+    const slot = battleCardHpAnim[side];
+    if (slot.rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(slot.rafId);
+    clearTimeout(slot.clearTimer);
+    clearTimeout(slot.deltaTimer);
+    slot.unitKey = null;
+    slot.displayHp = 0;
+    slot.targetHp = 0;
+    slot.maxHp = 1;
+    slot.rafId = 0;
+  });
+}
+
+function resetArenaCardHpAnim() {
+  Object.values(battleCardHpAnim.arena).forEach(slot => {
+    if (slot.rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(slot.rafId);
+    clearTimeout(slot.clearTimer);
+    clearTimeout(slot.deltaTimer);
+  });
+  battleCardHpAnim.arena = {};
+}
+
+function triggerRetriggerClass(el, cls, clearOthers = []) {
+  if (!el || !el.classList) return;
+  clearOthers.forEach(c => el.classList.remove(c));
+  el.classList.remove(cls);
+  if (typeof el.offsetWidth === 'number') void el.offsetWidth;
+  el.classList.add(cls);
+}
+
+function animateCardHpState(slot, unitKey, actualHp, maxHp, dom, formatHpText) {
+  const safeMax = Math.max(1, maxHp || 1);
+  const safeHp = Math.max(0, Math.min(safeMax, Math.round(actualHp || 0)));
+  const pct = Math.max(0, Math.min(100, Math.round((safeHp / safeMax) * 100)));
+  const { cardEl, fillEl, trailEl, textEl, deltaEl } = dom;
+
+  if (fillEl) {
+    fillEl.style.width = pct + '%';
+    fillEl.style.background = pct > 50 ? '#55B874' : pct > 25 ? '#F2B84B' : '#E56343';
+  }
+
+  // 初次顯示或切換角色：直接貼齊目前 HP，不做跨隻動畫
+  if (slot.unitKey !== unitKey || slot.maxHp !== safeMax) {
+    if (slot.rafId && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(slot.rafId);
+    slot.rafId = 0;
+    clearTimeout(slot.clearTimer);
+    clearTimeout(slot.deltaTimer);
+    slot.unitKey = unitKey;
+    slot.maxHp = safeMax;
+    slot.displayHp = safeHp;
+    slot.targetHp = safeHp;
+    if (fillEl) {
+      fillEl.style.transition = 'none';
+      fillEl.style.width = pct + '%';
+      if (typeof fillEl.offsetWidth === 'number') void fillEl.offsetWidth;
+      fillEl.style.transition = '';
+    }
+    if (trailEl) {
+      trailEl.classList.remove('heal-preview');
+      trailEl.style.transition = 'none';
+      trailEl.style.width = pct + '%';
+      if (typeof trailEl.offsetWidth === 'number') void trailEl.offsetWidth;
+      trailEl.style.transition = '';
+    }
+    if (textEl) {
+      textEl.classList.remove('hp-num-dmg', 'hp-num-heal');
+      textEl.textContent = formatHpText(safeHp, safeMax);
+    }
+    if (deltaEl) {
+      deltaEl.classList.remove('dmg', 'heal');
+      deltaEl.textContent = '';
+    }
+    if (cardEl) cardEl.classList.remove('card-hit', 'card-heal');
+    return;
+  }
+
+  const prevTarget = slot.targetHp;
+  if (safeHp === prevTarget) {
+    if (!slot.rafId && textEl) {
+      textEl.textContent = formatHpText(safeHp, safeMax);
+    }
+    return;
+  }
+
+  const delta = safeHp - prevTarget;
+  const isHeal = delta > 0;
+  slot.targetHp = safeHp;
+
+  if (trailEl) {
+    if (isHeal) {
+      trailEl.classList.add('heal-preview');
+      trailEl.style.width = pct + '%';
+    } else {
+      trailEl.classList.remove('heal-preview');
+      trailEl.style.width = pct + '%';
+    }
+  }
+
+  if (cardEl) {
+    triggerRetriggerClass(cardEl, isHeal ? 'card-heal' : 'card-hit', ['card-hit', 'card-heal']);
+  }
+  if (textEl) {
+    triggerRetriggerClass(textEl, isHeal ? 'hp-num-heal' : 'hp-num-dmg', ['hp-num-dmg', 'hp-num-heal']);
+  }
+  if (deltaEl) {
+    deltaEl.textContent = isHeal ? `+${delta}` : `${delta}`;
+    triggerRetriggerClass(deltaEl, isHeal ? 'heal' : 'dmg', ['dmg', 'heal']);
+    clearTimeout(slot.deltaTimer);
+    slot.deltaTimer = setTimeout(() => {
+      if (deltaEl.classList) deltaEl.classList.remove('dmg', 'heal');
+    }, 880);
+  }
+
+  clearTimeout(slot.clearTimer);
+  slot.clearTimer = setTimeout(() => {
+    if (cardEl && cardEl.classList) cardEl.classList.remove('card-hit', 'card-heal');
+    if (textEl && textEl.classList) textEl.classList.remove('hp-num-dmg', 'hp-num-heal');
+  }, 540);
+
+  if (slot.rafId && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(slot.rafId);
+    slot.rafId = 0;
+  }
+
+  const startHp = Number.isFinite(slot.displayHp) ? slot.displayHp : prevTarget;
+  const duration = state.battleSpeed2x ? 260 : 420;
+  const nowFn = (typeof performance !== 'undefined' && performance.now) ? () => performance.now() : () => Date.now();
+  const startTime = nowFn();
+
+  if (typeof requestAnimationFrame !== 'function') {
+    slot.displayHp = safeHp;
+    if (textEl) textEl.textContent = formatHpText(safeHp, safeMax);
+    return;
+  }
+
+  const step = (ts) => {
+    const t = Math.min(1, Math.max(0, (ts - startTime) / duration));
+    const eased = 1 - Math.pow(1 - t, 3);
+    const cur = startHp + (safeHp - startHp) * eased;
+    slot.displayHp = cur;
+    if (textEl) textEl.textContent = formatHpText(Math.round(cur), safeMax);
+    if (t < 1) {
+      slot.rafId = requestAnimationFrame(step);
+    } else {
+      slot.displayHp = safeHp;
+      slot.rafId = 0;
+      if (textEl) textEl.textContent = formatHpText(safeHp, safeMax);
+    }
+  };
+  slot.rafId = requestAnimationFrame(step);
+}
+
+function buildElementHitParticles(element, cx, cy, count = 10) {
+  const paletteMap = {
+    fire: ['#FFF3B0', '#FF9F1C', '#FF5722', '#E63946'],
+    electric: ['#FFFFFF', '#FFE66D', '#FFD166', '#5CE1E6'],
+    water: ['#FFFFFF', '#90E0EF', '#48B9F0', '#0096C7'],
+    ice: ['#FFFFFF', '#D8F8FF', '#7CE0F4', '#4EA8DE'],
+    grass: ['#E9FCEB', '#8CE99A', '#55B874', '#2D9A59'],
+    earth: ['#F4D58D', '#D4A373', '#BC6C25', '#8C5E3C'],
+    psychic: ['#FFF0F6', '#FF9ECA', '#C77DFF', '#9D4EDD'],
+    normal: ['#FFFDF8', '#FFE082', '#FFB74D', '#E5A93B']
+  };
+  const cols = paletteMap[element] || paletteMap.normal;
+  const particles = [];
+  for (let i = 0; i < count; i++) {
+    const ang = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
+    const spd = 65 + Math.random() * 115;
+    particles.push({
+      x: cx + (Math.random() - 0.5) * 14,
+      y: cy + (Math.random() - 0.5) * 14,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd - (element === 'fire' ? 28 : 10),
+      size: 3 + Math.random() * 4,
+      color: cols[i % cols.length],
+      shape: element === 'ice' ? 'diamond' : element === 'grass' ? 'leaf' : element === 'water' ? 'drop' : 'dot',
+      rot: Math.random() * Math.PI * 2,
+      vRot: (Math.random() - 0.5) * 8,
+      drag: 0.92
+    });
+  }
+  return particles;
+}
+
+function createComboVfxEntry(kind, xRatio, yRatio, opts = {}) {
+  const baseLife = kind === 'lightning_web' ? 0.92
+    : kind === 'flame_burst' ? 0.96
+    : kind === 'absolute_zero' ? 1.02
+    : kind.startsWith('unison_') ? 1.25
+    : kind === 'heal_aura' ? 0.85
+    : 0.56;
+  const maxLife = opts.duration || baseLife;
+  const entry = {
+    kind,
+    xRatio,
+    yRatio,
+    life: maxLife,
+    maxLife,
+    element: opts.element || 'normal',
+    seed: Math.random() * 100,
+    jitterTimer: 0,
+    allies: opts.allies || null,
+    enemies: opts.enemies || null,
+    bolts: [],
+    particles: [],
+    meteors: []
+  };
+
+  if (kind === 'lightning_web' || kind === 'unison_thunder_fire') {
+    const nodeCount = 8;
+    const nodes = [];
+    for (let i = 0; i < nodeCount; i++) {
+      const ang = (i / nodeCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
+      nodes.push({
+        ang,
+        rx: 46 + Math.random() * 24,
+        ry: 32 + Math.random() * 18,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+    entry.nodes = nodes;
+    for (let i = 0; i < 18; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 85 + Math.random() * 135;
+      entry.particles.push({
+        x: 0, y: 0,
+        vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+        size: 2.4 + Math.random() * 2.8,
+        color: i % 3 === 0 ? '#FFFFFF' : i % 2 === 0 ? '#FFE066' : '#5CE1E6',
+        drag: 0.91
+      });
+    }
+  }
+  if (kind === 'flame_burst' || kind === 'unison_thunder_fire' || kind === 'unison_meteor') {
+    const emberCount = kind.startsWith('unison_') ? 30 : 22;
+    for (let i = 0; i < emberCount; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 65 + Math.random() * 155;
+      entry.particles.push({
+        x: (Math.random() - 0.5) * 18,
+        y: (Math.random() - 0.5) * 14,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 36,
+        size: 3 + Math.random() * 5,
+        color: i % 4 === 0 ? '#FFF6B3' : i % 3 === 0 ? '#FFB703' : i % 2 === 0 ? '#FF6B35' : '#E63946',
+        isSmoke: i % 5 === 0,
+        drag: 0.93
+      });
+    }
+    if (kind === 'unison_meteor') {
+      const targets = opts.enemies || [{ xRatio: 0.62, yRatio: 0.32 }, { xRatio: 0.80, yRatio: 0.40 }];
+      for (let i = 0; i < 6; i++) {
+        const tgt = targets[i % targets.length];
+        entry.meteors.push({
+          delay: i * 0.085,
+          duration: 0.34,
+          startX: tgt.xRatio - 0.24 - Math.random() * 0.10,
+          startY: -0.14 - Math.random() * 0.08,
+          endX: tgt.xRatio + (Math.random() - 0.5) * 0.06,
+          endY: tgt.yRatio + (Math.random() - 0.5) * 0.05,
+          radius: 11 + Math.random() * 6
+        });
+      }
+    }
+  } else if (kind === 'absolute_zero' || kind === 'unison_aurora') {
+    const shardCount = kind === 'unison_aurora' ? 24 : 18;
+    for (let i = 0; i < shardCount; i++) {
+      const a = (i / shardCount) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
+      const spd = 55 + Math.random() * 115;
+      entry.particles.push({
+        x: 0, y: 0,
+        vx: Math.cos(a) * spd, vy: Math.sin(a) * spd,
+        size: 4 + Math.random() * 5,
+        rot: a,
+        color: i % 3 === 0 ? '#FFFFFF' : i % 2 === 0 ? '#A5F3FC' : '#5CE1E6',
+        drag: 0.92
+      });
+    }
+  } else if (kind === 'unison_verdant') {
+    for (let i = 0; i < 28; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 40 + Math.random() * 110;
+      entry.particles.push({
+        x: (Math.random() - 0.5) * 32,
+        y: (Math.random() - 0.5) * 24,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 20,
+        size: 4 + Math.random() * 4.5,
+        rot: Math.random() * Math.PI * 2,
+        vRot: (Math.random() - 0.5) * 9,
+        color: i % 3 === 0 ? '#90E0EF' : i % 2 === 0 ? '#72EFDD' : '#55B874',
+        shape: i % 3 === 0 ? 'drop' : 'leaf',
+        drag: 0.94
+      });
+    }
+  } else if (kind === 'unison_bounce' || kind === 'unison_miracle') {
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2 + (Math.random() - 0.5) * 0.2;
+      const spd = 75 + Math.random() * 130;
+      entry.particles.push({
+        x: 0, y: 0,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        size: 4 + Math.random() * 5,
+        rot: Math.random() * Math.PI * 2,
+        vRot: (Math.random() - 0.5) * 8,
+        color: i % 3 === 0 ? '#FFF6B3' : i % 2 === 0 ? '#FF9ECA' : '#FFD166',
+        shape: 'star',
+        drag: 0.92
+      });
+    }
+  } else if (kind === 'heal_aura') {
+    for (let i = 0; i < 12; i++) {
+      entry.particles.push({
+        x: (Math.random() - 0.5) * 46,
+        y: 12 + Math.random() * 16,
+        vx: (Math.random() - 0.5) * 18,
+        vy: -(42 + Math.random() * 48),
+        size: 3 + Math.random() * 3.5,
+        color: i % 3 === 0 ? '#FFFFFF' : i % 2 === 0 ? '#8CE99A' : '#55B874',
+        isCross: i % 2 === 0,
+        drag: 0.98
+      });
+    }
+  } else if (kind === 'element_hit') {
+    entry.particles = buildElementHitParticles(entry.element, 0, 0, opts.count || 9);
+  }
+
+  return entry;
+}
+
+function spawnBattleComboVfx(kind, xRatio, yRatio, opts = {}) {
+  if (!battle.comboVfx) battle.comboVfx = [];
+  battle.comboVfx.push(createComboVfxEntry(kind, xRatio, yRatio, opts));
+}
+
+function spawnArenaComboVfx(kind, xRatio, yRatio, opts = {}) {
+  if (!arenaState.vfx) arenaState.vfx = [];
+  arenaState.vfx.push(createComboVfxEntry(kind, xRatio, yRatio, opts));
+}
+
+function triggerArenaShake(intensity = 8, duration = 0.34) {
+  arenaState.shakeIntensity = Math.max(arenaState.shakeIntensity || 0, intensity);
+  arenaState.shakeTime = Math.max(arenaState.shakeTime || 0, duration);
+}
+
+function drawJaggedBolt(ctx, x1, y1, x2, y2, segments, displace, seedVal) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  for (let i = 1; i < segments; i++) {
+    const t = i / segments;
+    const jitter = Math.sin(seedVal * 13.7 + i * 7.3) * displace * Math.sin(t * Math.PI);
+    ctx.lineTo(x1 + dx * t + nx * jitter, y1 + dy * t + ny * jitter);
+  }
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+}
+
+function drawMiniStarPath(ctx, r) {
+  ctx.beginPath();
+  ctx.moveTo(0, -r);
+  ctx.lineTo(r * 0.32, -r * 0.32);
+  ctx.lineTo(r, 0);
+  ctx.lineTo(r * 0.32, r * 0.32);
+  ctx.lineTo(0, r);
+  ctx.lineTo(-r * 0.32, r * 0.32);
+  ctx.lineTo(-r, 0);
+  ctx.lineTo(-r * 0.32, -r * 0.32);
+  ctx.closePath();
+}
+
+function renderComboVfxList(ctx, list, w, h, dt, time) {
+  if (!list || list.length === 0) return;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const v = list[i];
+    v.life -= dt;
+    if (v.life <= 0) {
+      list.splice(i, 1);
+      continue;
+    }
+    const progress = 1 - (v.life / v.maxLife);
+    const fadeOut = v.life < 0.28 ? (v.life / 0.28) : 1;
+    const fadeIn = progress < 0.1 ? (progress / 0.1) : 1;
+    const alpha = Math.max(0, Math.min(1, fadeOut * fadeIn));
+    const cx = w * v.xRatio;
+    const cy = h * v.yRatio;
+
+    v.particles.forEach(p => {
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= p.drag || 0.94;
+      p.vy *= p.drag || 0.94;
+      if (p.vRot) p.rot += p.vRot * dt;
+    });
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    if (v.kind === 'lightning_web') {
+      const crackleStep = Math.floor((time + v.seed) * 22);
+      const webScale = 0.65 + Math.min(1, progress * 2.2) * 0.45;
+      const flashR = 54 * (1 - progress * 0.55);
+      const glow = ctx.createRadialGradient(cx, cy, 4, cx, cy, Math.max(12, flashR));
+      glow.addColorStop(0, 'rgba(255, 252, 210, 0.72)');
+      glow.addColorStop(0.5, 'rgba(92, 225, 230, 0.34)');
+      glow.addColorStop(1, 'rgba(92, 225, 230, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.max(12, flashR), 0, Math.PI * 2);
+      ctx.fill();
+
+      // 擴散電擊環
+      ctx.strokeStyle = 'rgba(255, 224, 102, 0.78)';
+      ctx.lineWidth = 2.6 * (1 - progress * 0.6);
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, (24 + progress * 58), (16 + progress * 40), 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 雷電網節點與交錯電弧
+      const pts = (v.nodes || []).map((nd, idx) => ({
+        x: cx + Math.cos(nd.ang + time * 0.8) * nd.rx * webScale,
+        y: cy + Math.sin(nd.ang + time * 0.8) * nd.ry * webScale,
+        seed: crackleStep + idx * 3.1
+      }));
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (let j = 0; j < pts.length; j++) {
+        const a = pts[j];
+        const b = pts[(j + 1) % pts.length];
+        const opp = pts[(j + 3) % pts.length];
+        ctx.strokeStyle = 'rgba(92, 225, 230, 0.85)';
+        ctx.lineWidth = 4.2;
+        drawJaggedBolt(ctx, a.x, a.y, b.x, b.y, 5, 9, a.seed);
+        if (j % 2 === 0) {
+          ctx.strokeStyle = 'rgba(255, 214, 102, 0.9)';
+          ctx.lineWidth = 3.2;
+          drawJaggedBolt(ctx, a.x, a.y, opp.x, opp.y, 6, 12, a.seed + 9.4);
+        }
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1.6;
+        drawJaggedBolt(ctx, a.x, a.y, b.x, b.y, 5, 9, a.seed);
+        if (j % 2 === 0) {
+          drawJaggedBolt(ctx, a.x, a.y, opp.x, opp.y, 6, 12, a.seed + 9.4);
+        }
+      }
+      pts.forEach(pt => {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // 電光火花粒子
+      v.particles.forEach(p => {
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(cx + p.x, cy + p.y, p.size * (1 - progress * 0.4), 0, Math.PI * 2);
+        ctx.fill();
+      });
+    } else if (v.kind === 'flame_burst') {
+      const blastR = 18 + Math.sin(Math.min(1, progress * 1.35) * Math.PI * 0.5) * 58;
+      const fireGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, blastR);
+      fireGrad.addColorStop(0, 'rgba(255, 250, 210, 0.92)');
+      fireGrad.addColorStop(0.38, 'rgba(255, 166, 43, 0.78)');
+      fireGrad.addColorStop(0.72, 'rgba(230, 57, 70, 0.42)');
+      fireGrad.addColorStop(1, 'rgba(230, 57, 70, 0)');
+      ctx.fillStyle = fireGrad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, blastR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 爆破火焰花瓣舌鋒
+      const petals = 10;
+      ctx.fillStyle = 'rgba(255, 118, 46, 0.72)';
+      ctx.beginPath();
+      for (let k = 0; k < petals * 2; k++) {
+        const ang = (k / (petals * 2)) * Math.PI * 2 + progress * 1.5;
+        const rad = (k % 2 === 0 ? blastR * 0.95 : blastR * 0.48) * (0.9 + Math.sin(time * 18 + k) * 0.12);
+        const px = cx + Math.cos(ang) * rad;
+        const py = cy + Math.sin(ang) * rad * 0.85;
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+
+      // 衝擊波圓環
+      ctx.strokeStyle = 'rgba(255, 214, 102, 0.85)';
+      ctx.lineWidth = Math.max(1, 4.2 * (1 - progress));
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 20 + progress * 72, 14 + progress * 50, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 飛濺火星與煙霧
+      v.particles.forEach(p => {
+        if (p.isSmoke) {
+          ctx.fillStyle = 'rgba(95, 72, 66, 0.34)';
+          ctx.beginPath();
+          ctx.arc(cx + p.x, cy + p.y - progress * 22, p.size * (1.2 + progress * 0.9), 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(cx + p.x, cy + p.y, Math.max(1.2, p.size * (1 - progress * 0.55)), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+    } else if (v.kind === 'absolute_zero') {
+      const hexR = 24 + Math.min(1, progress * 1.8) * 34;
+      const frostGlow = ctx.createRadialGradient(cx, cy, 4, cx, cy, hexR * 1.4);
+      frostGlow.addColorStop(0, 'rgba(224, 251, 255, 0.78)');
+      frostGlow.addColorStop(0.6, 'rgba(124, 224, 244, 0.36)');
+      frostGlow.addColorStop(1, 'rgba(124, 224, 244, 0)');
+      ctx.fillStyle = frostGlow;
+      ctx.beginPath();
+      ctx.arc(cx, cy, hexR * 1.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 旋轉六角冰晶法陣
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(time * 1.5);
+      ctx.strokeStyle = '#B8F2FF';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      for (let s = 0; s < 6; s++) {
+        const ang = (s / 6) * Math.PI * 2;
+        const px = Math.cos(ang) * hexR;
+        const py = Math.sin(ang) * hexR;
+        if (s === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+
+      // 6 根尖銳冰柱
+      for (let s = 0; s < 6; s++) {
+        ctx.save();
+        ctx.rotate((s / 6) * Math.PI * 2);
+        ctx.fillStyle = s % 2 === 0 ? 'rgba(225, 252, 255, 0.88)' : 'rgba(124, 224, 244, 0.8)';
+        ctx.beginPath();
+        ctx.moveTo(0, -hexR * 0.35);
+        ctx.lineTo(6, -hexR * 0.75);
+        ctx.lineTo(0, -hexR * 1.18);
+        ctx.lineTo(-6, -hexR * 0.75);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+
+      v.particles.forEach(p => {
+        ctx.save();
+        ctx.translate(cx + p.x, cy + p.y);
+        ctx.rotate(p.rot || 0);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.moveTo(0, -p.size);
+        ctx.lineTo(p.size * 0.45, 0);
+        ctx.lineTo(0, p.size);
+        ctx.lineTo(-p.size * 0.45, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      });
+    } else if (v.kind === 'unison_thunder_fire') {
+      const allies = v.allies || [{ xRatio: 0.20, yRatio: 0.64 }, { xRatio: 0.38, yRatio: 0.72 }];
+      const enemies = v.enemies || [{ xRatio: 0.62, yRatio: 0.32 }, { xRatio: 0.80, yRatio: 0.40 }];
+      const tgt = { x: w * 0.71, y: h * 0.36 };
+      if (progress < 0.62) {
+        const beamAlpha = Math.sin((progress / 0.62) * Math.PI);
+        allies.forEach((al, idx) => {
+          const sx = w * al.xRatio;
+          const sy = h * al.yRatio;
+          ctx.save();
+          ctx.globalAlpha = alpha * beamAlpha;
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = idx === 0 ? 'rgba(255, 118, 46, 0.85)' : 'rgba(92, 225, 230, 0.88)';
+          ctx.lineWidth = 10;
+          drawJaggedBolt(ctx, sx, sy, tgt.x, tgt.y, 7, 14, Math.floor(time * 24) + idx * 5);
+          ctx.strokeStyle = '#FFFDF5';
+          ctx.lineWidth = 4;
+          drawJaggedBolt(ctx, sx, sy, tgt.x, tgt.y, 7, 14, Math.floor(time * 24) + idx * 5);
+          ctx.restore();
+        });
+      }
+      enemies.forEach((en, idx) => {
+        const ex = w * en.xRatio;
+        const ey = h * en.yRatio;
+        const ringR = 16 + progress * 60;
+        const grad = ctx.createRadialGradient(ex, ey, 4, ex, ey, ringR);
+        grad.addColorStop(0, 'rgba(255, 248, 200, 0.85)');
+        grad.addColorStop(0.5, idx % 2 === 0 ? 'rgba(255, 125, 55, 0.55)' : 'rgba(92, 225, 230, 0.55)');
+        grad.addColorStop(1, 'rgba(255, 125, 55, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(ex, ey, ringR, 0, Math.PI * 2); ctx.fill();
+      });
+      v.particles.forEach(p => {
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(tgt.x + p.x, tgt.y + p.y, Math.max(1.4, p.size * (1 - progress * 0.45)), 0, Math.PI * 2);
+        ctx.fill();
+      });
+    } else if (v.kind === 'unison_verdant') {
+      const allies = v.allies || [{ xRatio: 0.20, yRatio: 0.64 }, { xRatio: 0.38, yRatio: 0.72 }];
+      const enemies = v.enemies || [{ xRatio: 0.62, yRatio: 0.32 }, { xRatio: 0.80, yRatio: 0.40 }];
+      const ex = w * 0.71;
+      const ey = h * 0.36;
+      // 敵陣翠綠漩渦
+      ctx.strokeStyle = 'rgba(85, 184, 116, 0.72)';
+      ctx.lineWidth = 3.5;
+      for (let r = 0; r < 2; r++) {
+        ctx.beginPath();
+        ctx.ellipse(ex, ey, (28 + progress * 68) * (1 + r * 0.25), (18 + progress * 40) * (1 + r * 0.25), progress * 2 + r, 0, Math.PI * 1.65);
+        ctx.stroke();
+      }
+      enemies.forEach(en => {
+        const g = ctx.createRadialGradient(w * en.xRatio, h * en.yRatio, 4, w * en.xRatio, h * en.yRatio, 48);
+        g.addColorStop(0, 'rgba(130, 245, 180, 0.55)');
+        g.addColorStop(1, 'rgba(85, 184, 116, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(w * en.xRatio, h * en.yRatio, 48, 0, Math.PI * 2); ctx.fill();
+      });
+      // 我方治癒光環
+      allies.forEach(al => {
+        const ax = w * al.xRatio;
+        const ay = h * al.yRatio;
+        ctx.strokeStyle = 'rgba(114, 239, 221, 0.82)';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.ellipse(ax, ay + 12 - progress * 26, 26 + progress * 14, 10, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      });
+      v.particles.forEach(p => {
+        ctx.save();
+        ctx.translate(ex + p.x, ey + p.y);
+        ctx.rotate(p.rot || 0);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, p.size * 1.25, p.size * 0.62, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+    } else if (v.kind === 'unison_bounce' || v.kind === 'unison_miracle') {
+      const allies = v.allies || [{ xRatio: 0.20, yRatio: 0.64 }, { xRatio: 0.38, yRatio: 0.72 }];
+      const ex = w * 0.71;
+      const ey = h * 0.36;
+      if (progress < 0.55) {
+        const p = progress / 0.55;
+        allies.forEach((al, idx) => {
+          const sx = w * al.xRatio;
+          const sy = h * al.yRatio;
+          const mx = sx + (ex - sx) * p;
+          const my = sy + (ey - sy) * p - Math.sin(p * Math.PI) * 78;
+          ctx.fillStyle = idx === 0 ? 'rgba(255, 209, 102, 0.85)' : 'rgba(255, 130, 175, 0.85)';
+          ctx.beginPath(); ctx.arc(mx, my, 9 * (1 - p * 0.35), 0, Math.PI * 2); ctx.fill();
+        });
+      }
+      for (let r = 0; r < 2; r++) {
+        ctx.strokeStyle = r === 0 ? 'rgba(255, 209, 102, 0.88)' : 'rgba(255, 140, 185, 0.72)';
+        ctx.lineWidth = Math.max(1.2, 4.5 * (1 - progress));
+        ctx.beginPath();
+        ctx.ellipse(ex, ey, 22 + progress * (76 + r * 26), 14 + progress * (42 + r * 14), 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      v.particles.forEach(p => {
+        ctx.save();
+        ctx.translate(ex + p.x, ey + p.y);
+        ctx.rotate(p.rot || 0);
+        ctx.fillStyle = p.color;
+        drawMiniStarPath(ctx, p.size);
+        ctx.fill();
+        ctx.restore();
+      });
+    } else if (v.kind === 'unison_aurora') {
+      const enemies = v.enemies || [{ xRatio: 0.62, yRatio: 0.32 }, { xRatio: 0.80, yRatio: 0.40 }];
+      const aur = ctx.createLinearGradient(0, h * 0.14, w, h * 0.48);
+      aur.addColorStop(0, 'rgba(114, 239, 221, 0.45)');
+      aur.addColorStop(0.5, 'rgba(165, 135, 255, 0.52)');
+      aur.addColorStop(1, 'rgba(124, 224, 244, 0.45)');
+      ctx.fillStyle = aur;
+      ctx.beginPath();
+      ctx.moveTo(0, h * 0.18 + Math.sin(time * 4) * 10);
+      ctx.quadraticCurveTo(w * 0.5, h * 0.04, w, h * 0.22 + Math.cos(time * 4) * 10);
+      ctx.lineTo(w, h * 0.44);
+      ctx.quadraticCurveTo(w * 0.5, h * 0.26, 0, h * 0.40);
+      ctx.closePath();
+      ctx.fill();
+
+      enemies.forEach(en => {
+        const ex = w * en.xRatio;
+        const ey = h * en.yRatio;
+        ctx.save();
+        ctx.translate(ex, ey);
+        ctx.rotate(time * 2.2);
+        ctx.strokeStyle = '#90E0EF';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        for (let s = 0; s < 6; s++) {
+          const ang = (s / 6) * Math.PI * 2;
+          const r = 34;
+          if (s === 0) ctx.moveTo(Math.cos(ang) * r, Math.sin(ang) * r);
+          else ctx.lineTo(Math.cos(ang) * r, Math.sin(ang) * r);
+        }
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+      });
+      v.particles.forEach(p => {
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(w * 0.71 + p.x, h * 0.36 + p.y, Math.max(1.5, p.size * 0.45), 0, Math.PI * 2);
+        ctx.fill();
+      });
+    } else if (v.kind === 'unison_meteor') {
+      const elapsed = progress * v.maxLife;
+      v.meteors.forEach(m => {
+        if (elapsed < m.delay) return;
+        const mp = Math.min(1, (elapsed - m.delay) / m.duration);
+        const mx = w * (m.startX + (m.endX - m.startX) * mp);
+        const my = h * (m.startY + (m.endY - m.startY) * mp);
+        if (mp < 1) {
+          ctx.strokeStyle = 'rgba(255, 130, 46, 0.85)';
+          ctx.lineWidth = m.radius * 0.9;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(mx, my);
+          ctx.lineTo(mx - 26, my - 34);
+          ctx.stroke();
+          ctx.fillStyle = '#FFE066';
+          ctx.beginPath(); ctx.arc(mx, my, m.radius * 0.65, 0, Math.PI * 2); ctx.fill();
+        } else {
+          const after = Math.min(1, (elapsed - m.delay - m.duration) / 0.45);
+          ctx.strokeStyle = `rgba(255, 110, 50, ${0.85 * (1 - after)})`;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.ellipse(w * m.endX, h * m.endY, 14 + after * 42, 8 + after * 24, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      });
+      v.particles.forEach(p => {
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(w * 0.71 + p.x, h * 0.36 + p.y, Math.max(1.4, p.size * (1 - progress * 0.4)), 0, Math.PI * 2);
+        ctx.fill();
+      });
+    } else if (v.kind === 'heal_aura') {
+      const ringGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, 46);
+      ringGrad.addColorStop(0, 'rgba(130, 245, 180, 0.42)');
+      ringGrad.addColorStop(1, 'rgba(85, 184, 116, 0)');
+      ctx.fillStyle = ringGrad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 46, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(114, 239, 175, 0.78)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + 14 - progress * 34, 28 + progress * 10, 9, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      v.particles.forEach(p => {
+        const px = cx + p.x;
+        const py = cy + p.y;
+        ctx.fillStyle = p.color;
+        if (p.isCross) {
+          ctx.fillRect(px - p.size * 0.7, py - 1.2, p.size * 1.4, 2.4);
+          ctx.fillRect(px - 1.2, py - p.size * 0.7, 2.4, p.size * 1.4);
+        } else {
+          ctx.beginPath();
+          ctx.arc(px, py, p.size * 0.65, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+    } else if (v.kind === 'element_hit') {
+      const ringColorMap = {
+        fire: 'rgba(255, 118, 46, 0.78)',
+        electric: 'rgba(255, 214, 102, 0.82)',
+        water: 'rgba(72, 185, 240, 0.78)',
+        ice: 'rgba(124, 224, 244, 0.82)',
+        grass: 'rgba(85, 184, 116, 0.78)',
+        earth: 'rgba(188, 108, 37, 0.75)',
+        psychic: 'rgba(199, 125, 255, 0.82)',
+        normal: 'rgba(255, 209, 102, 0.75)'
+      };
+      ctx.strokeStyle = ringColorMap[v.element] || ringColorMap.normal;
+      ctx.lineWidth = Math.max(1.2, 3.2 * (1 - progress));
+      ctx.beginPath();
+      ctx.arc(cx, cy, 12 + progress * 36, 0, Math.PI * 2);
+      ctx.stroke();
+
+      v.particles.forEach(p => {
+        ctx.save();
+        ctx.translate(cx + p.x, cy + p.y);
+        ctx.rotate(p.rot || 0);
+        ctx.fillStyle = p.color;
+        if (p.shape === 'diamond') {
+          ctx.beginPath();
+          ctx.moveTo(0, -p.size); ctx.lineTo(p.size * 0.55, 0); ctx.lineTo(0, p.size); ctx.lineTo(-p.size * 0.55, 0);
+          ctx.closePath(); ctx.fill();
+        } else if (p.shape === 'leaf') {
+          ctx.beginPath();
+          ctx.ellipse(0, 0, p.size * 1.2, p.size * 0.58, 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.arc(0, 0, Math.max(1.2, p.size * (1 - progress * 0.35)), 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      });
+    }
+
+    ctx.restore();
+  }
+}
+
+function updateAndDrawBattleComboVfx(ctx, w, h, animDt, time) {
+  renderComboVfxList(ctx, battle.comboVfx, w, h, animDt, time);
+}
+
+function updateAndDrawArenaComboVfx(ctx, w, h, dt, time) {
+  renderComboVfxList(ctx, arenaState.vfx, w, h, dt, time);
 }
 
 function startBattle(wildObj) {
@@ -493,20 +1337,40 @@ function renderBattleUI() {
     ? `🌟 神獸 ${enemyPig.name}`
     : `${enemyPig.isShiny ? '✨ 閃光' : '野生'}${enemyPig.name}`;
   document.getElementById('enemy-meta').textContent = `${formatElementLabels(enemyPig)} · Lv.${enemyPig.level}`;
-  const ePct = Math.max(0, Math.round((enemyPig.hp / enemyPig.maxHp) * 100));
-  const eBar = document.getElementById('enemy-hp-bar');
-  eBar.style.width = ePct + '%';
-  eBar.style.background = ePct > 50 ? '#55B874' : ePct > 25 ? '#F2B84B' : '#E56343';
-  document.getElementById('enemy-hp-text').textContent = `HP ${enemyPig.hp}/${enemyPig.maxHp}`;
+  const enemyKey = `${enemyPig.uid || enemyPig.speciesId}_${battle.bossIndex}_${battle.championStageIndex}_${enemyPig.maxHp}`;
+  animateCardHpState(
+    battleCardHpAnim.enemy,
+    enemyKey,
+    enemyPig.hp,
+    enemyPig.maxHp,
+    {
+      cardEl: document.getElementById('enemy-fighter-card'),
+      fillEl: document.getElementById('enemy-hp-bar'),
+      trailEl: document.getElementById('enemy-hp-trail'),
+      textEl: document.getElementById('enemy-hp-text'),
+      deltaEl: document.getElementById('enemy-hp-delta')
+    },
+    (hpVal, maxVal) => `HP ${hpVal}/${maxVal}`
+  );
   document.getElementById('enemy-status-slot').innerHTML = formatFighterStatusHtml(enemyPig);
 
   document.getElementById('player-name').textContent = (playerPig.isShiny ? '✨ ' : '') + playerPig.name;
   document.getElementById('player-meta').textContent = `${formatElementLabels(playerPig)} · Lv.${playerPig.level}`;
-  const pPct = Math.max(0, Math.round((playerPig.hp / playerPig.maxHp) * 100));
-  const pBar = document.getElementById('player-hp-bar');
-  pBar.style.width = pPct + '%';
-  pBar.style.background = pPct > 50 ? '#55B874' : pPct > 25 ? '#F2B84B' : '#E56343';
-  document.getElementById('player-hp-text').textContent = `HP ${playerPig.hp}/${playerPig.maxHp}`;
+  const playerKey = `${playerPig.uid || playerPig.speciesId}_${playerPig.maxHp}`;
+  animateCardHpState(
+    battleCardHpAnim.player,
+    playerKey,
+    playerPig.hp,
+    playerPig.maxHp,
+    {
+      cardEl: document.getElementById('player-fighter-card'),
+      fillEl: document.getElementById('player-hp-bar'),
+      trailEl: document.getElementById('player-hp-trail'),
+      textEl: document.getElementById('player-hp-text'),
+      deltaEl: document.getElementById('player-hp-delta')
+    },
+    (hpVal, maxVal) => `HP ${hpVal}/${maxVal}`
+  );
   document.getElementById('player-status-slot').innerHTML = formatFighterStatusHtml(playerPig);
 
   const grid = document.getElementById('skill-grid');
@@ -1014,6 +1878,7 @@ function performPlayerAction(skill, onDone) {
       SoundFX.heal();
       if (res.healAmount > 0) {
         spawnBattleParticles('heart', 0.28, 0.72, 10);
+        spawnBattleComboVfx('heal_aura', 0.28, 0.76);
         spawnBattleFx(`+${res.healAmount}${res.healBoosted ? ' 💚' : ''}`, 0.28, 0.60, '#55B874', 'crit');
       }
       if (res.shieldAdded) {
@@ -1053,6 +1918,7 @@ function performPlayerAction(skill, onDone) {
       triggerHaptic([35, 25, 60]);
       triggerBattleShake(9, 0.36);
       spawnBattleParticles('spark', 0.72, 0.44, 10);
+      spawnBattleComboVfx('lightning_web', 0.72, 0.47, { element: 'electric' });
       spawnBattleFx('⚡ 感電麻痺！！', 0.72, 0.22, '#FFD166', 'combo');
       spawnBattleFx(`-${res.damage}`, 0.72, 0.36, '#FFD166', 'crit');
       setBattleLog(`⚡ 連鎖反應【感電麻痺】！對 ${enemyPig.name} 造成 ${res.damage} 傷害並使其麻痺！${res.reflectDamage ? `（🦔 尖刺反彈 ${res.reflectDamage}）` : ''}`);
@@ -1061,6 +1927,7 @@ function performPlayerAction(skill, onDone) {
       triggerHaptic([35, 25, 60]);
       triggerBattleShake(10, 0.38);
       spawnBattleParticles('spark', 0.72, 0.44, 12);
+      spawnBattleComboVfx('flame_burst', 0.72, 0.47, { element: 'fire' });
       spawnBattleFx('🔥 爆燃引爆！！', 0.72, 0.22, '#FF7B47', 'combo');
       spawnBattleFx(`-${res.damage}`, 0.72, 0.36, '#FFD166', 'crit');
       setBattleLog(`🔥 連鎖反應【爆燃】！引爆易燃狀態造成 ${res.damage} 巨額傷害！${res.reflectDamage ? `（🦔 尖刺反彈 ${res.reflectDamage}）` : ''}`);
@@ -1069,6 +1936,7 @@ function performPlayerAction(skill, onDone) {
       triggerHaptic([40, 25, 65]);
       triggerBattleShake(10, 0.38);
       spawnBattleParticles('star', 0.72, 0.44, 12);
+      spawnBattleComboVfx('absolute_zero', 0.72, 0.47, { element: 'ice' });
       spawnBattleFx('🧊 絕對零度！！', 0.72, 0.22, '#7CE0F4', 'combo');
       spawnBattleFx(`-${res.damage}`, 0.72, 0.36, '#7CE0F4', 'crit');
       setBattleLog(`🧊 連鎖反應【絕對零度】！將 ${enemyPig.name} 瞬間冰封並造成 ${res.damage} 傷害！${res.reflectDamage ? `（🦔 尖刺反彈 ${res.reflectDamage}）` : ''}`);
@@ -1078,9 +1946,11 @@ function performPlayerAction(skill, onDone) {
         triggerHaptic(35);
         triggerBattleShake(6.5, 0.24);
         spawnBattleParticles('star', 0.72, 0.44, 6);
+        spawnBattleComboVfx('element_hit', 0.72, 0.47, { element: skill.element, count: 12 });
       } else {
         SoundFX.hit();
         spawnBattleParticles('spark', 0.72, 0.44, 4);
+        spawnBattleComboVfx('element_hit', 0.72, 0.47, { element: skill.element, count: 7 });
       }
       spawnBattleFx(
         `-${res.damage}${res.isCrit ? '!' : ''}`,
@@ -1111,6 +1981,7 @@ function performPlayerAction(skill, onDone) {
 
     const totalSelfHeal = (res.lifestealHeal || 0) + (res.skillHealAmount || 0);
     if (totalSelfHeal > 0 && playerPig.hp > 0) {
+      spawnBattleComboVfx('heal_aura', 0.28, 0.76);
       spawnBattleFx(`+${totalSelfHeal}`, 0.28, 0.56, '#55B874', 'normal');
     }
     if (res.reflectDamage > 0) {
@@ -1166,6 +2037,7 @@ function performEnemyAction(sk, onDone) {
       SoundFX.heal();
       if (res.healAmount > 0) {
         spawnBattleParticles('heart', 0.72, 0.44, 7);
+        spawnBattleComboVfx('heal_aura', 0.72, 0.47);
         spawnBattleFx(`+${res.healAmount}${res.healBoosted ? ' 💚' : ''}`, 0.72, 0.32, '#55B874', 'crit');
       }
       if (res.shieldAdded) {
@@ -1190,6 +2062,12 @@ function performEnemyAction(sk, onDone) {
       triggerHaptic([40, 25, 55]);
       triggerBattleShake(9, 0.35);
       spawnBattleParticles('spark', 0.28, 0.72, 10);
+      const vfxKind = res.comboTriggered === 'shock'
+        ? 'lightning_web'
+        : res.comboTriggered === 'absolute_zero'
+        ? 'absolute_zero'
+        : 'flame_burst';
+      spawnBattleComboVfx(vfxKind, 0.28, 0.76, { element: sk.element });
       const comboBanner = res.comboTriggered === 'shock'
         ? '⚡ 感電麻痺！！'
         : res.comboTriggered === 'absolute_zero'
@@ -1201,8 +2079,10 @@ function performEnemyAction(sk, onDone) {
       triggerHaptic(30);
       triggerBattleShake(6, 0.24);
       spawnBattleParticles('spark', 0.28, 0.72, 6);
+      spawnBattleComboVfx('element_hit', 0.28, 0.76, { element: sk.element, count: 11 });
     } else {
       SoundFX.hit();
+      spawnBattleComboVfx('element_hit', 0.28, 0.76, { element: sk.element, count: 7 });
     }
     spawnBattleFx(
       `-${res.damage}${res.isCrit ? '!' : ''}`,
@@ -1225,6 +2105,7 @@ function performEnemyAction(sk, onDone) {
     if (res.statusBlockedByWish) msg += ' 🌟 我方【星願守護】免疫負面狀態！';
     const totalEnemyHeal = (res.lifestealHeal || 0) + (res.skillHealAmount || 0);
     if (totalEnemyHeal > 0 && enemyPig.hp > 0) {
+      spawnBattleComboVfx('heal_aura', 0.72, 0.47);
       spawnBattleFx(`+${totalEnemyHeal}`, 0.72, 0.28, '#55B874', 'normal');
     }
     if (res.reflectDamage > 0) {
@@ -1323,26 +2204,34 @@ function finishTurnCycle() {
     { pig: enemyPig, xRatio: 0.72, yRatio: 0.30, isPlayer: false }
   ].forEach(({ pig, xRatio, yRatio, isPlayer }) => {
     if (!pig || pig.hp <= 0) return;
+    let healedTurn = false;
     if (pig.hp < pig.maxHp && pig.heldItem === 'gold_truffle') {
       const pct = getSpeciesGroup(pig) === 'pig' ? 0.15 : 0.10;
       const heal = Math.max(2, Math.round(pig.maxHp * pct));
       pig.hp = Math.min(pig.maxHp, pig.hp + heal);
       spawnBattleFx(`🍄 +${heal}`, xRatio, yRatio, '#E5A93B', 'normal');
+      healedTurn = true;
     }
     if (pig.speciesId === 'yuyubun' && pig.hp < pig.maxHp) {
       const heal = Math.max(3, Math.round(pig.maxHp * 0.10));
       pig.hp = Math.min(pig.maxHp, pig.hp + heal);
       spawnBattleFx(`🌟 星願 +${heal}`, xRatio, yRatio - 0.06, '#FF75A0', 'normal');
+      healedTurn = true;
     }
     if (isPlayer && battle.isDreamMaze && battle.dreamBlessings.includes('regen_10') && pig.hp < pig.maxHp) {
       const heal = Math.max(3, Math.round(pig.maxHp * 0.10));
       pig.hp = Math.min(pig.maxHp, pig.hp + heal);
       spawnBattleFx(`✨ 暖流 +${heal}`, xRatio, yRatio - 0.11, '#8CE99A', 'normal');
+      healedTurn = true;
     }
     if (battle.isCustomGym && battle.customGymRule === 'regen' && pig.hp < pig.maxHp) {
       const heal = Math.max(3, Math.round(pig.maxHp * 0.12));
       pig.hp = Math.min(pig.maxHp, pig.hp + heal);
       spawnBattleFx(`🌿 +${heal}`, xRatio, yRatio - 0.11, '#55B874', 'normal');
+      healedTurn = true;
+    }
+    if (healedTurn) {
+      spawnBattleComboVfx('heal_aura', isPlayer ? 0.28 : 0.72, isPlayer ? 0.76 : 0.47);
     }
     if (battle.isCustomGym && battle.customGymRule === 'storm' && !pig.status && !isStatusImmune(pig) && Math.random() < 0.50) {
       pig.status = { type: 'wet', turns: STATUS_INFO.wet.turns };
@@ -1822,6 +2711,8 @@ function endBattleToMap(defeatedOrCaught, clearedBossNpc = false) {
   battle.isCustomGym = false;
   battle.customGymRule = null;
   battle.fullscreenVfx = null;
+  battle.comboVfx = [];
+  resetBattleCardHpAnim();
 
   state.mode = 'EXPLORE';
   ChiptuneBGM.syncTrack();
@@ -1940,7 +2831,10 @@ const arenaState = {
   enemies: [],
   activeActorIdx: 0,
   unisonUsed: false,
-  effects: []
+  effects: [],
+  vfx: [],
+  shakeTime: 0,
+  shakeIntensity: 0
 };
 
 function detectUnisonCombo(a1, a2) {
@@ -2021,6 +2915,10 @@ function startArenaTier(tierId) {
   arenaState.activeActorIdx = 0;
   arenaState.unisonUsed = false;
   arenaState.effects = [];
+  arenaState.vfx = [];
+  arenaState.shakeTime = 0;
+  arenaState.shakeIntensity = 0;
+  resetArenaCardHpAnim();
 
   document.getElementById('arena-log').textContent = `⚔️ 挑戰【${tier.name}】！先由 ${arenaState.allies[0].name} 行動，亦可直接發動【✨ 聯手合體技】！`;
   renderArenaUI();
@@ -2051,21 +2949,62 @@ function renderArenaUI() {
 
   const renderHudStrip = (el, units, isAlly) => {
     if (!el) return;
-    el.innerHTML = units.map((u, idx) => {
-      const pct = Math.max(0, Math.min(100, Math.round((u.hp / Math.max(1, u.maxHp)) * 100)));
-      const activeTurn = isAlly && arenaState.phase === 'ALLY_INPUT' && idx === arenaState.activeActorIdx && u.hp > 0;
-      const st = u.status ? (STATUS_INFO[u.status.type]?.label || '') : '';
-      return `
-        <div class="arena-mini-card ${activeTurn ? 'active-turn' : ''}">
-          <div style="display:flex;justify-content:space-between;gap:4px;">
-            <span>${u.name} Lv.${u.level}</span>
-            <span class="tabular-nums">${u.hp}/${u.maxHp}</span>
+    const prefix = isAlly ? 'ally' : 'enemy';
+    const sig = units.map((u, idx) => `${u.uid || u.speciesId}_${idx}`).join('|');
+    if (el.dataset.arenaSig !== sig) {
+      el.dataset.arenaSig = sig;
+      el.innerHTML = units.map((u, idx) => {
+        const pct = Math.max(0, Math.min(100, Math.round((u.hp / Math.max(1, u.maxHp)) * 100)));
+        return `
+          <div class="arena-mini-card" data-slot="${idx}">
+            <span class="card-hp-delta"></span>
+            <div style="display:flex;justify-content:space-between;gap:4px;">
+              <span>${u.name} Lv.${u.level}</span>
+              <span class="tabular-nums hp-num-anim arena-unit-hp-text">${u.hp}/${u.maxHp}</span>
+            </div>
+            <div class="battle-hp-track" style="height:6px;margin-top:3px;">
+              <div class="battle-hp-trail" style="width:${pct}%;"></div>
+              <div class="battle-hp-fill" style="width:${pct}%;"></div>
+            </div>
+            <div class="arena-unit-status" style="font-size:10px;color:#B85000;margin-top:2px;display:none;"></div>
           </div>
-          <div class="battle-hp-track" style="height:6px;margin-top:3px;"><div class="battle-hp-fill ${pct <= 25 ? 'low' : pct <= 55 ? 'mid' : ''}" style="width:${pct}%;"></div></div>
-          ${st ? `<div style="font-size:10px;color:#B85000;margin-top:2px;">${st}</div>` : ''}
-        </div>
-      `;
-    }).join('');
+        `;
+      }).join('');
+    }
+
+    const cards = el.querySelectorAll('.arena-mini-card');
+    units.forEach((u, idx) => {
+      const cardEl = cards[idx];
+      if (!cardEl) return;
+      const activeTurn = isAlly && arenaState.phase === 'ALLY_INPUT' && idx === arenaState.activeActorIdx && u.hp > 0;
+      cardEl.classList.toggle('active-turn', Boolean(activeTurn));
+      const st = u.status ? (STATUS_INFO[u.status.type]?.label || '') : '';
+      const stEl = cardEl.querySelector('.arena-unit-status');
+      if (stEl) {
+        stEl.textContent = st;
+        stEl.style.display = st ? '' : 'none';
+      }
+      const animKey = `${prefix}_${idx}_${arenaState.tierId}`;
+      if (!battleCardHpAnim.arena[animKey]) {
+        battleCardHpAnim.arena[animKey] = {
+          unitKey: null, displayHp: 0, targetHp: 0, maxHp: 1, rafId: 0, clearTimer: 0, deltaTimer: 0
+        };
+      }
+      animateCardHpState(
+        battleCardHpAnim.arena[animKey],
+        `${u.uid || u.speciesId}_${u.maxHp}`,
+        u.hp,
+        u.maxHp,
+        {
+          cardEl,
+          fillEl: cardEl.querySelector('.battle-hp-fill'),
+          trailEl: cardEl.querySelector('.battle-hp-trail'),
+          textEl: cardEl.querySelector('.arena-unit-hp-text'),
+          deltaEl: cardEl.querySelector('.card-hp-delta')
+        },
+        (hpVal, maxVal) => `${hpVal}/${maxVal}`
+      );
+    });
   };
 
   renderHudStrip(document.getElementById('arena-enemy-hud'), arenaState.enemies, false);
@@ -2236,12 +3175,35 @@ function executeArenaAllySkill(skillId) {
   }
 
   const res = computeArenaAttack(actor, target, sk);
+  const allySlots = [ { x: 0.20, y: 0.64 }, { x: 0.38, y: 0.72 } ];
+  const enemySlots = [ { x: 0.62, y: 0.32 }, { x: 0.80, y: 0.40 } ];
+  const targetIdx = Math.max(0, arenaState.enemies.indexOf(target));
+  const tPos = enemySlots[targetIdx] || enemySlots[0];
+  const aPos = allySlots[arenaState.activeActorIdx] || allySlots[0];
+
   if (res.isSupport) {
     SoundFX.heal();
+    spawnArenaComboVfx('heal_aura', aPos.x, aPos.y);
+    if (res.healAmount > 0) {
+      arenaState.effects.push({ xRatio: aPos.x, yRatio: aPos.y - 0.08, text: `+${res.healAmount}`, color: '#2E9B54', life: 0.9 });
+    }
     document.getElementById('arena-log').textContent = `✨ ${actor.name} 施展【${sk.name}】${res.healAmount ? `回復了 ${res.healAmount} HP` : '提升了守護狀態'}！`;
   } else {
-    SoundFX.hit();
-    arenaState.effects.push({ xRatio: 0.72, yRatio: 0.30, text: `-${res.damage}`, color: '#FF5B3B', life: 0.9 });
+    if (res.comboTriggered) {
+      SoundFX.combo();
+      triggerArenaShake(8, 0.34);
+      const vfxKind = res.comboTriggered === '感電麻痺'
+        ? 'lightning_web'
+        : res.comboTriggered === '爆燃'
+        ? 'flame_burst'
+        : 'absolute_zero';
+      spawnArenaComboVfx(vfxKind, tPos.x, tPos.y, { element: sk.element });
+      arenaState.effects.push({ xRatio: tPos.x, yRatio: tPos.y - 0.10, text: `✨${res.comboTriggered}！`, color: '#FFD166', life: 1.05 });
+    } else {
+      SoundFX.hit();
+      spawnArenaComboVfx('element_hit', tPos.x, tPos.y, { element: sk.element, count: 9 });
+    }
+    arenaState.effects.push({ xRatio: tPos.x, yRatio: tPos.y - 0.02, text: `-${res.damage}`, color: '#FF5B3B', life: 0.9 });
     document.getElementById('arena-log').textContent = `${actor.name} 的【${sk.name}】對 ${target.name} 造成 ${res.damage} 點傷害${res.comboTriggered ? `（🔥 ${res.comboTriggered}！）` : ''}！`;
   }
   renderArenaUI();
@@ -2265,6 +3227,20 @@ function executeArenaUnison() {
   }
   SoundFX.unison();
   triggerHaptic([40, 25, 60, 25, 80]);
+  triggerArenaShake(10, 0.45);
+
+  const allySlots = [ { x: 0.20, y: 0.64 }, { x: 0.38, y: 0.72 } ];
+  const enemySlots = [ { x: 0.62, y: 0.32 }, { x: 0.80, y: 0.40 } ];
+  const unisonVfxMap = {
+    overload_thunder_fire: 'unison_thunder_fire',
+    life_verdant_symphony: 'unison_verdant',
+    piggy_bunny_bounce: 'unison_bounce',
+    aurora_star_prison: 'unison_aurora',
+    magma_meteor_slam: 'unison_meteor',
+    miracle_duo_rush: 'unison_miracle'
+  };
+  const unisonKind = unisonVfxMap[combo.id] || 'unison_miracle';
+  spawnArenaComboVfx(unisonKind, 0.71, 0.36, { allies: allySlots, enemies: enemySlots, element: combo.element });
 
   const totalAtk = Math.round((arenaState.allies[0].atk + arenaState.allies[1].atk) * 0.65);
   const dmgList = [];
@@ -2276,15 +3252,27 @@ function executeArenaUnison() {
     if (combo.inflictStatus && en.hp > 0) {
       en.status = { type: combo.inflictStatus, turns: STATUS_INFO[combo.inflictStatus].turns };
     }
+    const ePos = enemySlots[idx] || enemySlots[0];
+    if (combo.id === 'overload_thunder_fire') {
+      spawnArenaComboVfx('lightning_web', ePos.x, ePos.y, { duration: 0.85 });
+      spawnArenaComboVfx('flame_burst', ePos.x, ePos.y, { duration: 0.88 });
+    } else if (combo.id === 'magma_meteor_slam') {
+      spawnArenaComboVfx('flame_burst', ePos.x, ePos.y, { duration: 0.92 });
+    } else if (combo.id === 'aurora_star_prison') {
+      spawnArenaComboVfx('absolute_zero', ePos.x, ePos.y, { duration: 0.96 });
+    }
     dmgList.push(`${en.name} -${dmg}`);
     arenaState.effects.push({ xRatio: 0.62 + idx * 0.16, yRatio: 0.28 + idx * 0.08, text: `💥-${dmg}`, color: '#D93B1F', life: 1.1 });
   });
 
   if (combo.healAllyPct) {
-    arenaState.allies.forEach(al => {
+    arenaState.allies.forEach((al, idx) => {
       if (al.hp > 0) {
         const h = Math.max(6, Math.round(al.maxHp * combo.healAllyPct));
         al.hp = Math.min(al.maxHp, al.hp + h);
+        const aPos = allySlots[idx] || allySlots[0];
+        spawnArenaComboVfx('heal_aura', aPos.x, aPos.y);
+        arenaState.effects.push({ xRatio: aPos.x, yRatio: aPos.y - 0.08, text: `+${h}`, color: '#2E9B54', life: 1.0 });
       }
     });
   }
@@ -2330,14 +3318,32 @@ function runArenaEnemyPhase() {
 
     en.lunge = 1;
     const res = computeArenaAttack(en, target, sk);
+    const allySlots = [ { x: 0.20, y: 0.64 }, { x: 0.38, y: 0.72 } ];
+    const enemySlots = [ { x: 0.62, y: 0.32 }, { x: 0.80, y: 0.40 } ];
     if (res.isSupport) {
       SoundFX.heal();
+      const eIdx = Math.max(0, arenaState.enemies.indexOf(en));
+      const ePos = enemySlots[eIdx] || enemySlots[0];
+      spawnArenaComboVfx('heal_aura', ePos.x, ePos.y);
       document.getElementById('arena-log').textContent = `敵方 ${en.name} 使用【${sk.name}】！`;
     } else {
-      SoundFX.hit();
-      const tIdx = arenaState.allies.indexOf(target);
-      arenaState.effects.push({ xRatio: 0.20 + tIdx * 0.16, yRatio: 0.62 + tIdx * 0.08, text: `-${res.damage}`, color: '#C93622', life: 0.9 });
-      document.getElementById('arena-log').textContent = `敵方 ${en.name} 使出【${sk.name}】，對 ${target.name} 造成 ${res.damage} 點傷害！`;
+      const tIdx = Math.max(0, arenaState.allies.indexOf(target));
+      const aPos = allySlots[tIdx] || allySlots[0];
+      if (res.comboTriggered) {
+        SoundFX.combo();
+        triggerArenaShake(7, 0.30);
+        const vfxKind = res.comboTriggered === '感電麻痺'
+          ? 'lightning_web'
+          : res.comboTriggered === '爆燃'
+          ? 'flame_burst'
+          : 'absolute_zero';
+        spawnArenaComboVfx(vfxKind, aPos.x, aPos.y, { element: sk.element });
+      } else {
+        SoundFX.hit();
+        spawnArenaComboVfx('element_hit', aPos.x, aPos.y, { element: sk.element, count: 7 });
+      }
+      arenaState.effects.push({ xRatio: aPos.x, yRatio: aPos.y - 0.02, text: `-${res.damage}`, color: '#C93622', life: 0.9 });
+      document.getElementById('arena-log').textContent = `敵方 ${en.name} 使出【${sk.name}】，對 ${target.name} 造成 ${res.damage} 點傷害${res.comboTriggered ? `（🔥 ${res.comboTriggered}！）` : ''}！`;
     }
     renderArenaUI();
     setTimeout(stepEnemy, battleDelay(650));

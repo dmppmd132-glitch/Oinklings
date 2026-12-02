@@ -343,6 +343,58 @@ const SoundFX = (() => {
     coinGift: () => {
       tone(987.77, 0.07, 'sine', 0.09, 0);
       tone(1318.51, 0.16, 'sine', 0.1, 0.065);
+    },
+    theaterCue: (cueOrRhythm) => {
+      if (cueOrRhythm && typeof cueOrRhythm === 'object' && Array.isArray(cueOrRhythm.notes)) {
+        const stepSec = Math.max(0.04, (cueOrRhythm.tempoMs || 110) / 1000);
+        const wave = cueOrRhythm.wave || 'triangle';
+        const vol = cueOrRhythm.vol || 0.07;
+        const durs = cueOrRhythm.durations || [];
+        cueOrRhythm.notes.forEach((freq, i) => {
+          tone(freq, durs[i] || stepSec, wave, vol, i * stepSec);
+        });
+        return;
+      }
+      const cue = cueOrRhythm;
+      if (cue === 'nap') {
+        tone(392, 0.16, 'sine', 0.045, 0, 330);
+        tone(330, 0.22, 'sine', 0.038, 0.16, 294);
+      } else if (cue === 'sparkle') {
+        tone(784, 0.07, 'sine', 0.07, 0);
+        tone(1046.5, 0.08, 'sine', 0.07, 0.06);
+        tone(1318.5, 0.16, 'triangle', 0.08, 0.12);
+      } else if (cue === 'startle') {
+        tone(520, 0.06, 'triangle', 0.08, 0, 920);
+        tone(960, 0.1, 'sine', 0.07, 0.06, 780);
+      } else if (cue === 'inhale') {
+        tone(240, 0.24, 'sine', 0.06, 0, 520);
+      } else if (cue === 'sneeze') {
+        tone(680, 0.05, 'triangle', 0.08, 0, 980);
+        tone(220, 0.16, 'sawtooth', 0.05, 0.05, 110);
+      } else if (cue === 'munch') {
+        tone(440, 0.06, 'triangle', 0.07, 0, 560);
+        tone(520, 0.07, 'triangle', 0.07, 0.1, 660);
+      } else if (cue === 'boing') {
+        tone(280, 0.15, 'sine', 0.08, 0, 620);
+      } else if (cue === 'blush') {
+        tone(659, 0.09, 'sine', 0.065, 0);
+        tone(880, 0.14, 'sine', 0.07, 0.08);
+      } else if (cue === 'splash') {
+        tone(290, 0.08, 'sine', 0.08, 0, 170);
+        tone(430, 0.09, 'triangle', 0.06, 0.05, 220);
+      } else if (cue === 'zap') {
+        tone(780, 0.06, 'square', 0.05, 0, 1240);
+        tone(980, 0.09, 'triangle', 0.06, 0.05, 640);
+      } else if (cue === 'purr') {
+        tone(210, 0.18, 'triangle', 0.06, 0, 260);
+      } else if (cue === 'oink') {
+        tone(195, 0.09, 'triangle', 0.07, 0, 310);
+        tone(225, 0.09, 'triangle', 0.07, 0.12, 265);
+      } else {
+        tone(523.25, 0.08, 'triangle', 0.08, 0);
+        tone(659.25, 0.08, 'triangle', 0.08, 0.07);
+        tone(783.99, 0.14, 'sine', 0.09, 0.14);
+      }
     }
   };
 })();
@@ -1285,6 +1337,9 @@ function resetGameState() {
   document.getElementById('party-modal').classList.add('hidden');
   document.getElementById('ranch-modal').classList.add('hidden');
   document.getElementById('dex-modal').classList.add('hidden');
+  document.getElementById('dex-detail-modal').classList.add('hidden');
+  document.getElementById('theater-modal').classList.add('hidden');
+  if (typeof closeCreatureTheater === 'function') closeCreatureTheater(true);
   document.getElementById('kitchen-modal').classList.add('hidden');
   document.getElementById('dojo-modal').classList.add('hidden');
   document.getElementById('held-item-modal').classList.add('hidden');
@@ -1887,6 +1942,8 @@ function anyExploreModalOpen() {
     !document.getElementById('skill-forget-modal').classList.contains('hidden') ||
     !document.getElementById('reset-modal').classList.contains('hidden') ||
     !document.getElementById('dex-modal').classList.contains('hidden') ||
+    !document.getElementById('dex-detail-modal').classList.contains('hidden') ||
+    !document.getElementById('theater-modal').classList.contains('hidden') ||
     !document.getElementById('bounty-modal').classList.contains('hidden') ||
     !document.getElementById('petting-modal').classList.contains('hidden') ||
     !document.getElementById('achievements-modal').classList.contains('hidden') ||
@@ -3361,13 +3418,14 @@ function openDexModal() {
     const spTrait = getSpeciesTrait(spId);
 
     const card = document.createElement('div');
-    card.className = 'dex-card' + (!caught && !seen ? ' locked' : '');
+    const canInspect = caught || seen;
+    card.className = 'dex-card' + (canInspect ? ' clickable' : ' locked');
     card.innerHTML = `
       <canvas width="56" height="56" style="width:56px;height:56px;flex-shrink:0;"></canvas>
       <div style="flex:1;min-width:0;">
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:3px;">
           <span style="font-size:12px;font-weight:800;color:var(--ink-muted);" class="tabular-nums">${sp.dexNo}</span>
-          <span style="font-size:15px;font-weight:800;">${caught || seen ? sp.name : '？？？'}</span>
+          <span style="font-size:15px;font-weight:800;">${canInspect ? sp.name : '？？？'}</span>
           ${formatElementBadgesHtml(sp)}
           <span class="species-trait-pill">${spTrait.icon} ${spTrait.traitName}</span>
           ${hasShiny ? '<span class="shiny-pill">✨ 閃光</span>' : ''}
@@ -3378,13 +3436,219 @@ function openDexModal() {
         <div style="font-size:12px;color:var(--ink-muted);line-height:1.4;">
           ${caught ? sp.lore : sp.habitat}
         </div>
+        ${caught ? '<div style="margin-top:5px;"><span class="dex-card-cta-tag">🎭 點擊看詳情 &amp; 生態小劇場</span></div>' : seen ? '<div style="margin-top:5px;"><span class="dex-card-cta-tag" style="background:#F3EFEA;color:#6E5A52;border-color:rgba(59,46,42,0.18);">🔍 點擊查看詳細情報</span></div>' : ''}
       </div>
     `;
     renderPiggyPortrait(card.querySelector('canvas'), spId, 56, hasShiny);
+    card.addEventListener('click', () => {
+      if (!canInspect) {
+        SoundFX.tap();
+        showToast('🔒 尚未遇見這隻奇幻夥伴，快去地圖草叢探險尋找牠吧！');
+        return;
+      }
+      SoundFX.tap();
+      openDexDetailModal(spId);
+    });
     list.appendChild(card);
   });
 
   modal.classList.remove('hidden');
+}
+
+/* -------------------------------------------------------------------------
+   9.4B 圖鑑詳細資訊彈窗 & 「💬 動物生態小劇場」(v5.13)
+   ------------------------------------------------------------------------- */
+let dexDetailState = { speciesId: null, previewShiny: false };
+const theaterState = {
+  speciesId: null,
+  isShiny: false,
+  actIdx: 0,
+  actTime: 0,
+  autoPlay: false,
+  autoTimer: null
+};
+
+function renderDexDetailPortrait() {
+  const spId = dexDetailState.speciesId;
+  if (!spId) return;
+  const cvs = document.getElementById('dex-detail-canvas');
+  if (cvs) renderPiggyPortrait(cvs, spId, 80, dexDetailState.previewShiny);
+  const shinyBtn = document.getElementById('btn-dex-detail-shiny');
+  if (shinyBtn) {
+    shinyBtn.classList.toggle('active', dexDetailState.previewShiny);
+    shinyBtn.textContent = dexDetailState.previewShiny ? '✨ 閃光形態中' : '✨ 切換閃光造型';
+  }
+}
+
+function openDexDetailModal(speciesId) {
+  const sp = SPECIES_DB[speciesId];
+  if (!sp) return;
+  const caught = state.dexCaught.has(speciesId);
+  const seen = state.dexSeen.has(speciesId);
+  const hasShiny = state.dexShiny.has(speciesId);
+  const spTrait = getSpeciesTrait(speciesId);
+
+  dexDetailState.speciesId = speciesId;
+  dexDetailState.previewShiny = hasShiny;
+
+  document.getElementById('dex-detail-header-title').textContent = `📖 ${sp.dexNo} ${sp.name}`;
+  document.getElementById('dex-detail-no').textContent = sp.dexNo;
+  document.getElementById('dex-detail-name').textContent = (caught || seen) ? sp.name : '？？？';
+  document.getElementById('dex-detail-badges').innerHTML = `
+    ${formatElementBadgesHtml(sp)}
+    <span class="species-trait-pill">${spTrait.icon} ${spTrait.traitName}</span>
+    ${sp.isLegendary ? '<span class="shiny-pill">👑 傳說</span>' : ''}
+  `;
+  const statusEl = document.getElementById('dex-detail-status');
+  statusEl.textContent = caught ? '★ 已收服夥伴' : '👀 已遇見';
+  statusEl.style.color = caught ? '#2D7A47' : 'var(--ink-muted)';
+
+  const shinyBtn = document.getElementById('btn-dex-detail-shiny');
+  if (shinyBtn) shinyBtn.classList.toggle('hidden', !hasShiny);
+
+  document.getElementById('dex-detail-stats').innerHTML = `
+    <div class="dex-stat-cell"><div class="dex-stat-label">體力 HP</div><div class="dex-stat-val">${sp.baseHp}</div></div>
+    <div class="dex-stat-cell"><div class="dex-stat-label">攻擊 ATK</div><div class="dex-stat-val">${sp.atk}</div></div>
+    <div class="dex-stat-cell"><div class="dex-stat-label">防禦 DEF</div><div class="dex-stat-val">${sp.def}</div></div>
+    <div class="dex-stat-cell"><div class="dex-stat-label">速度 SPD</div><div class="dex-stat-val">${sp.spd}</div></div>
+  `;
+
+  document.getElementById('dex-detail-habitat').textContent = sp.habitat;
+  document.getElementById('dex-detail-lore').textContent = caught ? sp.lore : '收服後即可解鎖完整圖鑑小百科與生態小劇場！';
+
+  const skillsEl = document.getElementById('dex-detail-skills');
+  skillsEl.innerHTML = (sp.skills || []).map(skId => {
+    const sk = SKILLS_DB[skId];
+    return sk ? `<span class="dex-skill-chip">${sk.name}</span>` : '';
+  }).join('');
+
+  const openTheaterBtn = document.getElementById('btn-open-theater');
+  const lockedHint = document.getElementById('dex-detail-theater-locked');
+  if (openTheaterBtn) openTheaterBtn.classList.toggle('hidden', !caught);
+  if (lockedHint) lockedHint.classList.toggle('hidden', caught);
+
+  renderDexDetailPortrait();
+  document.getElementById('dex-detail-modal').classList.remove('hidden');
+}
+
+function clearTheaterAutoTimer() {
+  if (theaterState.autoTimer) {
+    clearTimeout(theaterState.autoTimer);
+    theaterState.autoTimer = null;
+  }
+}
+
+function scheduleTheaterAutoStep() {
+  clearTheaterAutoTimer();
+  if (!theaterState.autoPlay) return;
+  const modal = document.getElementById('theater-modal');
+  if (!modal || modal.classList.contains('hidden')) return;
+  theaterState.autoTimer = setTimeout(() => {
+    if (!theaterState.autoPlay) return;
+    if (theaterState.actIdx >= 2) {
+      theaterState.autoPlay = false;
+      updateTheaterAutoButtonUI();
+      return;
+    }
+    advanceTheaterAct(true);
+  }, 3200);
+}
+
+function updateTheaterAutoButtonUI() {
+  const autoBtn = document.getElementById('btn-theater-auto');
+  if (!autoBtn) return;
+  autoBtn.classList.toggle('active', theaterState.autoPlay);
+  autoBtn.textContent = theaterState.autoPlay ? '⏸️ 自動播放：開' : '⏯️ 自動播放：關';
+}
+
+function renderTheaterUI(playSound = true) {
+  const sp = SPECIES_DB[theaterState.speciesId];
+  const script = getCreatureTheater(theaterState.speciesId);
+  if (!sp || !script) return;
+
+  const acts = script.acts || [];
+  const idx = Math.max(0, Math.min(acts.length - 1, theaterState.actIdx));
+  const act = acts[idx];
+
+  document.getElementById('theater-title').textContent = script.title;
+  document.getElementById('theater-act-badge').textContent = `第 ${idx + 1} / ${acts.length} 幕`;
+  document.getElementById('theater-speaker-name').textContent = `${sp.name} (${sp.dexNo})${theaterState.isShiny ? ' ✨' : ''}`;
+  document.getElementById('theater-act-mood').textContent = idx === acts.length - 1 ? '🌟 圓滿謝幕' : `🎬 第 ${idx + 1} 幕開演`;
+  document.getElementById('theater-dialogue-text').textContent = act ? act.text : '';
+
+  const dotsEl = document.getElementById('theater-act-dots');
+  if (dotsEl) {
+    dotsEl.innerHTML = acts.map((_, i) =>
+      `<span class="theater-act-dot${i === idx ? ' active' : i < idx ? ' done' : ''}"></span>`
+    ).join('');
+  }
+
+  const nextBtn = document.getElementById('btn-theater-next');
+  if (nextBtn) {
+    nextBtn.textContent = idx < acts.length - 1 ? '下一幕 ▶' : '🔄 再演一次';
+  }
+
+  updateTheaterAutoButtonUI();
+
+  if (playSound && act && (act.audioRhythm || act.sfx)) {
+    SoundFX.theaterCue(act.audioRhythm || act.sfx);
+  }
+  if (theaterState.autoPlay) {
+    scheduleTheaterAutoStep();
+  }
+}
+
+function openCreatureTheater(speciesId, isShiny = false) {
+  if (!SPECIES_DB[speciesId]) return;
+  clearTheaterAutoTimer();
+  theaterState.speciesId = speciesId;
+  theaterState.isShiny = Boolean(isShiny);
+  theaterState.actIdx = 0;
+  theaterState.actTime = 0;
+  theaterState.autoPlay = false;
+
+  const modal = document.getElementById('theater-modal');
+  modal.classList.remove('hidden');
+  if (typeof resizeCanvases === 'function') resizeCanvases();
+  renderTheaterUI(true);
+}
+
+function advanceTheaterAct(fromAuto = false) {
+  const script = getCreatureTheater(theaterState.speciesId);
+  const total = script && script.acts ? script.acts.length : 3;
+  if (!fromAuto) SoundFX.tap();
+  if (theaterState.actIdx < total - 1) {
+    theaterState.actIdx += 1;
+  } else {
+    theaterState.actIdx = 0;
+  }
+  theaterState.actTime = 0;
+  renderTheaterUI(true);
+}
+
+function toggleTheaterAuto() {
+  SoundFX.tap();
+  theaterState.autoPlay = !theaterState.autoPlay;
+  updateTheaterAutoButtonUI();
+  if (theaterState.autoPlay) {
+    if (theaterState.actIdx >= 2) {
+      theaterState.actIdx = 0;
+      theaterState.actTime = 0;
+      renderTheaterUI(true);
+    } else {
+      scheduleTheaterAutoStep();
+    }
+  } else {
+    clearTheaterAutoTimer();
+  }
+}
+
+function closeCreatureTheater(silent = false) {
+  clearTheaterAutoTimer();
+  theaterState.autoPlay = false;
+  const modal = document.getElementById('theater-modal');
+  if (modal) modal.classList.add('hidden');
+  if (!silent) SoundFX.tap();
 }
 
 function updateDayNightUI() {
@@ -3803,6 +4067,23 @@ document.getElementById('btn-open-dex').addEventListener('click', () => { SoundF
 document.getElementById('btn-close-dex').addEventListener('click', () => {
   document.getElementById('dex-modal').classList.add('hidden');
 });
+document.getElementById('btn-close-dex-detail').addEventListener('click', () => {
+  SoundFX.tap();
+  document.getElementById('dex-detail-modal').classList.add('hidden');
+});
+document.getElementById('btn-dex-detail-shiny').addEventListener('click', () => {
+  SoundFX.tap();
+  dexDetailState.previewShiny = !dexDetailState.previewShiny;
+  renderDexDetailPortrait();
+});
+document.getElementById('btn-open-theater').addEventListener('click', () => {
+  if (!dexDetailState.speciesId) return;
+  SoundFX.tap();
+  openCreatureTheater(dexDetailState.speciesId, dexDetailState.previewShiny);
+});
+document.getElementById('btn-close-theater').addEventListener('click', () => closeCreatureTheater(false));
+document.getElementById('btn-theater-next').addEventListener('click', () => advanceTheaterAct(false));
+document.getElementById('btn-theater-auto').addEventListener('click', toggleTheaterAuto);
 
 
 
@@ -4278,8 +4559,11 @@ function gameLoop(now) {
   const fishingModal = document.getElementById('fishing-modal');
   const rhythmModal = document.getElementById('cooking-rhythm-modal');
   const yuyubunJoinModal = document.getElementById('yuyubun-join-modal');
+  const theaterModal = document.getElementById('theater-modal');
 
-  if (yuyubunJoinModal && !yuyubunJoinModal.classList.contains('hidden')) {
+  if (theaterModal && !theaterModal.classList.contains('hidden')) {
+    updateAndDrawTheater(dt, time);
+  } else if (yuyubunJoinModal && !yuyubunJoinModal.classList.contains('hidden')) {
     updateAndDrawYuyubunJoin(dt, time);
   } else if (petModal && !petModal.classList.contains('hidden')) {
     updateAndDrawPetting(dt, time);
