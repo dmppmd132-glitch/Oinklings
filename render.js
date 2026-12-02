@@ -3885,27 +3885,84 @@ function drawOverworldScene(dt, time) {
   const queueMapLabel = (cx, cy, text, category = 'building', priority = 1) => {
     pendingMapLabels.push({ cx, cy, text, category, priority });
   };
+
+  // 傳送點距離偵測（2.5 格內才浮現名稱標籤）與地面發光指示箭頭
+  const WARP_PROXIMITY_PX = 2.5 * TILE_SIZE;
+  const isNearPlayer = (wx, wy, dist = WARP_PROXIMITY_PX) =>
+    Math.hypot(player.x - wx, player.y - wy) <= dist;
+
+  const drawWarpGroundArrow = (wx, wy, dir = 'down', glowRgb = '114, 239, 221') => {
+    const pulse = 0.5 + 0.5 * Math.sin(time * 4.2);
+    const bob = Math.sin(time * 4.2) * 3.2;
+    let dx = 0;
+    let dy = 0;
+    let angle = 0;
+    if (dir === 'up') { dy = -bob; angle = -Math.PI / 2; }
+    else if (dir === 'down') { dy = bob; angle = Math.PI / 2; }
+    else if (dir === 'left') { dx = -bob; angle = Math.PI; }
+    else { dx = bob; angle = 0; }
+
+    ctx.save();
+    ctx.translate(wx + dx, wy + dy);
+
+    // 地面柔光暈圈
+    const g = ctx.createRadialGradient(0, 0, 2, 0, 0, 17);
+    g.addColorStop(0, `rgba(${glowRgb}, ${(0.42 + pulse * 0.25).toFixed(3)})`);
+    g.addColorStop(1, `rgba(${glowRgb}, 0)`);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, 17, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 發光指向小箭頭
+    ctx.rotate(angle);
+    ctx.fillStyle = `rgba(255, 253, 240, ${(0.82 + pulse * 0.18).toFixed(3)})`;
+    ctx.strokeStyle = `rgba(${glowRgb}, 0.95)`;
+    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(8.5, 0);
+    ctx.lineTo(-4.5, -7);
+    ctx.lineTo(-1.8, 0);
+    ctx.lineTo(-4.5, 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  const queueWarpIndicatorAndLabel = (exitPos, dir, labelText, glowRgb, labelDx = 0, labelDy = -24) => {
+    const wx = (exitPos.tx + 0.5) * TILE_SIZE;
+    const wy = (exitPos.ty + 0.5) * TILE_SIZE;
+    drawWarpGroundArrow(wx, wy, dir, glowRgb);
+    if (isNearPlayer(wx, wy)) {
+      queueMapLabel(wx + labelDx, wy + labelDy, labelText, 'region', 4);
+    }
+  };
+
   const flushMapLabels = () => {
     const camLeft = Math.round(camera.x);
     const camTop = Math.round(camera.y);
     const vw = camera.width;
     const vh = camera.height;
-    const h = 20;
-    const padX = 8;
-    const radius = 10;
-    const safeTopBound = camTop + 62;
-    const safeBottomBound = Math.max(safeTopBound, camTop + vh - 68 - h);
+    // 標籤高度與內距縮小 20%（高 16px、字級 9px、內距 6px）
+    const h = 16;
+    const padX = 6;
+    const radius = 8;
+    // 安全顯示區：距離頂部至少 110px、距離底部至少 95px，避開固定 UI 按鈕
+    const safeTopBound = camTop + 110;
+    const safeBottomBound = Math.max(safeTopBound, camTop + vh - 95 - h);
 
     ctx.save();
-    ctx.font = '700 11px "Zen Maru Gothic", "PingFang TC", sans-serif';
+    ctx.font = '700 9px "Zen Maru Gothic", "PingFang TC", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
     const items = [];
     for (const item of pendingMapLabels) {
       if (
-        item.cx < camLeft - 72 || item.cx > camLeft + vw + 72 ||
-        item.cy < camTop - 58 || item.cy > camTop + vh + 72
+        item.cx < camLeft - 64 || item.cx > camLeft + vw + 64 ||
+        item.cy < camTop - 36 || item.cy > camTop + vh + 24
       ) {
         continue;
       }
@@ -3927,7 +3984,7 @@ function drawOverworldScene(dt, time) {
       boxA.bottom + 3 < boxB.top ||
       boxA.top - 3 > boxB.bottom
     );
-    const offsets = [0, -23, 23, -46, 46, -69, 69];
+    const offsets = [0, -19, 19, -38, 38, -57, 57];
 
     for (const item of items) {
       let chosenY = item.y;
@@ -3954,9 +4011,9 @@ function drawOverworldScene(dt, time) {
 
       const theme = MAP_LABEL_THEMES[item.category] || MAP_LABEL_THEMES.building;
       ctx.save();
-      ctx.shadowColor = 'rgba(30, 22, 18, 0.18)';
-      ctx.shadowBlur = 4;
-      ctx.shadowOffsetY = 1.5;
+      ctx.shadowColor = 'rgba(30, 22, 18, 0.16)';
+      ctx.shadowBlur = 3;
+      ctx.shadowOffsetY = 1.2;
       ctx.fillStyle = theme.bg;
       ctx.beginPath();
       ctx.roundRect(finalBox.left, finalBox.top, item.w, item.h, radius);
@@ -3964,7 +4021,7 @@ function drawOverworldScene(dt, time) {
       ctx.restore();
 
       ctx.strokeStyle = theme.stroke;
-      ctx.lineWidth = 1.7;
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.roundRect(finalBox.left, finalBox.top, item.w, item.h, radius);
       ctx.stroke();
@@ -4036,7 +4093,7 @@ function drawOverworldScene(dt, time) {
           ctx.strokeRect(pxPost, ry + rh - 13, 7, 12);
         }
       }
-      queueMapLabel((RANCH_GATE_POS.tx + 0.5) * TILE_SIZE, RANCH_GATE_POS.ty * TILE_SIZE - 14, `🏡 牧場(${state.ranchPigs.length})`, 'building', 3);
+      queueMapLabel((RANCH_GATE_POS.tx + 0.5) * TILE_SIZE, RANCH_GATE_POS.ty * TILE_SIZE - 14, '🏡 牧場', 'building', 3);
       ctx.restore();
     }
 
@@ -4068,7 +4125,7 @@ function drawOverworldScene(dt, time) {
       if (!state.chapter4Badge) {
         drawFloatingAlertBubble(ctx, dx + dw * 0.5, dy - 2, time, '#FF595E');
       }
-      queueMapLabel(dx + dw * 0.5, dy + dh + 2, state.chapter4Badge ? '🥋 道場 (🏅)' : '🥋 技能道場', 'building', 3);
+      queueMapLabel(dx + dw * 0.5, dy + dh + 2, '🥋 道場', 'building', 3);
       ctx.restore();
     }
 
@@ -4145,7 +4202,7 @@ function drawOverworldScene(dt, time) {
       queueMapLabel(
         gx + gw * 0.5,
         gy + gh + 3,
-        `${tier.icon} 榮譽道館${streak > 0 ? ` (${streak}連勝)` : ''}`,
+        `${tier.icon} 道館`,
         'building',
         3
       );
@@ -4187,24 +4244,25 @@ function drawOverworldScene(dt, time) {
       if (typeof hasClaimableBounty === 'function' && hasClaimableBounty()) {
         drawFloatingAlertBubble(ctx, bx + 16, by - 22, time, '#FF595E');
       }
-      queueMapLabel(bx, by - 42, '📋 每日懸賞', 'building', 4);
+      queueMapLabel(bx, by - 42, '📋 懸賞', 'building', 4);
       ctx.restore();
     }
 
-    // 4. 新手村四方出口指示牌
-    queueMapLabel(VILLAGE_SPA_EXIT.tx * TILE_SIZE - 40, VILLAGE_SPA_EXIT.ty * TILE_SIZE - 16, '♨️ 熔岩溫泉鄉 →', 'region', 4);
-    queueMapLabel((VILLAGE_FOREST_EXIT.tx + 1.55) * TILE_SIZE, VILLAGE_FOREST_EXIT.ty * TILE_SIZE - 16, '← 🌲 橡果森林', 'region', 4);
-    queueMapLabel((VILLAGE_LAKE_EXIT.tx + 0.5) * TILE_SIZE, VILLAGE_LAKE_EXIT.ty * TILE_SIZE - 22, '🌙 星光湖畔 ↓', 'region', 4);
-    queueMapLabel(
-      (VILLAGE_CHAMPION_EXIT.tx + 0.5) * TILE_SIZE,
-      (VILLAGE_CHAMPION_EXIT.ty + 0.9) * TILE_SIZE,
-      getEarnedBadgeCount() >= 7 ? '👑 冠軍神殿 ↑' : '🔒 冠軍神殿(需7徽章)',
-      'region',
-      4
+    // 4. 新手村四方傳送點：平時顯示發光地面箭頭，靠近 2.5 格內浮現簡短名稱
+    queueWarpIndicatorAndLabel(VILLAGE_SPA_EXIT, 'right', '♨️ 溫泉鄉', '255, 138, 76', -22, -24);
+    queueWarpIndicatorAndLabel(VILLAGE_FOREST_EXIT, 'left', '🌲 森林', '92, 204, 122', 22, -24);
+    queueWarpIndicatorAndLabel(VILLAGE_LAKE_EXIT, 'down', '🌙 湖畔', '114, 239, 221', 0, -28);
+    queueWarpIndicatorAndLabel(
+      VILLAGE_CHAMPION_EXIT,
+      'up',
+      getEarnedBadgeCount() >= 7 ? '👑 神殿' : '🔒 神殿',
+      getEarnedBadgeCount() >= 7 ? '255, 215, 90' : '165, 175, 190',
+      0,
+      20
     );
 
     if (state.secretOrchardUnlocked) {
-      queueMapLabel(16.5 * TILE_SIZE, 3.0 * TILE_SIZE, '🍎 秘密果園', 'region', 2);
+      queueMapLabel(16.5 * TILE_SIZE, 3.0 * TILE_SIZE, '🍎 果園', 'region', 2);
     }
 
     if (secretPassageFx) {
@@ -4252,7 +4310,7 @@ function drawOverworldScene(dt, time) {
     ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#3B98C6';
     ctx.beginPath(); ctx.roundRect(bx + bw * 0.5 - 24, by + bh - 32, 48, 32, 4); ctx.fill(); ctx.stroke();
-    queueMapLabel(bx + bw * 0.5, by - 4, '♨️ 奇蹟大湯屋', 'building', 3);
+    queueMapLabel(bx + bw * 0.5, by - 4, '♨️ 湯屋', 'building', 3);
     ctx.restore();
 
     SPA_LAMPS.forEach(lamp => {
@@ -4266,8 +4324,8 @@ function drawOverworldScene(dt, time) {
       ctx.restore();
     });
 
-    queueMapLabel((SPA_VILLAGE_EXIT.tx + 1.4) * TILE_SIZE, SPA_VILLAGE_EXIT.ty * TILE_SIZE - 16, '← 🏡 回新手村', 'region', 4);
-    queueMapLabel((SPA_CAVERN_EXIT.tx + 0.5) * TILE_SIZE, SPA_CAVERN_EXIT.ty * TILE_SIZE - 22, '💎 水晶洞窟 ↓', 'region', 4);
+    queueWarpIndicatorAndLabel(SPA_VILLAGE_EXIT, 'left', '🏡 新手村', '110, 210, 145', 22, -24);
+    queueWarpIndicatorAndLabel(SPA_CAVERN_EXIT, 'down', '💎 洞窟', '176, 120, 255', 0, -28);
   } else if (state.currentMap === 'acorn_woods') {
     if (dayMix > 0.01) {
       ctx.save();
@@ -4285,8 +4343,8 @@ function drawOverworldScene(dt, time) {
       ctx.restore();
     }
 
-    queueMapLabel((FOREST_HEAL_POS.tx + 0.5) * TILE_SIZE, FOREST_HEAL_POS.ty * TILE_SIZE - 18, '🌿 林間治癒湧泉', 'region', 3);
-    queueMapLabel((FOREST_VILLAGE_EXIT.tx - 0.85) * TILE_SIZE, FOREST_VILLAGE_EXIT.ty * TILE_SIZE - 16, '🏡 回新手村 →', 'region', 4);
+    queueMapLabel((FOREST_HEAL_POS.tx + 0.5) * TILE_SIZE, FOREST_HEAL_POS.ty * TILE_SIZE - 18, '🌿 湧泉', 'region', 3);
+    queueWarpIndicatorAndLabel(FOREST_VILLAGE_EXIT, 'right', '🏡 新手村', '110, 210, 145', -22, -24);
   } else if (state.currentMap === 'starlight_lake') {
     LAKE_LANTERNS.forEach(lamp => {
       ctx.save();
@@ -4298,9 +4356,9 @@ function drawOverworldScene(dt, time) {
       ctx.beginPath(); ctx.arc(lamp.x, lamp.y - 19, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.restore();
     });
-    queueMapLabel((LAKE_HEAL_POS.tx + 0.5) * TILE_SIZE, LAKE_HEAL_POS.ty * TILE_SIZE - 20, '🌙 星光許願泉', 'region', 3);
-    queueMapLabel((LAKE_VILLAGE_EXIT.tx + 0.5) * TILE_SIZE, (LAKE_VILLAGE_EXIT.ty + 0.95) * TILE_SIZE, '🏡 回新手村 ↑', 'region', 4);
-    queueMapLabel((LAKE_SNOW_EXIT.tx + 0.5) * TILE_SIZE, (LAKE_SNOW_EXIT.ty + 0.95) * TILE_SIZE, '❄️ 極光雪原 ↑', 'region', 4);
+    queueMapLabel((LAKE_HEAL_POS.tx + 0.5) * TILE_SIZE, LAKE_HEAL_POS.ty * TILE_SIZE - 20, '🌙 許願泉', 'region', 3);
+    queueWarpIndicatorAndLabel(LAKE_VILLAGE_EXIT, 'up', '🏡 新手村', '110, 210, 145', 0, 20);
+    queueWarpIndicatorAndLabel(LAKE_SNOW_EXIT, 'up', '❄️ 雪原', '130, 230, 255', 0, 20);
   } else if (state.currentMap === 'crystal_cavern') {
     CAVERN_CRYSTAL_NODES.forEach((node, idx) => {
       const pulse = 0.75 + 0.25 * Math.sin(time * 2.5 + idx);
@@ -4316,8 +4374,8 @@ function drawOverworldScene(dt, time) {
       ctx.fill(); ctx.stroke();
       ctx.restore();
     });
-    queueMapLabel((CAVERN_HEAL_POS.tx + 0.5) * TILE_SIZE, CAVERN_HEAL_POS.ty * TILE_SIZE - 20, '💎 地底靈泉', 'region', 3);
-    queueMapLabel((CAVERN_SPA_EXIT.tx + 0.5) * TILE_SIZE, (CAVERN_SPA_EXIT.ty + 0.95) * TILE_SIZE, '♨️ 回溫泉鄉 ↑', 'region', 4);
+    queueMapLabel((CAVERN_HEAL_POS.tx + 0.5) * TILE_SIZE, CAVERN_HEAL_POS.ty * TILE_SIZE - 20, '💎 靈泉', 'region', 3);
+    queueWarpIndicatorAndLabel(CAVERN_SPA_EXIT, 'up', '♨️ 溫泉鄉', '255, 130, 80', 0, 20);
   } else if (state.currentMap === 'aurora_snowfield') {
     // 圓頂暖呼呼冰屋 (IGLOO_BOUNDS)
     {
@@ -4347,7 +4405,7 @@ function drawOverworldScene(dt, time) {
       ctx.beginPath();
       ctx.roundRect(ix + iw * 0.5 - 18, iy + ih - 40, 36, 30, [18, 18, 4, 4]);
       ctx.fill(); ctx.stroke();
-      queueMapLabel(ix + iw * 0.5, iy + 12, '❄️ 暖呼呼冰屋', 'building', 3);
+      queueMapLabel(ix + iw * 0.5, iy + 12, '❄️ 冰屋', 'building', 3);
       ctx.restore();
     }
 
@@ -4362,8 +4420,8 @@ function drawOverworldScene(dt, time) {
       ctx.restore();
     });
 
-    queueMapLabel((SNOW_HEAL_POS.tx + 0.5) * TILE_SIZE, SNOW_HEAL_POS.ty * TILE_SIZE - 20, '❄️ 極光治癒泉', 'region', 3);
-    queueMapLabel((SNOW_LAKE_EXIT.tx + 0.5) * TILE_SIZE, SNOW_LAKE_EXIT.ty * TILE_SIZE - 22, '🌙 回星光湖畔 ↓', 'region', 4);
+    queueMapLabel((SNOW_HEAL_POS.tx + 0.5) * TILE_SIZE, SNOW_HEAL_POS.ty * TILE_SIZE - 20, '❄️ 治癒泉', 'region', 3);
+    queueWarpIndicatorAndLabel(SNOW_LAKE_EXIT, 'down', '🌙 湖畔', '114, 239, 221', 0, -28);
   } else if (state.currentMap === 'champion_hall') {
     const cx = (CHAMPION_THRONE_POS.tx + 0.5) * TILE_SIZE;
     const cy = (CHAMPION_THRONE_POS.ty + 0.5) * TILE_SIZE;
@@ -4376,9 +4434,9 @@ function drawOverworldScene(dt, time) {
     ctx.beginPath(); ctx.roundRect(cx - 48, cy - 58, 96, 44, 10); ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#D94436';
     ctx.beginPath(); ctx.roundRect(cx - 24, cy - 52, 48, 32, 6); ctx.fill(); ctx.stroke();
-    queueMapLabel(cx, cy - 72, '👑 Oinklings 冠軍神殿', 'building', 3);
+    queueMapLabel(cx, cy - 72, '👑 神殿', 'building', 3);
     ctx.restore();
-    queueMapLabel((CHAMPION_VILLAGE_EXIT.tx + 0.5) * TILE_SIZE, CHAMPION_VILLAGE_EXIT.ty * TILE_SIZE - 22, '🏡 回新手村 ↓', 'region', 4);
+    queueWarpIndicatorAndLabel(CHAMPION_VILLAGE_EXIT, 'down', '🏡 新手村', '110, 210, 145', 0, -28);
   }
 
   // 四大季節傳說神獸祭壇光環（集齊 7 枚徽章且尚未收服時顯示）
@@ -4429,7 +4487,7 @@ function drawOverworldScene(dt, time) {
       draw: () => {
         drawNpcWithBreath(drawFarmerBobbi, bobbiX, bobbiY, 1.05);
         if (!state.chapter1Badge) drawFloatingAlertBubble(ctx, bobbiX + 16, bobbiY - 26, time, '#FF595E');
-        queueMapLabel(bobbiX, bobbiY - 46, state.chapter1Badge ? '🏅 老農波比' : '⚔️ 老農波比', 'npc', 3);
+        queueMapLabel(bobbiX, bobbiY - 46, state.chapter1Badge ? '🏅 波比' : '⚔️ 波比', 'npc', 3);
       }
     });
     drawables.push({
@@ -4443,7 +4501,7 @@ function drawOverworldScene(dt, time) {
         y: arY,
         draw: () => {
           drawNpcWithBreath(drawArenaNpc, arX, arY, 1.02);
-          queueMapLabel(arX, arY - 46, '⚔️ 雙打競技場', 'npc', 3);
+          queueMapLabel(arX, arY - 46, '⚔️ 競技場', 'npc', 3);
         }
       });
     }
@@ -4455,7 +4513,7 @@ function drawOverworldScene(dt, time) {
       draw: () => {
         drawNpcWithBreath(drawOnsenAmei, ameiX, ameiY, 1.05);
         if (!state.chapter2Badge) drawFloatingAlertBubble(ctx, ameiX + 16, ameiY - 26, time, '#FF595E');
-        queueMapLabel(ameiX, ameiY - 46, state.chapter2Badge ? '♨️ 老闆娘阿梅' : '⚔️ 老闆娘阿梅', 'npc', 3);
+        queueMapLabel(ameiX, ameiY - 46, state.chapter2Badge ? '♨️ 阿梅' : '⚔️ 阿梅', 'npc', 3);
       }
     });
     drawables.push({
@@ -4470,7 +4528,7 @@ function drawOverworldScene(dt, time) {
       draw: () => {
         drawNpcWithBreath(drawRangerLeo, leoX, leoY, 1.05);
         if (!state.chapter3Badge) drawFloatingAlertBubble(ctx, leoX + 16, leoY - 26, time, '#FF595E');
-        queueMapLabel(leoX, leoY - 46, state.chapter3Badge ? '🌰 管理員里歐' : '⚔️ 管理員里歐', 'npc', 3);
+        queueMapLabel(leoX, leoY - 46, state.chapter3Badge ? '🌰 里歐' : '⚔️ 里歐', 'npc', 3);
       }
     });
     drawables.push({
@@ -4485,7 +4543,7 @@ function drawOverworldScene(dt, time) {
       draw: () => {
         drawNpcWithBreath(drawFisherAhai, ahaiX, ahaiY, 1.05);
         if (!state.chapter5Badge) drawFloatingAlertBubble(ctx, ahaiX + 16, ahaiY - 26, time, '#FF595E');
-        queueMapLabel(ahaiX, ahaiY - 46, state.chapter5Badge ? '🌙 尋寶阿海' : '⚔️ 尋寶阿海', 'npc', 3);
+        queueMapLabel(ahaiX, ahaiY - 46, state.chapter5Badge ? '🌙 阿海' : '⚔️ 阿海', 'npc', 3);
       }
     });
     drawables.push({
@@ -4500,7 +4558,7 @@ function drawOverworldScene(dt, time) {
       draw: () => {
         drawNpcWithBreath(drawProfStone, profX, profY, 1.05);
         if (!state.chapter6Badge) drawFloatingAlertBubble(ctx, profX + 16, profY - 26, time, '#FF595E');
-        queueMapLabel(profX, profY - 46, state.chapter6Badge ? '💎 考古博士' : '⚔️ 考古博士', 'npc', 3);
+        queueMapLabel(profX, profY - 46, state.chapter6Badge ? '💎 博士' : '⚔️ 博士', 'npc', 3);
       }
     });
     drawables.push({
@@ -4515,7 +4573,7 @@ function drawOverworldScene(dt, time) {
       draw: () => {
         drawNpcWithBreath(drawSnowSherry, sherryX, sherryY, 1.05);
         if (!state.chapter7Badge) drawFloatingAlertBubble(ctx, sherryX + 16, sherryY - 26, time, '#FF595E');
-        queueMapLabel(sherryX, sherryY - 46, state.chapter7Badge ? '❄️ 守護者雪莉' : '⚔️ 守護者雪莉', 'npc', 3);
+        queueMapLabel(sherryX, sherryY - 46, state.chapter7Badge ? '❄️ 雪莉' : '⚔️ 雪莉', 'npc', 3);
       }
     });
     drawables.push({
@@ -4530,7 +4588,7 @@ function drawOverworldScene(dt, time) {
       draw: () => {
         drawNpcWithBreath(drawChampionMaster, chX, chY, 1.12);
         if (!state.championTrophy) drawFloatingAlertBubble(ctx, chX + 18, chY - 30, time, '#FF595E');
-        queueMapLabel(chX, chY - 50, state.championTrophy ? '👑 總冠軍・阿爾法' : '⚔️ 冠軍聯盟挑戰', 'npc', 3);
+        queueMapLabel(chX, chY - 50, state.championTrophy ? '👑 阿爾法' : '⚔️ 阿爾法', 'npc', 3);
       }
     });
     drawables.push({
@@ -4539,8 +4597,9 @@ function drawOverworldScene(dt, time) {
     });
   }
 
-  // v5.0 繪製當前地圖的「村民溫馨支線」NPC
+  // v5.0 繪製當前地圖的「村民溫馨支線」NPC（精簡為 2～3 字名稱）
   if (typeof VILLAGER_QUESTS_DB !== 'undefined') {
+    const shortVillagerNames = { grandma: '梅婆', painter: '小彩', traveler: '蒼風', xiaoyou: '小悠' };
     VILLAGER_QUESTS_ORDER.forEach(qId => {
       const q = VILLAGER_QUESTS_DB[qId];
       if (!q || q.mapId !== state.currentMap) return;
@@ -4563,8 +4622,8 @@ function drawOverworldScene(dt, time) {
           } else if (stageDone < 3) {
             drawFloatingAlertBubble(ctx, qx + 15, qy - 26, time, '#F59E0B');
           }
-          const badgePrefix = stageDone >= 3 ? '💝 ' : '💬 ';
-          queueMapLabel(qx, qy - 46, `${badgePrefix}${q.icon} ${q.name}`, 'npc', 3);
+          const shortName = shortVillagerNames[q.id] || q.name.slice(0, 3);
+          queueMapLabel(qx, qy - 46, `${q.icon} ${shortName}`, 'npc', 3);
         }
       });
     });
@@ -4580,7 +4639,7 @@ function drawOverworldScene(dt, time) {
       draw: () => {
         drawPiggy(ctx, altar.speciesId, ax, ay - 4, 0.86, { time, facing: 1, phase: idx * 1.1, nightMode: nightNow });
         drawFloatingAlertBubble(ctx, ax + 18, ay - 28, time, '#F59E0B');
-        queueMapLabel(ax, ay - 48, `🌟 ${sp.name} Lv.${applyHardModeLevel(altar.level, true)}`, 'npc', 3);
+        queueMapLabel(ax, ay - 48, `🌟 ${sp.name}`, 'npc', 3);
       }
     });
   });
@@ -4624,9 +4683,20 @@ function drawOverworldScene(dt, time) {
     drawables.push({
       y: rmY,
       draw: () => {
+        // 地上柔光提示環（平時即有指示），走近 2.5 格內才浮現「商人」標籤
+        const pulse = 0.5 + 0.5 * Math.sin(time * 4);
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 190, 90, ${(0.4 + pulse * 0.35).toFixed(3)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(rmX, rmY + 14, 16 + pulse * 2.5, 6 + pulse, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
         drawNpcWithBreath(drawRaccoonMerchant, rmX, rmY, 1.02);
         drawFloatingAlertBubble(ctx, rmX + 16, rmY - 26, time, '#F59E0B');
-        queueMapLabel(rmX, rmY - 46, '🦝 旅行商人', 'npc', 3);
+        if (isNearPlayer(rmX, rmY)) {
+          queueMapLabel(rmX, rmY - 46, '🦝 商人', 'npc', 3);
+        }
       }
     });
   }
@@ -4640,12 +4710,42 @@ function drawOverworldScene(dt, time) {
           time, facing: wp.facing, phase: wp.homeTx, isShiny: wp.isShiny,
           nightMode: nightNow, specialAction: wp.specialAction || null
         });
-        const sp = SPECIES_DB[wp.speciesId];
+        // 隱藏野生動物名稱與等級標籤，僅保留可愛狀態小氣泡（如 💤／🫧／🍓）與異色小星光
         const actIcon = wp.specialAction && WILD_SPECIAL_ACTIONS[wp.specialAction]
-          ? `${WILD_SPECIAL_ACTIONS[wp.specialAction].icon} `
+          ? WILD_SPECIAL_ACTIONS[wp.specialAction].icon
           : '';
-        const label = `${actIcon}${wp.isShiny ? '✨' : ''}${sp.name} Lv.${wp.level}`;
-        queueMapLabel(wp.x, wp.y - 40, label, 'npc', 1);
+        if (actIcon) {
+          const bx = wp.x + 13;
+          const by = wp.y - 25 + Math.sin(time * 3.2 + wp.homeTx) * 2;
+          ctx.save();
+          ctx.fillStyle = 'rgba(255, 252, 245, 0.94)';
+          ctx.strokeStyle = 'rgba(90, 68, 56, 0.55)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(bx - 6, by + 8, 2.1, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(bx, by, 8.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.font = '10px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(actIcon, bx, by + 0.5);
+          ctx.restore();
+        }
+        if (wp.isShiny) {
+          const sx = actIcon ? wp.x - 14 : wp.x + 12;
+          const sy = wp.y - 23 + Math.cos(time * 3.6 + wp.homeTx) * 2;
+          ctx.save();
+          ctx.globalAlpha = 0.72 + 0.28 * Math.sin(time * 5 + wp.homeTx);
+          ctx.font = '10px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('✨', sx, sy);
+          ctx.restore();
+        }
       }
     });
   }
