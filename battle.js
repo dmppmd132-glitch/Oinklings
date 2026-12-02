@@ -3190,6 +3190,9 @@ function executeArenaAllySkill(skillId) {
     document.getElementById('arena-log').textContent = `✨ ${actor.name} 施展【${sk.name}】${res.healAmount ? `回復了 ${res.healAmount} HP` : '提升了守護狀態'}！`;
   } else {
     if (res.comboTriggered) {
+      state.stats.combos = (state.stats.combos || 0) + 1;
+      if (typeof trackBountyProgress === 'function') trackBountyProgress('trigger_combo', 1);
+      if (typeof checkAchievements === 'function') checkAchievements();
       SoundFX.combo();
       triggerArenaShake(8, 0.34);
       const vfxKind = res.comboTriggered === '感電麻痺'
@@ -3218,6 +3221,9 @@ function executeArenaUnison() {
   arenaState.phase = 'ANIMATING';
   arenaState.unisonUsed = true;
   arenaState.allies.forEach(a => { a.lunge = 1.4; });
+  state.stats.combos = (state.stats.combos || 0) + 1;
+  if (typeof trackBountyProgress === 'function') trackBountyProgress('trigger_combo', 1);
+  if (typeof checkAchievements === 'function') checkAchievements();
 
   const flash = document.getElementById('arena-flash-overlay');
   if (flash) {

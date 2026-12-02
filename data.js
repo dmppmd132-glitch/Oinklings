@@ -417,28 +417,33 @@ const OUTFITS_DB = {
   }
 };
 
-// v3.5 成就勳章牆（20 個單機里程碑，追蹤真實遊戲進度）
+// v5.16 成就牆系統（25 個單機里程碑，完整追蹤捕捉數量、行走步數、戰鬥連鎖次數與冒險進度）
 const ACHIEVEMENTS_DB = [
-  { id: 'ach_first_catch',  icon: '🐷', title: '冒險啟程',     desc: '收服並登錄第 3 種奇幻夥伴',           metric: 'dexCaught', target: 3 },
-  { id: 'ach_steps_300',    icon: '👣', title: '散步新手',     desc: '累計在各地圖探索走滿 300 步',         metric: 'steps',     target: 300 },
-  { id: 'ach_steps_2000',   icon: '🧭', title: '萬里行腳',     desc: '累計探索走滿 2000 步',               metric: 'steps',     target: 2000, rewardOutfit: 'hunter' },
-  { id: 'ach_wins_5',       icon: '⚔️', title: '新銳訓練家',   desc: '在戰鬥中累計贏得 5 場勝利',           metric: 'wins',      target: 5 },
-  { id: 'ach_wins_25',      icon: '🛡️', title: '百戰老將',     desc: '在戰鬥中累計贏得 25 場勝利',          metric: 'wins',      target: 25 },
-  { id: 'ach_combos_5',     icon: '💥', title: '鍊金初探',     desc: '觸發 5 次屬性連鎖（爆燃/感電/絕對零度）', metric: 'combos', target: 5 },
-  { id: 'ach_combos_30',    icon: '⚡', title: '元素大師',     desc: '累計觸發 30 次屬性連鎖反應',          metric: 'combos',    target: 30 },
-  { id: 'ach_dig_1',        icon: '⛏️', title: '尋寶試手',     desc: '在豬豬牧場開啟 1 次 5×5 挖寶探險',   metric: 'digs',      target: 1 },
-  { id: 'ach_dig_5',        icon: '💎', title: '松露考古家',   desc: '累計在牧場進行 5 次挖寶探險',         metric: 'digs',      target: 5 },
-  { id: 'ach_cook_3',       icon: '🍳', title: '森林大廚',     desc: '使用隨身料理鍋製作 3 次料理餵食夥伴', metric: 'cooks',     target: 3 },
-  { id: 'ach_pet_5',        icon: '💕', title: '溫柔撫摸師',   desc: '透過互動撫摸累計提升 5 次親密度愛心', metric: 'pets',      target: 5, rewardOutfit: 'piggy_hood' },
-  { id: 'ach_affection_max',icon: '💖', title: '心靈相通',     desc: '任一夥伴親密度達到 5 顆心滿級',       metric: 'maxAffection', target: 5 },
-  { id: 'ach_bounty_3',     icon: '📋', title: '村莊好幫手',   desc: '完成並領取 3 次每日懸賞任務獎勵',     metric: 'bounties',  target: 3 },
-  { id: 'ach_shiny',        icon: '✨', title: '閃耀奇蹟',     desc: '遇見並收服第 1 隻異色閃光夥伴',       metric: 'dexShiny',  target: 1 },
-  { id: 'ach_furniture_all',icon: '🛋️', title: '溫馨牧場主人', desc: '收集並解鎖全部 4 種牧場主題家具',     metric: 'furniture', target: 4 },
-  { id: 'ach_dex_15',       icon: '📘', title: '圖鑑學者',     desc: '圖鑑已收服種類達到 15 隻',            metric: 'dexCaught', target: 15 },
-  { id: 'ach_dex_30',       icon: '📗', title: '生態博物學家', desc: '圖鑑已收服種類達到 30 隻',            metric: 'dexCaught', target: 30 },
-  { id: 'ach_badges_7',     icon: '🏅', title: '七道館制霸',   desc: '集齊七大章節與道館全部 7 枚榮譽徽章', metric: 'badges',    target: 7 },
-  { id: 'ach_champion',     icon: '👑', title: '冠軍聯盟霸主', desc: '擊敗四大天王與總冠軍奪得冠軍獎盃',   metric: 'champion',  target: 1, rewardOutfit: 'champion_cape' },
-  { id: 'ach_dex_50',       icon: '🌟', title: 'Oinklings大圓滿', desc: '集齊全部 50 隻奇幻夥伴圖鑑！',       metric: 'dexCaught', target: 50 }
+  { id: 'ach_catch_1',      icon: '🎣', title: '初次結緣',     desc: '成功捕捉或獲得第 1 隻奇幻夥伴',           category: 'catch',   metric: 'catches',   target: 1 },
+  { id: 'ach_first_catch',  icon: '🐷', title: '冒險啟程',     desc: '收服並登錄第 3 種奇幻夥伴',               category: 'catch',   metric: 'dexCaught', target: 3 },
+  { id: 'ach_catch_10',     icon: '🍙', title: '松露收服手',   desc: '累計成功捕捉奇幻夥伴達 10 次',            category: 'catch',   metric: 'catches',   target: 10 },
+  { id: 'ach_catch_30',     icon: '🎪', title: '大家族園長',   desc: '累計成功捕捉奇幻夥伴達 30 次',            category: 'catch',   metric: 'catches',   target: 30 },
+  { id: 'ach_steps_100',    icon: '🥾', title: '踏出新手村',   desc: '累計在各地圖探索行走 100 步',             category: 'explore', metric: 'steps',     target: 100 },
+  { id: 'ach_steps_300',    icon: '👣', title: '散步新手',     desc: '累計在各地圖探索走滿 300 步',             category: 'explore', metric: 'steps',     target: 300 },
+  { id: 'ach_steps_2000',   icon: '🧭', title: '萬里行腳',     desc: '累計探索走滿 2000 步',                   category: 'explore', metric: 'steps',     target: 2000, rewardOutfit: 'hunter' },
+  { id: 'ach_combos_1',     icon: '✨', title: '初試連鎖',     desc: '在戰鬥中觸發第 1 次屬性連鎖反應',         category: 'battle',  metric: 'combos',    target: 1 },
+  { id: 'ach_combos_5',     icon: '💥', title: '鍊金初探',     desc: '觸發 5 次屬性連鎖（爆燃/感電/絕對零度）', category: 'battle',  metric: 'combos',    target: 5 },
+  { id: 'ach_combos_30',    icon: '⚡', title: '元素大師',     desc: '累計觸發 30 次屬性連鎖反應',              category: 'battle',  metric: 'combos',    target: 30 },
+  { id: 'ach_wins_5',       icon: '⚔️', title: '新銳訓練家',   desc: '在戰鬥中累計贏得 5 場勝利',               category: 'battle',  metric: 'wins',      target: 5 },
+  { id: 'ach_wins_25',      icon: '🛡️', title: '百戰老將',     desc: '在戰鬥中累計贏得 25 場勝利',              category: 'battle',  metric: 'wins',      target: 25 },
+  { id: 'ach_dig_1',        icon: '⛏️', title: '尋寶試手',     desc: '在豬豬牧場開啟 1 次 5×5 挖寶探險',       category: 'life',    metric: 'digs',      target: 1 },
+  { id: 'ach_dig_5',        icon: '💎', title: '松露考古家',   desc: '累計在牧場進行 5 次挖寶探險',             category: 'life',    metric: 'digs',      target: 5 },
+  { id: 'ach_cook_3',       icon: '🍳', title: '森林大廚',     desc: '使用隨身料理鍋製作 3 次料理餵食夥伴',     category: 'life',    metric: 'cooks',     target: 3 },
+  { id: 'ach_pet_5',        icon: '💕', title: '溫柔撫摸師',   desc: '透過互動撫摸累計提升 5 次親密度愛心',     category: 'life',    metric: 'pets',      target: 5, rewardOutfit: 'piggy_hood' },
+  { id: 'ach_affection_max',icon: '💖', title: '心靈相通',     desc: '任一夥伴親密度達到 5 顆心滿級',           category: 'life',    metric: 'maxAffection', target: 5 },
+  { id: 'ach_bounty_3',     icon: '📋', title: '村莊好幫手',   desc: '完成並領取 3 次每日懸賞任務獎勵',         category: 'life',    metric: 'bounties',  target: 3 },
+  { id: 'ach_shiny',        icon: '🌟', title: '閃耀奇蹟',     desc: '遇見並收服第 1 隻異色閃光夥伴',           category: 'catch',   metric: 'dexShiny',  target: 1 },
+  { id: 'ach_furniture_all',icon: '🛋️', title: '溫馨牧場主人', desc: '收集並解鎖 4 種以上牧場主題家具',         category: 'life',    metric: 'furniture', target: 4 },
+  { id: 'ach_dex_15',       icon: '📘', title: '圖鑑學者',     desc: '圖鑑已收服種類達到 15 隻',                category: 'catch',   metric: 'dexCaught', target: 15 },
+  { id: 'ach_dex_30',       icon: '📗', title: '生態博物學家', desc: '圖鑑已收服種類達到 30 隻',                category: 'catch',   metric: 'dexCaught', target: 30 },
+  { id: 'ach_badges_7',     icon: '🏅', title: '七道館制霸',   desc: '集齊七大章節與道館全部 7 枚榮譽徽章',     category: 'battle',  metric: 'badges',    target: 7 },
+  { id: 'ach_champion',     icon: '👑', title: '冠軍聯盟霸主', desc: '擊敗四大天王與總冠軍奪得冠軍獎盃',       category: 'battle',  metric: 'champion',  target: 1, rewardOutfit: 'champion_cape' },
+  { id: 'ach_dex_50',       icon: '🏆', title: 'Oinklings大圓滿', desc: '圖鑑收服種類達到 50 隻奇幻夥伴！',       category: 'catch',   metric: 'dexCaught', target: 50 }
 ];
 
 // v3.5 牧場主題家具佈置系統（可用野生松露／黃金松露購買並擺放於牧場草地）

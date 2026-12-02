@@ -2689,6 +2689,145 @@
       border: 1.5px solid #D49A15;
     }
 
+    .achieve-stats-panel {
+      background: linear-gradient(135deg, #FFFDF6 0%, #FFF4D6 100%);
+      border: 1.5px solid rgba(212, 154, 21, 0.42);
+      border-radius: 16px;
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: 0 4px 12px rgba(92, 58, 6, 0.08);
+    }
+
+    .achieve-stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .achieve-stat-box {
+      background: rgba(255, 255, 255, 0.92);
+      border: 1.5px solid rgba(59, 46, 42, 0.12);
+      border-radius: 13px;
+      padding: 8px 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 2px;
+    }
+
+    .achieve-stat-val {
+      font-size: 16px;
+      font-weight: 900;
+      color: #7A4900;
+      line-height: 1.15;
+    }
+
+    .achieve-stat-label {
+      font-size: 10.5px;
+      font-weight: 800;
+      color: var(--ink-muted);
+    }
+
+    .achieve-stat-sub {
+      font-size: 9.5px;
+      font-weight: 700;
+      color: #9A7D56;
+    }
+
+    .achieve-wall-panel {
+      background: linear-gradient(135deg, #FFF8E6 0%, #F7EFE0 100%);
+      border: 1.5px solid rgba(180, 128, 32, 0.3);
+      border-radius: 16px;
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .achieve-wall-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .achieve-badge-tile {
+      min-height: 60px;
+      padding: 7px 4px;
+      border-radius: 12px;
+      background: linear-gradient(180deg, #FFFDF5 0%, #FFEBA8 100%);
+      border: 1.5px solid #D49A15;
+      box-shadow: 0 3px 8px rgba(143, 91, 0, 0.12);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      text-align: center;
+    }
+
+    .achieve-badge-tile-icon {
+      font-size: 20px;
+      line-height: 1;
+    }
+
+    .achieve-badge-tile-name {
+      font-size: 10px;
+      font-weight: 800;
+      color: #6B3E00;
+      line-height: 1.15;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .achieve-filter-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    .achieve-filter-btn {
+      min-height: 44px;
+      padding: 6px 8px;
+      border-radius: 12px;
+      background: var(--bg-soft);
+      border: 1.5px solid rgba(59, 46, 42, 0.14);
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--ink-muted);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    .achieve-filter-btn.active {
+      background: linear-gradient(180deg, #FFF3C4 0%, #FFE082 100%);
+      border-color: #C98B1B;
+      color: #5C3A06;
+      box-shadow: 0 2px 8px rgba(201, 139, 27, 0.18);
+    }
+
+    .achieve-progress-track {
+      width: 100%;
+      height: 6px;
+      border-radius: 99px;
+      background: #EADFD3;
+      overflow: hidden;
+      margin-top: 5px;
+    }
+
+    .achieve-progress-fill {
+      height: 100%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, #F5A623 0%, #4CA66B 100%);
+      transition: width 0.25s ease;
+    }
+
     .ranch-furniture-card {
       background: #FFFFFF;
       border: 1.5px solid rgba(59, 46, 42, 0.14);
@@ -4264,25 +4403,33 @@
         </div>
       </section>
 
-      <!-- 成就勳章牆與主角換裝視窗 (v3.5) -->
+      <!-- 成就牆與冒險數據統計視窗 (v5.16) -->
       <div class="modal-backdrop hidden" id="achievements-modal">
         <div class="sheet-panel" style="max-height:90%;">
           <div class="sheet-header" style="background:linear-gradient(135deg,#FFF7D8,#FFE49D);">
             <div>
-              <h2 class="sheet-title">🏆 成就勳章牆 (<span id="achieve-count" class="tabular-nums">0</span>/20)</h2>
-              <div style="font-size:11.5px;font-weight:700;color:var(--ink-muted);margin-top:2px;">達成里程碑解鎖主角專屬換裝外觀！</div>
+              <h2 class="sheet-title">🏆 冒險成就牆 (<span id="achieve-count" class="tabular-nums">0</span>/<span id="achieve-total" class="tabular-nums">25</span>)</h2>
+              <div style="font-size:11.5px;font-weight:700;color:var(--ink-muted);margin-top:2px;">即時追蹤捕捉、步數與戰鬥連鎖，展示已達成榮譽！</div>
             </div>
             <button class="sheet-close" id="btn-close-achievements" type="button" aria-label="關閉成就視窗">✕</button>
           </div>
           <div class="sheet-body" id="achievements-body">
+            <div class="achieve-stats-panel" id="achieve-stats-wall"></div>
+            <div class="achieve-wall-panel" id="achieve-completed-wall"></div>
+            <div class="achieve-filter-tabs" id="achieve-filter-tabs" role="tablist" aria-label="成就篩選">
+              <button class="achieve-filter-btn active" type="button" data-achieve-filter="all">全部</button>
+              <button class="achieve-filter-btn" type="button" data-achieve-filter="completed">✅ 已完成</button>
+              <button class="achieve-filter-btn" type="button" data-achieve-filter="locked">🔒 進行中</button>
+            </div>
+            <div id="achievements-list" style="display:flex;flex-direction:column;gap:8px;"></div>
             <div class="wardrobe-panel">
+              <div style="font-size:12.5px;font-weight:900;color:var(--ink-main);">👒 主角換裝衣櫥（達成對應成就解鎖）</div>
               <div class="wardrobe-preview-row">
                 <canvas id="outfit-preview-canvas" width="68" height="68" style="width:68px;height:68px;flex-shrink:0;"></canvas>
                 <div id="outfit-preview-info" style="flex:1;min-width:0;"></div>
               </div>
               <div class="outfit-grid" id="outfit-grid"></div>
             </div>
-            <div id="achievements-list" style="display:flex;flex-direction:column;gap:8px;"></div>
           </div>
         </div>
       </div>

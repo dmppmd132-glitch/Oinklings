@@ -622,6 +622,7 @@ const state = {
   selectedOutfit: 'default',
   unlockedOutfits: ['default'],
   unlockedAchievements: [],
+  achievementDates: {},
   ranchFurnitureOwned: [],
   ranchFurniturePlaced: [],
   expedition: null,
@@ -1047,6 +1048,7 @@ function saveGameState(immediate = false) {
         selectedOutfit: state.selectedOutfit || 'default',
         unlockedOutfits: [...(state.unlockedOutfits || ['default'])],
         unlockedAchievements: [...(state.unlockedAchievements || [])],
+        achievementDates: { ...(state.achievementDates || {}) },
         ranchFurnitureOwned: [...(state.ranchFurnitureOwned || [])],
         ranchFurniturePlaced: [...(state.ranchFurniturePlaced || [])],
         expedition: state.expedition ? { ...state.expedition, pigUids: [...(state.expedition.pigUids || [])] } : null,
@@ -1169,6 +1171,7 @@ function loadGameState() {
       ? data.selectedOutfit
       : 'default';
     state.unlockedAchievements = Array.isArray(data.unlockedAchievements) ? [...data.unlockedAchievements] : [];
+    state.achievementDates = data.achievementDates && typeof data.achievementDates === 'object' ? { ...data.achievementDates } : {};
     state.ranchFurnitureOwned = Array.isArray(data.ranchFurnitureOwned) ? [...data.ranchFurnitureOwned] : [];
     state.ranchFurniturePlaced = Array.isArray(data.ranchFurniturePlaced) ? [...data.ranchFurniturePlaced] : [];
     state.expedition = data.expedition && data.expedition.routeId && Array.isArray(data.expedition.pigUids)
@@ -1272,6 +1275,7 @@ function resetGameState() {
   state.selectedOutfit = 'default';
   state.unlockedOutfits = ['default'];
   state.unlockedAchievements = [];
+  state.achievementDates = {};
   state.ranchFurnitureOwned = [];
   state.ranchFurniturePlaced = [];
   state.expedition = null;
@@ -2400,7 +2404,8 @@ function updateOverworldLogic(dt) {
   // 步數累計：夥伴 40 步驚喜彩蛋 ＋ 每 25 步補充 1 次牧場挖寶機會 ＋ 每 80 步旅行浣熊商人隨機現身 ＋ 成就統計
   if (state.mode === 'EXPLORE' && !dialogOpen && (curTxNow !== prevTx || curTyNow !== prevTy)) {
     state.stats.steps = (state.stats.steps || 0) + 1;
-    if (state.stats.steps % 20 === 0 && typeof checkAchievements === 'function') {
+    const hitStepMilestone = typeof ACHIEVEMENTS_DB !== 'undefined' && ACHIEVEMENTS_DB.some(a => a.metric === 'steps' && a.target === state.stats.steps);
+    if ((state.stats.steps % 10 === 0 || hitStepMilestone) && typeof checkAchievements === 'function') {
       checkAchievements();
     }
     if (state.stats.steps - (state.lastRaccoonStep || 0) >= 80 && typeof RACCOON_SPAWN_POINTS !== 'undefined' && RACCOON_SPAWN_POINTS[state.currentMap]) {
@@ -2959,6 +2964,7 @@ function buildStarterPicker() {
       state.activeIndex = 0;
       state.dexCaught.add(spId);
       state.dexSeen.add(spId);
+      state.stats.catches = Math.max(1, (state.stats.catches || 0) + 1);
       state.mode = 'EXPLORE';
 
       document.getElementById('starter-modal').classList.add('hidden');
@@ -3883,6 +3889,7 @@ function openBountyModal() {
    ------------------------------------------------------------------------- */
 function getAchievementMetric(metric) {
   switch (metric) {
+    case 'catches': return Math.max(state.stats?.catches || 0, state.dexCaught.size);
     case 'steps': return state.stats?.steps || 0;
     case 'wins': return state.stats?.wins || 0;
     case 'combos': return state.stats?.combos || 0;
@@ -3932,13 +3939,21 @@ function pumpAchievementBannerQueue() {
   }, 3100);
 }
 
+let achieveFilterMode = 'all';
+
 function checkAchievements(silent = false) {
   if (typeof ACHIEVEMENTS_DB === 'undefined') return;
+  if (!state.achievementDates || typeof state.achievementDates !== 'object') {
+    state.achievementDates = {};
+  }
   let unlockedAny = false;
+  const nowDate = new Date();
+  const dateTag = `${nowDate.getMonth() + 1}/${nowDate.getDate()}`;
   ACHIEVEMENTS_DB.forEach(ach => {
     if (state.unlockedAchievements.includes(ach.id)) return;
     if (getAchievementMetric(ach.metric) >= ach.target) {
       state.unlockedAchievements.push(ach.id);
+      state.achievementDates[ach.id] = dateTag;
       if (ach.rewardOutfit && !state.unlockedOutfits.includes(ach.rewardOutfit)) {
         state.unlockedOutfits.push(ach.rewardOutfit);
       }
@@ -3953,9 +3968,107 @@ function checkAchievements(silent = false) {
 }
 
 function renderAchievementsModal() {
+  const totalAch = typeof ACHIEVEMENTS_DB !== 'undefined' ? ACHIEVEMENTS_DB.length : 0;
+  const unlockedSet = new Set(state.unlockedAchievements || []);
+  const unlockedCount = typeof ACHIEVEMENTS_DB !== 'undefined'
+    ? ACHIEVEMENTS_DB.filter(a => unlockedSet.has(a.id)).length
+    : unlockedSet.size;
   const countEl = document.getElementById('achieve-count');
-  if (countEl) countEl.textContent = state.unlockedAchievements.length;
+  if (countEl) countEl.textContent = unlockedCount;
+  const totalEl = document.getElementById('achieve-total');
+  if (totalEl) totalEl.textContent = totalAch;
 
+  // 1. 冒險數據總覽牆（追蹤捕捉數量、行走步數與戰鬥連鎖次數）
+  const statsWall = document.getElementById('achieve-stats-wall');
+  if (statsWall) {
+    const catchCount = getAchievementMetric('catches');
+    const stepCount = getAchievementMetric('steps');
+    const comboCount = getAchievementMetric('combos');
+    const pct = totalAch > 0 ? Math.round((unlockedCount / totalAch) * 100) : 0;
+    statsWall.innerHTML = `
+      <div class="achieve-stats-grid">
+        <div class="achieve-stat-box">
+          <div style="font-size:18px;">🍙</div>
+          <div class="achieve-stat-val tabular-nums" id="stat-val-catches">${catchCount}</div>
+          <div class="achieve-stat-label">捕捉數量</div>
+          <div class="achieve-stat-sub tabular-nums">圖鑑 ${state.dexCaught.size}/${TOTAL_SPECIES_COUNT} 種</div>
+        </div>
+        <div class="achieve-stat-box">
+          <div style="font-size:18px;">👣</div>
+          <div class="achieve-stat-val tabular-nums" id="stat-val-steps">${stepCount}</div>
+          <div class="achieve-stat-label">行走步數</div>
+          <div class="achieve-stat-sub tabular-nums">勝場 ${state.stats?.wins || 0} 次</div>
+        </div>
+        <div class="achieve-stat-box">
+          <div style="font-size:18px;">⚡</div>
+          <div class="achieve-stat-val tabular-nums" id="stat-val-combos">${comboCount}</div>
+          <div class="achieve-stat-label">戰鬥連鎖</div>
+          <div class="achieve-stat-sub tabular-nums">屬性＆合體技</div>
+        </div>
+      </div>
+      <div>
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;font-weight:800;color:#6E4706;">
+          <span>🏅 成就牆完成進度</span>
+          <span class="tabular-nums">${unlockedCount} / ${totalAch}（${pct}%）</span>
+        </div>
+        <div class="achieve-progress-track" style="height:8px;margin-top:4px;">
+          <div class="achieve-progress-fill" style="width:${pct}%;"></div>
+        </div>
+      </div>
+    `;
+  }
+
+  // 2. 已完成成就陳列牆
+  const completedWall = document.getElementById('achieve-completed-wall');
+  const completedList = typeof ACHIEVEMENTS_DB !== 'undefined'
+    ? ACHIEVEMENTS_DB.filter(a => unlockedSet.has(a.id))
+    : [];
+  if (completedWall) {
+    completedWall.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <strong style="font-size:12.5px;color:#7A4900;">✨ 已完成的成就徽章牆（${completedList.length}）</strong>
+        <span style="font-size:10.5px;font-weight:700;color:var(--ink-muted);">點擊徽章查看詳情</span>
+      </div>
+    `;
+    if (completedList.length === 0) {
+      const emptyEl = document.createElement('div');
+      emptyEl.style.cssText = 'font-size:11.5px;font-weight:700;color:var(--ink-muted);text-align:center;padding:10px 6px;background:rgba(255,255,255,0.65);border-radius:12px;';
+      emptyEl.textContent = '目前尚未解鎖成就，快去地圖散步、捕捉夥伴或觸發戰鬥連鎖吧！';
+      completedWall.appendChild(emptyEl);
+    } else {
+      const grid = document.createElement('div');
+      grid.className = 'achieve-wall-grid';
+      completedList.forEach(ach => {
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.className = 'achieve-badge-tile';
+        tile.title = `${ach.title}：${ach.desc}`;
+        tile.innerHTML = `
+          <span class="achieve-badge-tile-icon">${ach.icon}</span>
+          <span class="achieve-badge-tile-name">${ach.title}</span>
+        `;
+        tile.addEventListener('click', () => {
+          SoundFX.tap();
+          const dateTag = state.achievementDates?.[ach.id];
+          showToast(`${ach.icon} 【${ach.title}】${dateTag ? `(${dateTag} 達成)` : '✅ 已完成'} — ${ach.desc}`);
+        });
+        grid.appendChild(tile);
+      });
+      completedWall.appendChild(grid);
+    }
+  }
+
+  // 3. 篩選分頁更新
+  const lockedCount = totalAch - completedList.length;
+  document.querySelectorAll('#achieve-filter-tabs .achieve-filter-btn').forEach(btn => {
+    const mode = btn.getAttribute('data-achieve-filter');
+    btn.classList.toggle('active', mode === achieveFilterMode);
+    if (mode === 'all') btn.textContent = `全部 (${totalAch})`;
+    else if (mode === 'completed') btn.textContent = `✅ 已完成 (${completedList.length})`;
+    else if (mode === 'locked') btn.textContent = `🔒 進行中 (${lockedCount})`;
+  });
+
+  // 4. 主角換裝預覽與衣櫥
   const previewCvs = document.getElementById('outfit-preview-canvas');
   if (previewCvs) {
     const dpr = window.devicePixelRatio || 1;
@@ -4013,30 +4126,52 @@ function renderAchievementsModal() {
     });
   }
 
+  // 5. 成就進度列表（支援全部 / 已完成 / 進行中篩選）
   const listEl = document.getElementById('achievements-list');
-  if (listEl) {
+  if (listEl && typeof ACHIEVEMENTS_DB !== 'undefined') {
     listEl.innerHTML = '';
-    ACHIEVEMENTS_DB.forEach(ach => {
-      const unlocked = state.unlockedAchievements.includes(ach.id);
-      const curVal = Math.min(ach.target, getAchievementMetric(ach.metric));
-      const outfitReward = ach.rewardOutfit ? OUTFITS_DB[ach.rewardOutfit] : null;
-      const card = document.createElement('div');
-      card.className = 'achieve-card ' + (unlocked ? 'unlocked' : 'locked');
-      card.innerHTML = `
-        <div class="achieve-icon-box">${unlocked ? ach.icon : '🔒'}</div>
-        <div style="min-width:0;flex:1;">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-            <strong style="font-size:13.5px;">${ach.title}</strong>
-            <span class="tabular-nums" style="font-size:11px;font-weight:800;color:${unlocked ? '#8F5B00' : 'var(--ink-muted)'};">
-              ${unlocked ? '✅ 已達成' : `${curVal}/${ach.target}`}
-            </span>
-          </div>
-          <div style="font-size:11.5px;font-weight:700;color:var(--ink-muted);margin-top:2px;">${ach.desc}</div>
-          ${outfitReward ? `<div style="font-size:11px;font-weight:800;color:#2D7A47;margin-top:3px;">🎁 解鎖外觀：${outfitReward.icon} ${outfitReward.name}</div>` : ''}
-        </div>
-      `;
-      listEl.appendChild(card);
+    const filtered = ACHIEVEMENTS_DB.filter(ach => {
+      const isDone = unlockedSet.has(ach.id);
+      if (achieveFilterMode === 'completed') return isDone;
+      if (achieveFilterMode === 'locked') return !isDone;
+      return true;
     });
+    if (filtered.length === 0) {
+      const emptyMsg = document.createElement('div');
+      emptyMsg.style.cssText = 'font-size:12px;font-weight:700;color:var(--ink-muted);text-align:center;padding:16px 8px;';
+      emptyMsg.textContent = achieveFilterMode === 'completed'
+        ? '還沒有已完成的成就，加油探索吧！'
+        : '太厲害了！所有成就都已全部達成！🎉';
+      listEl.appendChild(emptyMsg);
+    } else {
+      filtered.forEach(ach => {
+        const unlocked = unlockedSet.has(ach.id);
+        const rawVal = getAchievementMetric(ach.metric);
+        const curVal = Math.min(ach.target, rawVal);
+        const ratio = Math.min(100, Math.round((curVal / Math.max(1, ach.target)) * 100));
+        const outfitReward = ach.rewardOutfit ? OUTFITS_DB[ach.rewardOutfit] : null;
+        const dateTag = state.achievementDates?.[ach.id];
+        const card = document.createElement('div');
+        card.className = 'achieve-card ' + (unlocked ? 'unlocked' : 'locked');
+        card.innerHTML = `
+          <div class="achieve-icon-box">${unlocked ? ach.icon : '🔒'}</div>
+          <div style="min-width:0;flex:1;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+              <strong style="font-size:13.5px;">${ach.title}</strong>
+              <span class="tabular-nums" style="font-size:11px;font-weight:800;color:${unlocked ? '#8F5B00' : 'var(--ink-muted)'};">
+                ${unlocked ? `✅ ${dateTag ? dateTag + ' 達成' : '已完成'}` : `${curVal}/${ach.target}`}
+              </span>
+            </div>
+            <div style="font-size:11.5px;font-weight:700;color:var(--ink-muted);margin-top:2px;">${ach.desc}</div>
+            <div class="achieve-progress-track">
+              <div class="achieve-progress-fill" style="width:${unlocked ? 100 : ratio}%;"></div>
+            </div>
+            ${outfitReward ? `<div style="font-size:11px;font-weight:800;color:#2D7A47;margin-top:4px;">🎁 解鎖外觀：${outfitReward.icon} ${outfitReward.name}</div>` : ''}
+          </div>
+        `;
+        listEl.appendChild(card);
+      });
+    }
   }
 }
 
@@ -4117,6 +4252,15 @@ if (closeAchieveBtn) {
     document.getElementById('achievements-modal').classList.add('hidden');
   });
 }
+document.querySelectorAll('#achieve-filter-tabs .achieve-filter-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const mode = btn.getAttribute('data-achieve-filter');
+    if (!mode || mode === achieveFilterMode) return;
+    SoundFX.tap();
+    achieveFilterMode = mode;
+    renderAchievementsModal();
+  });
+});
 
 
 document.querySelectorAll('.daynight-toggle-btn').forEach(btn => {
@@ -4331,6 +4475,7 @@ function grantSpecialCreature(speciesId, level, toastText) {
   const newPig = createPiggyInstance(speciesId, level, Math.random() < 0.08);
   state.dexSeen.add(speciesId);
   state.dexCaught.add(speciesId);
+  state.stats.catches = (state.stats.catches || 0) + 1;
   if (newPig.isShiny) state.dexShiny.add(speciesId);
   if (state.party.length < MAX_PARTY_SIZE) {
     state.party.push(newPig);
